@@ -5,8 +5,9 @@ one() { "$A" -b --script-param dir="$D" --script-param kind="$1" --script-param 
 for k in "$@"; do
   case $k in
     jian|baton|guandao) one $k hero_$k hero ;;
-    jiangshi|renarde|terracotta|taureau|taureau_os) one $k $k monsters ;;
-    goule|yaksha) one $k $k demons ;;
-    *) one $k $k betes ;;
+    lanterne|lanterne_portrait) one $k $k lanterne ;;
+    dragon|dragon_jade) one $k $k dragon ;;
+    loup*|buffle*|leopard|renarde|singe*) one $k $k fauves ;;
+    *) one $k $k esprits ;;
   esac &
 done; wait

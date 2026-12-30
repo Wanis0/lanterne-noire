@@ -1,6 +1,6 @@
 class_name Actor
 extends Node2D
-## Personnage animé : planches de sprites, ombre, éclair d'impact, dissolution.
+## Personnage animé : planches de sprites, ombre, teinte d'impact, dissolution.
 
 ## Taille d'un pixel de sprite en unités de jeu.
 const PX := 1.0
@@ -27,6 +27,13 @@ var hit_done := false
 var frozen := 0.0
 var knock := Vector2.ZERO
 var boss := false
+var size := 1.0                      ## 2 pour un géant
+var h := 60.0                        ## hauteur et portée, déjà à l'échelle
+var reach := 40.0
+var speed := 0.0
+var hurt_t := 0.0                    ## temps restant d'affichage de la barre de vie
+var rush := false                    ## course éclair : silhouette d'encre
+var roam := Vector2.ZERO
 
 
 func setup(k: String, o: Vector2, defs: Dictionary, sh: float) -> void:
@@ -36,7 +43,7 @@ func setup(k: String, o: Vector2, defs: Dictionary, sh: float) -> void:
 	sprite.material = mat
 	sprite.centered = false
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	sprite.scale = Vector2.ONE * PX
+	sprite.scale = Vector2.ONE * PX * size
 	add_child(sprite)
 	skin(k, defs)
 	play(defs.keys()[0], 10.0)
@@ -73,8 +80,9 @@ func face(dx: float) -> void:
 		facing = signf(dx)
 
 
-func hit_flash(c := Color.WHITE) -> void:
+func hit_flash(c := Color("cc1a12")) -> void:
 	flash = 1.0
+	hurt_t = 2.5
 	mat.set_shader_parameter("flash", c)
 
 
@@ -89,17 +97,21 @@ func tick(dt: float) -> void:
 	sprite.flip_h = facing < 0.0
 	var w := sprite.texture.get_width() / float(n)
 	sprite.offset = Vector2(-origin.x if facing > 0.0 else origin.x - w, -origin.y)
-	flash = maxf(0.0, flash - dt * 7.0)
+	flash = maxf(0.0, flash - dt * 5.0)
+	hurt_t -= dt
 	if frozen > 0.0 and flash <= 0.0:
 		mat.set_shader_parameter("flash", Color("7fdcff"))
-	mat.set_shader_parameter("amount", maxf(flash * (0.3 if boss else 0.85), 0.45 if frozen > 0.0 else 0.0))
+	mat.set_shader_parameter("amount", maxf(minf(1.0, flash * 1.6) * (0.55 if boss else 0.85), 0.55 if frozen > 0.0 else 0.0))
+	mat.set_shader_parameter("ink", 1.0 if rush else 0.0)
 	if dead:
 		dying += dt / (1.1 if boss else 0.42)
 		mat.set_shader_parameter("dissolve", dying * 1.05)
 		queue_redraw()
 
 
+## Ombre douce et basse, posée sous les pieds.
 func _draw() -> void:
-	var a := 0.5 * (1.0 - clampf(dying, 0.0, 1.0))
-	draw_set_transform(Vector2(0, -1), 0.0, Vector2(1.0, 0.27))
-	draw_circle(Vector2.ZERO, shadow * 1.2, Color(0.04, 0.03, 0.05, a))
+	var a := 1.0 - clampf(dying, 0.0, 1.0)
+	for i in 3:
+		draw_set_transform(Vector2(0, -2.0 * size), 0.0, Vector2(1.0, 0.24))
+		draw_circle(Vector2.ZERO, shadow * size * (1.22 - 0.13 * i), Color(0.02, 0.07, 0.08, 0.17 * a))

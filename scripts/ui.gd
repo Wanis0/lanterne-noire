@@ -1,6 +1,7 @@
 class_name Ui
 extends Control
-## Écran de jeu : combat en plein écran, bandeau à l'encre, techniques, quête, barre du bas.
+## Écran de jeu : combat en plein écran, bandeau à l'encre, techniques, quête, barre du bas,
+## bannières, butin, bulle et flèche de la petite lanterne qui guide.
 
 const NAV := ["entrainement", "techniques", "equipement", "percee", "royaume", "quetes", "invocation"]
 const NAMES := {"entrainement": "Entraîner", "techniques": "Techniques", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Héros", "presence": "Présence", "carte": "Carte"}
@@ -24,6 +25,17 @@ var right_btn: Button
 var boss_btn: Button
 var slots := {}
 var dots := {}
+var flee_btn: Button
+var shade := ColorRect.new()         ## assombrit le combat derrière un panneau
+var front := Control.new()           ## bannières, flèche, ondes, au-dessus de tout
+var shows: Array[Dictionary] = []    ## bannières en attente, jouées l'une après l'autre
+var log_: Array[Dictionary] = []     ## butin récent
+var rings: Array[Dictionary] = []    ## ondes sous le doigt
+var note := {"s": "", "t": 9.0}      ## bandeau d'avertissement
+var gain := {"a": 0.0, "b": 0.0, "t": 9.0}
+var said := -1                       ## quête déjà commentée
+var talk := 0.0
+var popup: Control
 var toast: Label
 var toast_sub: Label
 var dirty := true
@@ -35,8 +47,13 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	texture_filter = TEXTURE_FILTER_LINEAR
 	set_anchors_preset(PRESET_FULL_RECT)
-	for n: String in ["ink_bar", "ink_small", "barre", "nav", "or", "jade", "pt_crane", "auto", "auto_off", "pt_deplacer", "pt_repeter", "pt_avancer", "pt_fuir", "pt_menu"]:
+	for n: String in ["ink_bar", "ink_small", "barre", "nav", "or", "jade", "pt_crane", "banniere_or", "banniere_encre", "annonce", "filet", "fleche", "horloge", "fermer", "tome", "auto", "auto_off", "pt_deplacer", "pt_repeter", "pt_avancer", "pt_fuir", "pt_menu"]:
 		tex[n] = load("res://assets/ui/%s.png" % n)
+	tex.lanterne = load("res://assets/sprites/lanterne_portrait_idle.png")
+	shade.color = Color(0.02, 0.01, 0.03, 0.0)
+	shade.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(shade)
+	low.draw.connect(_draw_log)
 	for c: Control in [top, banner, side, low, nav]:
 		c.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(c)
@@ -55,16 +72,32 @@ func _ready() -> void:
 	sheet = Drawer.new()
 	sheet.ui = self
 	add_child(sheet)
+	front.mouse_filter = MOUSE_FILTER_IGNORE
+	front.set_anchors_preset(PRESET_FULL_RECT)
+	front.draw.connect(_draw_front)
+	add_child(front)
+	gain.b = Game.might()
+	battle.loot.connect(_loot)
 	Game.changed.connect(func() -> void: dirty = true)
 	Game.levelled.connect(func() -> void: announce("Niveau %d" % Game.level))
-	battle.boss_started.connect(func() -> void: announce(Data.ENEMIES[battle.boss.kind].name, "Gardien"))
+	battle.boss_started.connect(func() -> void: _show("encre", "GARDIEN", Data.ENEMIES[battle.boss.kind].name, "", 1.5))
 	battle.boss_ended.connect(func(won: bool) -> void:
 		if won:
-			var c := Data.chapter(Game.stage)
-			announce("Étape %d" % Game.stage, c.name)
+			_show("or", "Étape réussie", "Chapitre %d, étape %d" % [Data.chapter_of(Game.stage - 1) + 1, Game.stage - 1], "", 2.0)
+			_loot("jade", "Jade +10")
+			for id: String in Data.UPGRADES:
+				if Game.stage == Game.best and Data.UPGRADES[id].stage == Game.stage:
+					_show("annonce", Data.UPGRADES[id].name, "Entraînement débloqué", "obj_" + Data.UPGRADES[id].icon, 2.6)
+			for id: String in Data.SPELLS:
+				if Game.stage == Game.best and Data.SPELLS[id].stage == Game.stage:
+					_show("annonce", Data.SPELLS[id].name, "Technique débloquée", "spell_" + id, 2.6)
 		else:
 			announce("Le gardien t'échappe", "Renforce-toi, puis défie-le de nouveau"))
-	battle.trial_ended.connect(func(won: bool, r: float) -> void: announce("Épreuve réussie" if won else "Épreuve manquée", "+%s" % Game.fmt(r) if won else ""))
+	battle.trial_ended.connect(func(won: bool, r: float) -> void:
+		if won:
+			reward("Épreuve réussie", battle.trial_kind, "%s %s" % [Game.fmt(r), battle.trial_kind], 3.0)
+		else:
+			announce("Épreuve manquée", "Reviens plus fort"))
 	if not Game.offline.is_empty():
 		sheet.open.call_deferred("absence")
 
@@ -125,11 +158,7 @@ func _bless(id: String) -> void:
 # ---------------------------------------------------------------- bandeau
 func _build_banner() -> void:
 	banner.draw.connect(_draw_banner)
-	left_btn = Style.touch(Vector2(50, 46), func() -> void:
-		if battle.boss:
-			battle.flee()
-		else:
-			sheet.toggle("carte"))
+	left_btn = Style.touch(Vector2(50, 46), func() -> void: sheet.toggle("carte"))
 	left_btn.position = Vector2(4, 12)
 	right_btn = Style.touch(Vector2(50, 46), func() -> void:
 		if battle.boss == null and Game.trial == "":
@@ -137,13 +166,17 @@ func _build_banner() -> void:
 			Game.kills = 0
 			Game.changed.emit())
 	right_btn.position = Vector2(284, 12)
-	left_btn.draw.connect(func() -> void: _picto(left_btn, "pt_fuir" if battle.boss else "pt_deplacer", "Fuir" if battle.boss else "Carte"))
+	left_btn.draw.connect(func() -> void: _picto(left_btn, "pt_deplacer", "Carte"))
 	right_btn.draw.connect(func() -> void:
 		if battle.boss == null:
 			_picto(right_btn, "pt_repeter" if Game.farming else "pt_avancer", "Répéter" if Game.farming else "Avancer"))
 	banner.add_child(left_btn)
 	banner.add_child(right_btn)
-	boss_btn = Style.button("Défier le gardien", func() -> void: battle.retry_boss(), "or", 13)
+	boss_btn = Style.button("Défier le gardien", func() -> void: battle.retry_boss(), "actif", 13)
+	flee_btn = Style.button("Se replier", func() -> void: battle.flee(), "sombre", 12)
+	flee_btn.size = Vector2(104, 30)
+	flee_btn.position = Vector2(117, 76)
+	banner.add_child(flee_btn)
 	boss_btn.size = Vector2(150, 32)
 	boss_btn.position = Vector2(94, 70)
 	banner.add_child(boss_btn)
@@ -156,38 +189,40 @@ func _picto(b: Button, t: String, s: String) -> void:
 
 func _draw_banner() -> void:
 	var b := battle.boss
-	banner.draw_texture_rect(tex.ink_bar, Rect2(-4, -2, 346, 76 if b else 68), false)
+	banner.draw_texture_rect(tex.ink_bar, Rect2(-4, -2, 346, 78 if b else 68), false)
 	var r := Rect2(56, 28, 226, 17)
-	var c := Data.chapter(Game.stage)
 	var f := 0.0
 	var t := ""
-	var col := Color("c8842c")
+	var col := Color("e09a34")
 	if b:
-		Style.write(banner, Vector2(76, 21), Data.ENEMIES[b.kind].name, 13, Color("ff9a5c"), HORIZONTAL_ALIGNMENT_LEFT, -1, true)
-		Style.write(banner, Vector2(56, 21), "Royaume" if Game.trial != "" else "Étape %d" % Game.stage, 11, Style.DIM, HORIZONTAL_ALIGNMENT_RIGHT, 224.0, true)
+		var d := Data.ENEMIES[b.kind].name as String
+		Style.write(banner, Vector2(0, 21), d if Game.trial != "" else "%s, étape %d" % [d, Game.stage], 15, Color("ffb070"), HORIZONTAL_ALIGNMENT_CENTER, 338.0, true)
+		r = Rect2(40, 27, 270, 20)
 		f = maxf(0.0, b.hp / b.hp_max)
 		t = "%s / %s" % [Game.fmt(maxf(0.0, ceilf(b.hp))), Game.fmt(ceilf(b.hp_max))]
-		col = Color("c42430")
+		col = Color("d3242c")
 	else:
-		var n := Data.chapter_of(Game.stage) + 1
-		Style.write(banner, Vector2(62, 21), "Chapitre %d" % n, 12, Color("ffa848"), HORIZONTAL_ALIGNMENT_LEFT, -1, true)
-		var x := Style.font(true).get_string_size("Chapitre %d " % n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-		Style.write(banner, Vector2(62 + x, 21), c.name, 11, Style.PALE, HORIZONTAL_ALIGNMENT_LEFT, -1, true)
-		Style.write(banner, Vector2(56, 21), "ÉT. %d" % Game.stage, 11, Style.DIM, HORIZONTAL_ALIGNMENT_RIGHT, 220.0, true)
+		var n := "Étape %d" % Game.stage
+		var x := Style.font(true).get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		Style.write(banner, Vector2(62, 21), n, 14, Color("ffb04c"), HORIZONTAL_ALIGNMENT_LEFT, -1, true)
+		Style.write(banner, Vector2(69 + x, 21), Data.chapter(Game.stage).name, 13, Style.PALE, HORIZONTAL_ALIGNMENT_LEFT, -1, true)
 		f = minf(1.0, float(Game.kills) / Data.KILLS_PER_STAGE)
 		t = "Répétition" if Game.farming else "%d/%d" % [mini(Game.kills, Data.KILLS_PER_STAGE), Data.KILLS_PER_STAGE]
 	banner.draw_texture_rect(tex.barre, r, false)
 	if f > 0.0:
 		var w := (r.size.x - 18.0) * f
-		banner.draw_rect(Rect2(r.position + Vector2(9, 3), Vector2(w, 11)), col)
-		banner.draw_rect(Rect2(r.position + Vector2(9, 3), Vector2(w, 4)), col.lightened(0.3))
-	Style.write(banner, r.position + Vector2(0, 13), t, 12, Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		var q := Rect2(r.position + Vector2(9, 3), Vector2(w, r.size.y - 6.0))
+		banner.draw_rect(q, col)
+		banner.draw_rect(Rect2(q.position, Vector2(w, q.size.y * 0.4)), col.lightened(0.3))
+	Style.write(banner, r.position + Vector2(0, r.size.y - 4.0), t, 12, Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	if b:
-		banner.draw_texture_rect(tex.pt_crane, Rect2(46, 22, 28, 28), false)
+		banner.draw_texture_rect(tex.pt_crane, Rect2(16, 15, 42, 42), false)
 		var k := battle.boss_time / Data.BOSS_TIME
-		banner.draw_rect(Rect2(74, 50, 172, 7), Color("0d0a10"))
-		banner.draw_rect(Rect2(75, 51, 170.0 * clampf(k, 0.0, 1.0), 5), Color("5ec46a") if k > 0.3 else Color("ff7a3a"))
-		Style.write(banner, Vector2(250, 58), ("%.1f" % maxf(0.0, battle.boss_time)).replace(".", ","), 11)
+		banner.draw_rect(Rect2(82, 53, 176, 10), Color("0d0a10"))
+		banner.draw_rect(Rect2(84, 55, 172.0 * clampf(k, 0.0, 1.0), 6), Color("5ecb5a") if k > 0.3 else Color("ff7a3a"))
+		banner.draw_rect(Rect2(84, 55, 172.0 * clampf(k, 0.0, 1.0), 2), Color(1, 1, 1, 0.35))
+		banner.draw_texture_rect(tex.horloge, Rect2(68, 48, 20, 20), false)
+		Style.write(banner, Vector2(263, 62), ("%.1f" % maxf(0.0, battle.boss_time)).replace(".", ","), 12)
 
 
 # ---------------------------------------------------------------- côtés, quête, techniques, barre du bas
@@ -198,11 +233,13 @@ func _emblem(id: String, s: float, z: int) -> Button:
 		var on := sheet.current == id
 		if on:
 			b.draw_texture_rect(battle.tex.glow, Rect2(-8, -10, s + 24, s + 24), false, Color(1.0, 0.6, 0.2, 0.75))
-		b.draw_texture_rect(t, Rect2(4, 0, s, s), false)
-		Style.write(b, Vector2(-12, s + 9), NAMES[id], z, Style.GOLD if on else Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, s + 32)
+		b.draw_texture_rect(t, Rect2(4, 0, s, s), false, Color(0.5, 0.5, 0.5) if on else Color.WHITE)
+		if on:
+			b.draw_texture_rect(tex.fermer, Rect2(4 + s * 0.14, s * 0.12, s * 0.72, s * 0.72), false)
+		Style.write(b, Vector2(-12, s + 9), "Fermer" if on else NAMES[id], z, Style.GOLD if on else Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, s + 32)
 		if dots.get(id, false):
-			b.draw_circle(Vector2(s - 1, 6), 4.6, Color(1.0, 0.2, 0.15, 0.35))
-			b.draw_circle(Vector2(s - 1, 6), 3.2, Color("ff4a3a")))
+			b.draw_circle(Vector2(s - 2, 7), 5.0, Color("fff4e0"))
+			b.draw_circle(Vector2(s - 2, 7), 3.8, Color("e8301e")))
 	return b
 
 
@@ -230,13 +267,13 @@ func _build_low() -> void:
 		var done := Game.quest_done()
 		var r := Rect2(0, 0, 250, 46)
 		if done:
-			quest.draw_style_box(Style.flat(Color(1.0, 0.55, 0.12, 0.22 + 0.12 * sin(battle.clock * 5.0)), Color.TRANSPARENT, 0, 8), r.grow(4))
-		quest.draw_style_box(Style.flat(Color(0.07, 0.05, 0.06, 0.84), Color("ffb84c") if done else Color("a8743c"), 2 if done else 1, 4), r)
-		quest.draw_style_box(Style.flat(Color("3a2a24"), Color("8a6440"), 1, 4), Rect2(6, 5, 36, 36))
+			quest.draw_style_box(Style.flat(Color(1.0, 0.78, 0.2, 0.35 + 0.2 * sin(battle.clock * 5.0)), Color.TRANSPARENT, 0, 11), r.grow(5))
+		quest.draw_style_box(Style.flat(Color("fff6df") if done else Color(0.96, 0.92, 0.82, 0.95), Color("f0a020") if done else Color("7a5a38"), 3 if done else 2, 8), r)
+		quest.draw_style_box(Style.flat(Color("2c2430"), Color("9a7440"), 2, 6), Rect2(6, 5, 36, 36))
 		quest.draw_texture_rect(tex.jade, Rect2(11, 6, 26, 26), false)
-		Style.write(quest, Vector2(6, 39), str(q.jade), 11, Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, 36.0)
-		Style.write(quest, Vector2(50, 18), "[Quête en boucle]" if Game.quest >= Data.QUESTS.size() else "[Quête %d]" % (Game.quest + 1), 11, Color("ffc46a"))
-		Style.write(quest, Vector2(50, 35), "Toucher pour recevoir" if done else "%s [%d/%d]" % [q.text, mini(Game.quest_progress(), q.n), q.n], 11))
+		Style.write(quest, Vector2(6, 39), str(q.jade), 12, Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, 36.0)
+		Style.write(quest, Vector2(50, 18), "Mission en boucle" if Game.quest >= Data.QUESTS.size() else "Mission %d" % (Game.quest + 1), 11, Style.OCRE)
+		Style.write(quest, Vector2(50, 36), "Toucher pour recevoir" if done else "%s (%s/%s)" % [q.text, Game.fmt(mini(Game.quest_progress(), q.n)), Game.fmt(q.n)], 12, Color("2c8a4c") if done else Style.BRUN))
 	low.add_child(quest)
 	var i := 0
 	for id: String in Data.SPELLS:
@@ -289,11 +326,15 @@ func _draw_slot(s: Control, id: String, icon: Texture2D) -> void:
 
 
 func _tap_quest() -> void:
+	var q := Game.quest_def()
 	var j := Game.claim_quest()
 	if j > 0:
-		announce("+%d jade" % j, "Quête accomplie")
-	elif Game.quest_def().panel != "":
-		sheet.open(Game.quest_def().panel)
+		announce("+%d jade" % j, "Mission accomplie")
+		_loot("jade", "Jade +%d" % j)
+	elif q.panel != "":
+		sheet.open(q.panel)
+	else:
+		band("Continue d'avancer, la lanterne t'éclaire")
 
 
 # ---------------------------------------------------------------- vie de l'écran
@@ -302,6 +343,27 @@ func _process(dt: float) -> void:
 		c.queue_redraw()
 	for s: Control in slots.values():
 		s.queue_redraw()
+	front.queue_redraw()
+	low.queue_redraw()
+	flee_btn.visible = battle.boss != null
+	left_btn.visible = battle.boss == null
+	shade.color.a = move_toward(shade.color.a, 0.42 if sheet.current != "" and not landscape else 0.0, dt * 3.0)
+	for l in log_:
+		l.t += dt
+	log_ = log_.filter(func(l: Dictionary) -> bool: return l.t < 3.2)
+	for g in rings:
+		g.t += dt
+	rings = rings.filter(func(g: Dictionary) -> bool: return g.t < 0.4)
+	note.t += dt
+	gain.t += dt
+	talk -= dt
+	if not shows.is_empty():
+		shows[0].t += dt
+		if shows[0].t > shows[0].life:
+			shows.pop_front()
+	if Game.quest != said and shows.is_empty() and sheet.current == "":
+		said = Game.quest
+		talk = 6.0 if Game.quest_def().has("dit") else 0.0
 	boss_btn.visible = Game.farming and Game.stage == Game.best and battle.respawn <= 0.0 and battle.boss == null and Game.trial == ""
 	wait -= dt
 	if wait > 0.0:
@@ -315,6 +377,11 @@ func _process(dt: float) -> void:
 	top.queue_redraw()
 	face.texture = load("res://assets/ui/portrait_%s.png" % Game.weapon)
 	sheet.refresh()
+	var m := Game.might()
+	if m > gain.b * 1.0005:
+		gain.a = gain.b if gain.t > 1.4 else gain.a
+		gain.t = 0.0
+	gain.b = m
 	var skill := false
 	for id: String in Game.skills:
 		skill = skill or Game.skills[id].n >= Game.skill_need(id)
@@ -323,7 +390,7 @@ func _process(dt: float) -> void:
 		forge = forge or Game.gear[k].n >= Game.gear_need(k)
 	for s: String in Game.worn:
 		forge = forge or Game.best_gear(s) != Game.worn[s]
-	dots = {"entrainement": Game.cost("atk") <= Game.gold * 0.1, "techniques": skill, "equipement": forge, "percee": Game.can_rank(), "royaume": Game.tries["or"] + Game.tries.jade > 0,
+	dots = {"entrainement": Game.cost("atk") <= Game.gold, "techniques": skill, "equipement": forge, "percee": Game.can_rank(), "royaume": Game.tries["or"] + Game.tries.jade > 0,
 		"quetes": Game.quest_done(), "invocation": Game.jade >= Data.DRAW_COST * 10, "presence": not Game.day_taken}
 	for b in nav.get_children() + side.get_children():
 		b.queue_redraw()
@@ -342,10 +409,184 @@ func announce(t: String, s := "") -> void:
 	w.tween_property(toast_sub, "modulate:a", 0.0, 0.4).set_delay(1.3)
 
 
+## Butin récent, sur des coups d'encre à gauche.
+func _draw_log() -> void:
+	if talk > 0.0 and not Game.quest_done():
+		return
+	var y := quest.position.y - 30.0
+	for i in range(log_.size() - 1, -1, -1):
+		var l := log_[i]
+		var a: float = minf(1.0, l.t * 8.0) * (1.0 - smoothstep(2.6, 3.2, l.t))
+		low.draw_texture_rect(tex.ink_small, Rect2(-14, y - 2, 176, 26), false, Color(1, 1, 1, 0.8 * a))
+		low.draw_texture_rect(l.i, Rect2(6, y + 2, 18, 18), false, Color(1, 1, 1, a))
+		Style.write(low, Vector2(30, y + 16), l.s, 12, Color(Style.PALE, a))
+		y -= 24.0
+
+
+## Bannière au pinceau. kind : "or" (victoire), "encre" (gardien), "annonce" (nouveauté).
+func _show(kind: String, a: String, b: String, icon: String, life: float) -> void:
+	shows.append({"k": kind, "a": a, "b": b, "i": load("res://assets/ui/%s.png" % icon) if icon != "" else null, "life": life, "t": 0.0})
+
+
+func band(t: String) -> void:
+	note = {"s": t, "t": 0.0}
+
+
+func _loot(icon: String, t: String) -> void:
+	log_.append({"i": tex[icon], "s": t, "t": 0.0})
+	if log_.size() > 4:
+		log_.pop_front()
+
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		rings.append({"p": e.position, "t": 0.0})
+
+
+## Grand texte cerné, centré sur x.
+func _big(c: CanvasItem, x: float, y: float, t: String, z: int, col: Color, edge: Color, a: float, w := 8) -> void:
+	var f := Style.font(true)
+	var p := Vector2(x - f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, z).x / 2.0, y)
+	c.draw_string_outline(f, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, z, w, Color(edge, a))
+	c.draw_string(f, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, z, Color(col, a))
+
+
+func _draw_front() -> void:
+	var w := size.x - (396.0 if landscape and sheet.current != "" else 0.0)
+	var cx := w / 2.0
+	if popup == null and sheet.won == null:
+		if not shows.is_empty() and (sheet.current == "" or landscape):
+			_draw_show(shows[0], cx, minf(w, 470.0))
+		if talk > 0.0 and low.visible and shows.is_empty() and Game.quest_def().has("dit") and not Game.quest_done():
+			_draw_talk()
+		_draw_guide()
+	if gain.t < 1.4:
+		var a := 1.0 - smoothstep(1.0, 1.4, gain.t)
+		var y: float = (sheet.position.y - 40.0) if sheet.current != "" and not landscape else low.position.y - 40.0
+		front.draw_texture_rect(tex.ink_bar, Rect2(cx - 140, y - 5, 280, 40), false, Color(1, 1, 1, a))
+		Style.write(front, Vector2(cx - 140, y + 20), "Puissance %s  >  %s" % [Game.fmt(gain.a), Game.fmt(lerpf(gain.a, gain.b, minf(1.0, gain.t * 2.5)))], 15, Color(Color("9cf07a"), a), HORIZONTAL_ALIGNMENT_CENTER, 280.0)
+	if note.t < 1.4:
+		var a := 1.0 - smoothstep(1.0, 1.4, note.t)
+		var y := size.y * 0.42
+		front.draw_texture_rect(tex.ink_bar, Rect2(cx - 200, y - 28, 400, 56), false, Color(1, 1, 1, a))
+		Style.write(front, Vector2(cx - 200, y + 6), note.s, 15, Color(1, 0.94, 0.84, a), HORIZONTAL_ALIGNMENT_CENTER, 400.0)
+	for g in rings:
+		var k: float = g.t / 0.4
+		var r := 8.0 + 22.0 * (1.0 - pow(1.0 - k, 3.0))
+		front.draw_arc(g.p, r, 0, TAU, 40, Color(0.05, 0.04, 0.08, 0.75 * (1.0 - k)), 6.0 * (1.0 - k) + 1.0, true)
+		front.draw_arc(g.p, r - 1.0, 0, TAU, 40, Color(0.8, 1.0, 0.95, 0.9 * (1.0 - k)), 2.0, true)
+
+
+func _draw_show(s: Dictionary, cx: float, w: float) -> void:
+	var o := 1.0 - pow(1.0 - clampf(s.t / 0.22, 0.0, 1.0), 3.0)
+	var a := o * (1.0 - smoothstep(s.life - 0.35, s.life, s.t))
+	var y := banner.position.y + 168.0
+	var white := Color(1, 1, 1, a)
+	match s.k:
+		"or":
+			var h := w * 0.31
+			front.draw_texture_rect(tex.banniere_or, Rect2(cx - w * o / 2, y - h / 2, w * o, h), false, white)
+			_big(front, cx, y + 8, s.a, int(40.0 * (1.9 - 0.9 * o)), Color("fffbe8"), Color("5a2408"), a, 11)
+			_big(front, cx, y + 32, s.b, 15, Color("6a2c08"), Color("ffe9a8"), a, 5)
+		"encre":
+			var h := w * 0.33
+			front.draw_texture_rect(tex.banniere_encre, Rect2(cx - w * o / 2, y - h / 2, w * o, h), false, white)
+			var n: int = s.a.length()
+			for i in n:                                  # les lettres claquent une à une
+				var k := clampf((s.t - 0.12 - i * 0.05) / 0.12, 0.0, 1.0)
+				if k > 0.0:
+					_big(front, cx + (i - (n - 1) / 2.0) * 40.0, y + 12, s.a[i], int(44.0 * (2.0 - k)), Color("ff4638"), Color("fff0d8"), a * k, 5)
+			_big(front, cx, y + 38, s.b, 17, Color("ffe2b0"), Color("1a0c0c"), a, 5)
+		"annonce":
+			front.draw_texture_rect(tex.annonce, Rect2(cx - w / 2, y - 34 * o, w, 68 * o), false, white)
+			if o > 0.7:
+				var x := cx - 118.0
+				front.draw_style_box(Style.flat(Color(0.17, 0.14, 0.19, a), Color(Color("c98a34"), a), 2, 7), Rect2(x, y - 23, 46, 46))
+				front.draw_texture_rect(s.i, Rect2(x + 4, y - 19, 38, 38), false, white)
+				front.draw_style_box(Style.flat(Color(Color("e8301e"), a), Color(1, 1, 1, a), 1, 5), Rect2(x - 12, y - 32, 58, 16))
+				Style.write(front, Vector2(x - 12, y - 20), "NOUVEAU", 10, white, HORIZONTAL_ALIGNMENT_CENTER, 58.0)
+				Style.write(front, Vector2(x + 58, y - 4), s.b, 12, Color(Style.OCRE, a))
+				Style.write(front, Vector2(x + 58, y + 16), s.a, 17, Color(Style.BRUN, a))
+
+
+## La petite lanterne parle, dans une bulle nacrée.
+func _draw_talk() -> void:
+	var a := minf(1.0, talk * 3.0) * clampf((6.0 - talk) * 4.0, 0.0, 1.0)
+	var f := Style.font()
+	var t: String = Game.quest_def().dit
+	var h := f.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, 218.0, 12).y
+	var o := low.position + quest.position + Vector2(-22, -h - 34)
+	var r := Rect2(o.x + 44, o.y, 242, h + 18)
+	front.draw_style_box(Style.flat(Color(0.98, 0.98, 1.0, 0.96 * a), Color(Color("9ab8c8"), a), 2, 12), r)
+	front.draw_colored_polygon([r.position + Vector2(3, r.size.y - 24), r.position + Vector2(-9, r.size.y - 12), r.position + Vector2(3, r.size.y - 10)], Color(0.98, 0.98, 1.0, 0.96 * a))
+	front.draw_multiline_string(f, r.position + Vector2(13, 20), t, HORIZONTAL_ALIGNMENT_LEFT, 218.0, 12, -1, Color(Style.BRUN, a))
+	var c := Vector2(o.x + 14, r.end.y - 16)
+	front.draw_circle(c, 28, Color(0.07, 0.06, 0.12, a))
+	front.draw_texture_rect_region(tex.lanterne, Rect2(c.x - 24, c.y - 32, 48, 55), Rect2(96 * (int(battle.clock * 8.0) % 8), 0, 96, 110), Color(1, 1, 1, a))
+	front.draw_arc(c, 28, 0, TAU, 48, Color(Color("e8b860"), a), 3.0, true)
+
+
+## Flèche verte : montre où toucher pour la mission en cours.
+func _draw_guide() -> void:
+	if Game.quest >= Data.QUESTS.size() or battle.boss != null:
+		return
+	var c: Control = null
+	var q := Game.quest_def()
+	if sheet.current == "":
+		if Game.quest_done():
+			c = quest
+		elif NAV.has(q.panel):
+			c = nav.get_child(NAV.find(q.panel))
+	elif sheet.current == q.panel and not Game.quest_done():
+		c = sheet.hint
+	if c == null or not c.is_visible_in_tree() or (c is Button and c.disabled):
+		return
+	var r := c.get_global_rect()
+	if sheet.current != "" and not sheet.get_global_rect().encloses(r):
+		return
+	var s := 38.0 + 3.0 * sin(battle.clock * 7.0)
+	front.draw_texture_rect(tex.fleche, Rect2(r.get_center().x - s / 2, r.position.y - s + 6.0 - 6.0 * absf(sin(battle.clock * 3.5)), s, s), false)
+
+
+## Récompense plein écran, entre deux filets d'or.
+func reward(t: String, icon: String, text: String, life := 0.0) -> void:
+	if popup:
+		popup.queue_free()
+	var p := ColorRect.new()
+	popup = p
+	p.color = Color(0.02, 0.01, 0.03, 0.8)
+	p.size = size
+	add_child(p)
+	var cy := size.y * 0.42
+	var pic: Texture2D = load("res://assets/ui/%s.png" % icon)
+	var frame: Texture2D = load("res://assets/ui/cadre_4.png")
+	p.draw.connect(func() -> void:
+		var x := size.x / 2.0
+		p.draw_rect(Rect2(0, cy - 74, size.x, 148), Color(0.05, 0.03, 0.05, 0.85))
+		p.draw_texture_rect(tex.filet, Rect2(0, cy - 82, size.x, 16), false)
+		p.draw_texture_rect(tex.filet, Rect2(0, cy + 66, size.x, 16), false)
+		p.draw_texture_rect(battle.tex.glow, Rect2(x - 110, cy - 110, 220, 220), false, Color(1.0, 0.7, 0.25, 0.6))
+		_big(p, x, cy - 88, t, 32, Color("ffe08a"), Color("4a1c06"), 1.0, 10)
+		p.draw_texture_rect(frame, Rect2(x - 36, cy - 50, 72, 72), false)
+		p.draw_texture_rect(pic, Rect2(x - 27, cy - 41, 54, 54), false)
+		Style.write(p, Vector2(0, cy + 48), text, 20, Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		Style.write(p, Vector2(0, cy + 112), "Toucher pour fermer", 13, Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, size.x))
+	var out := func() -> void:
+		if popup == p:
+			popup = null
+			p.queue_free()
+	p.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed:
+			out.call())
+	if life > 0.0:
+		p.create_tween().tween_callback(out).set_delay(life)
+
+
 ## Place tout et renvoie la zone dégagée du combat.
 func layout(s: Vector2, ins: Rect2) -> Rect2:
 	inset = ins
 	landscape = s.x > s.y
+	shade.size = s
 	var w := s.x - (396.0 if landscape and sheet.current != "" else 0.0)     # largeur libre à côté du panneau
 	top.position = Vector2(ins.position.x, ins.position.y + 6)
 	top.size = Vector2(s.x - ins.position.x - ins.size.x, 60)

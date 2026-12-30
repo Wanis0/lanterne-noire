@@ -164,8 +164,12 @@ local function draw(kind,f,q)
   L.limb("stu",{{nx+5,ny+3},m},{7,8}); L.pen("z",{{m[1]+(hx-m[1])*.25-(hy-m[2])*.35,m[2]+(hy-m[2])*.25+(hx-m[1])*.35},{m[1]+(hx-m[1])*.25+(hy-m[2])*.35,m[2]+(hy-m[2])*.25-(hx-m[1])*.35}},1,true); L.outline()
 end
 
-local tenues={baton={r="3a1a0c",s="6e3412",t="a85a1c",u="d88c34",n="0f3640",o="1b5a64",p="2f8c8c",q="78ccb8"},
- guandao={r="121a18",s="1f302c",t="345048",u="5c8070",n="5c3408",o="98600f",p="d6961f",q="ffd45c"}}
+-- tenue sombre commune, une couleur vive par arme
+local commun={k="0d0a10",a="0e0b12",b="221c26",c="332a34",d="463a44",e="8a5c34",v="3a2c2c",w="6a5450",x="a08a7c",r="100e18",s="1d1a2a",t="2e2a40",u="4a4560",i="7a3c34"}
+local tenues={jian={},
+ baton={r="140f10",s="271d1c",t="3e2e2a",u="614a40",n="0f3640",o="17606a",p="2a9a98",q="7cdcc8"},
+ guandao={r="0e1412",s="1a2622",t="2a3c34",u="465e50",n="5c3408",o="a0680f",p="e2a11f",q="ffdc6c"}}
+for k,v in pairs(commun) do L.pal[k]=v; L.col[k]=L.C(v) end
 local kind=app.params.kind; for k,v in pairs(tenues[kind] or {}) do L.pal[k]=v; L.col[k]=L.C(v) end local set=poses[kind]
 L.new(144,112,68,99,28,{"queue","écharpe","arme arrière","manteau arrière","bras arrière","jambe arrière","jambe avant","manteau","torse","tête","chapeau","col","arme","bras avant"})
 local n=0; local only=app.params.only and tonumber(app.params.only)

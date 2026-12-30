@@ -1,4 +1,4 @@
-"""Sols peints et effets lumineux (images lisses, comme dans une illustration). Usage : python3 tools/peinture.py [sols|effets|icones]"""
+"""Effets lumineux des techniques et leurs icônes. Usage : python3 tools/peinture.py [effets|icones]"""
 import os, sys
 import numpy as np
 from PIL import Image
@@ -20,70 +20,6 @@ def seuil(v, a, b): t = np.clip((v - a) / (b - a), 0, 1); return t * t * (3 - 2 
 def mix(a, b, t): return a * (1 - t[..., None]) + b * t[..., None]
 
 
-# ------------------------------------------------------------------ sols
-def dalles(N, n, warp, rng, carre=0.):
-    """Voronoï torique déformé : distance au joint, numéro de dalle, position dans la dalle."""
-    g = int(n); pts = []
-    for j in range(g):
-        for i in range(g):
-            dx, dy = rng.random(2) * (1 - carre) + .5 * carre
-            pts.append(((i + dx + (.5 * carre if j % 2 else 0)) / g % 1, (j + dy) / g))
-    pts = np.array(pts); yy, xx = np.mgrid[0:N, 0:N] / N
-    xx = xx + (bruit(N, N / 6, rng) - .5) * warp + (bruit(N, N / 28, rng, 2) - .5) * warp * .22; yy = yy + (bruit(N, N / 6, rng) - .5) * warp + (bruit(N, N / 28, rng, 2) - .5) * warp * .22
-    d1 = np.full((N, N), 9.); d2 = d1.copy(); idx = np.zeros((N, N), int); ox = d1 * 0; oy = d1 * 0
-    for k, (px, py) in enumerate(pts):
-        dx = (xx - px + .5) % 1 - .5; dy = (yy - py + .5) % 1 - .5
-        d = (np.maximum(abs(dx) * 1., abs(dy)) * carre + np.hypot(dx, dy * 1.25) * (1 - carre))
-        m = d < d1; d2 = np.where(m, d1, np.minimum(d2, d)); d1 = np.where(m, d, d1); idx = np.where(m, k, idx); ox = np.where(m, dx, ox); oy = np.where(m, dy, oy)
-    return (d2 - d1) * N, idx, ox * g, oy * g, len(pts)
-
-
-def sol(nom, base, clair, sombre, taches, n=6, warp=.16, carre=0., seed=1, joint=1., braise=None, herbe=None, vary=.08):
-    N = 1024; rng = np.random.default_rng(seed)
-    e, idx, ox, oy, np_ = dalles(N, n, warp, rng, carre)
-    ton = rng.random(np_)[idx] - .5; big = bruit(N, 420, rng, 3); mid = bruit(N, 90, rng, 4); fin = bruit(N, 14, rng, 2)
-    im = np.ones((N, N, 3)) * hx(base)
-    im = mix(im, np.ones(3) * hx(clair), np.clip(.35 * seuil(big, .42, .68) + ton * vary * 3, 0, 1)); im = mix(im, np.ones(3) * hx(sombre), np.clip(.55 * seuil(big, .5, .28) - ton * vary * 2, 0, 1))
-    # coups de pinceau : aplats aux bords doux
-    for c, a, t in taches:
-        v = bruit(N, 300, rng, 4, .45); im = mix(im, np.ones(3) * hx(c), a * seuil(v, t, t + .05))
-    p = seuil(mid, .53, .57); im = mix(im, im * 1.07 + 3, p * .7); p = seuil(mid, .45, .41); im = mix(im, im * .92, p * .7)
-    # volume de la dalle : lumière en haut à droite, ombre portée au bord inférieur gauche
-    im *= (1 + .10 * np.clip(ox * .7 - oy * .9, -.7, .7))[..., None]
-    pres = np.clip(np.roll(np.roll(e, -7, 0), 7, 1), 0, 60)
-    brk = seuil(bruit(N, 120, rng, 3), .34, .5)               # les joints s'interrompent, tracé à la main
-    im *= (1 - .20 * np.exp(-e / 11) * joint)[..., None]
-    lw = 1.1 + 2.6 * seuil(bruit(N, 60, rng, 2), .35, .7)
-    ln = np.clip(1 - e / (lw * 1.25), 0, 1) ** .8 * brk * joint
-    im = mix(im, np.ones(3) * hx(sombre) * .62, np.clip(ln, 0, .85))
-    lum = np.clip(1 - abs(pres - 4) / 2.4, 0, 1) * (e > 4) * brk; im = mix(im, im * 1.16 + 5, lum * .35 * joint)
-    if braise is not None:
-        m = seuil(bruit(N, 260, rng, 3), .5, .64) * brk; g = np.exp(-e / 10) * m; im += g[..., None] * hx("ff4a10") * .5; im = mix(im, np.ones(3) * hx("ffb03a"), np.clip(ln * 1.3, 0, 1) * m)
-    if herbe is not None:
-        # touffes : petits traits courbes, groupés dans les taches
-        m = seuil(bruit(N, 240, rng, 3), .52, .6); from PIL import ImageDraw
-        S = 2; L = Image.new("RGBA", (N * S, N * S), (0, 0, 0, 0)); d = ImageDraw.Draw(L)
-        for _ in range(1500):
-            x, y = rng.integers(0, N, 2)
-            if m[y, x] < .5: continue
-            c = hx(herbe[int(rng.integers(len(herbe)))]).astype(int)
-            for b in range(4):
-                h = rng.uniform(9, 20); t = rng.uniform(-.7, .7); X = x + rng.uniform(-5, 5)
-                for wx in (0, -N, N):
-                    for wy in (0, N): d.polygon([((X + wx - 1.6) * S, (y + wy) * S), ((X + wx + 1.6) * S, (y + wy) * S), ((X + wx + t * h) * S, (y + wy - h) * S)], fill=tuple(c) + (170,))
-        g = np.asarray(L.resize((N, N), Image.LANCZOS)).astype(float); im = mix(im, g[..., :3], g[..., 3] / 255)
-    im = im * 1.16 + 6 + ((fin - .5) * 7)[..., None]
-    Image.fromarray(np.clip(im, 0, 255).astype(np.uint8)).save(f"{A}/decor/sol_{nom}.png")
-
-
-def sols():
-    sol("village", "5f5653", "766b64", "443c3d", [("4c5a4d", .55, .56), ("5d4349", .5, .58)], 5, .2, seed=3)
-    sol("bambous", "566048", "6f7753", "39452f", [("655a42", .7, .55), ("48603f", .6, .55)], 5, .24, seed=8, joint=.45, herbe=("6c8748", "8aa355", "46683c"))
-    sol("sanctuaire", "4c5b70", "667990", "333e54", [("3f6c86", .7, .57), ("566079", .6, .56)], 6, .05, .72, seed=5, vary=.14)
-    sol("tombeau", "7d684b", "998259", "574635", [("6a5440", .6, .55), ("8c6a48", .5, .57)], 6, .035, .85, seed=11, vary=.16)
-    sol("braises", "4b393b", "624848", "2f2429", [("5a3431", .6, .56), ("3a3038", .6, .55)], 5, .2, seed=21, braise=1)
-
-
 # ------------------------------------------------------------------ effets
 FEU = [(0, "a01804", 0), (.10, "e03008", .30), (.26, "ff5a10", .72), (.42, "ff9a1c", .95), (.58, "ffd83c", 1), (.80, "fff6a8", 1), (1, "ffffff", 1)]
 OR = [(0, "a04a04", 0), (.10, "e87a10", .28), (.26, "ffa51e", .75), (.45, "ffd23c", .97), (.70, "fff09a", 1), (1, "ffffff", 1)]
@@ -101,18 +37,6 @@ def rampe(v, r):
 
 def halo(v, s, k): return np.maximum(v, nd.gaussian_filter(v, s) * k)
 def planche(fr, nom): Image.fromarray(np.concatenate(fr, 1), "RGBA").save(f"{A}/fx/{nom}.png")
-
-
-def taillade(nom, r, S=256, n=6):
-    yy, xx = (np.mgrid[0:S, 0:S] - S / 2 + .5) / (S / 2); R = np.hypot(xx, yy * 1.12); a = np.degrees(np.arctan2(yy, xx)); rng = np.random.default_rng(4)
-    nz = bruit(S, 34, rng, 4); st = np.interp(R.ravel(), np.linspace(0, 1.5, 70), rng.random(70)).reshape(S, S); fr = []
-    for i in range(n):
-        tete = -72 + 185 * min(1, (i + .7) / 2.1); queue = -122 + 165 * max(0, (i - 1.6) / 3.4) ** .9
-        t = np.clip((a - queue) / max(1, tete - queue), 0, 1); w = np.where((t > 0) & (t < 1), np.sin(t ** 1.6 * np.pi) ** .75, 0) * (.46 if i < 4 else .46 - .13 * (i - 3))
-        d = (.90 - R) / np.maximum(w, .004); v = np.where((d > 0) & (d < 1), (1 - d) ** .8, 0) * (w > .012)
-        v = v * (.82 + .5 * (st - .4)) - np.maximum(0, nz - .46) * (.25 + .9 * max(0, i - 1.5)) - np.maximum(0, .2 - t) * 2 * st
-        v = np.clip(v, 0, 1) * (1 if i < 4 else .85 - .2 * (i - 4)); fr.append(rampe(halo(nd.gaussian_filter(v, .7), 6, .85), r))
-    planche(fr, nom)
 
 
 def eclat(nom, r, S=224, n=8, seed=1, haut=.0):
@@ -169,7 +93,6 @@ def divers():
 
 
 def effets():
-    for n, r in (("slash", VENT), ("slash_or", OR), ("slash_red", FEU), ("slash_foe", SANG)): taillade(n, r)
     eclat("burst_feu", FEU, seed=1, haut=.25); eclat("burst_eau", EAU, seed=2); eclat("burst_ombre", OMBRE, seed=5); meteore("meteor", FEU); cristal(); divers()
 
 
@@ -194,4 +117,4 @@ def icones():
 
 
 if __name__ == "__main__":
-    for f in sys.argv[1:] or ("sols", "effets", "icones"): globals()[f]()
+    for f in sys.argv[1:] or ("effets", "icones"): globals()[f]()

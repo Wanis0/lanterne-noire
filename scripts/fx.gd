@@ -9,6 +9,10 @@ class Sheet extends Sprite2D:
 	var fade := false
 	var loop := false
 	var life := 0.0
+	var row := 0             ## étage de la planche
+
+	func _ready() -> void:
+		_process(0.0)
 
 	func _process(dt: float) -> void:
 		t += dt
@@ -21,7 +25,7 @@ class Sheet extends Sprite2D:
 		elif f >= hframes:
 			queue_free()
 		else:
-			frame = f
+			frame = f + row * hframes
 		if fade:
 			modulate.a = 1.0 - t * fps / hframes
 
@@ -56,8 +60,24 @@ class Ghost extends Sprite2D:
 	var t := 0.0
 	func _process(dt: float) -> void:
 		t += dt
-		modulate.a = 0.5 * (1.0 - t / 0.28)
+		modulate.a = 0.6 * (1.0 - t / 0.28)
 		if t > 0.28:
+			queue_free()
+
+
+class Leaf extends Sprite2D:
+	## Brin projeté, qui retombe en tournant.
+	var t := 0.0
+	var vel := Vector2.ZERO
+	var spin := randf_range(-9.0, 9.0)
+
+	func _process(dt: float) -> void:
+		t += dt
+		vel.y += 330.0 * dt
+		position += vel * dt
+		rotation += spin * dt
+		self_modulate.a = 1.0 - smoothstep(0.35, 0.55, t)
+		if t > 0.55:
 			queue_free()
 
 
@@ -144,23 +164,23 @@ class Numbers extends Node2D:
 	var unit := 1.0          ## taille du texte constante à l'écran, quel que soit le zoom
 
 	func add(p: Vector2, s: String, c: Color, size: int) -> void:
-		if items.size() > 60:
+		if items.size() > 40:
 			items.pop_front()
 		items.append({"p": p, "s": s, "c": c, "z": size, "t": 0.0, "x": randf_range(-16, 16)})
 
 	func _process(dt: float) -> void:
 		for i in items:
 			i.t += dt
-		items = items.filter(func(i: Dictionary) -> bool: return i.t < 0.75)
+		items = items.filter(func(i: Dictionary) -> bool: return i.t < 0.85)
 		queue_redraw()
 
+	## Le chiffre naît énorme et transparent, se tasse d'un coup, tient, puis s'efface.
 	func _draw() -> void:
 		for i in items:
-			var k: float = i.t / 0.75
-			var pop := 1.0 + 0.7 * maxf(0.0, 1.0 - k * 6.0)
-			var z := int(i.z * pop * unit)
-			var a := 1.0 - smoothstep(0.6, 1.0, k)
+			var k := clampf(i.t / 0.13, 0.0, 1.0)
+			var z := int(i.z * lerpf(2.2, 1.0, k * (2.0 - k)) * unit)
+			var a := (0.35 + 0.65 * k) * (1.0 - smoothstep(0.62, 0.85, i.t))
 			var w := font.get_string_size(i.s, HORIZONTAL_ALIGNMENT_LEFT, -1, z).x
-			var p: Vector2 = i.p + Vector2(i.x * (0.5 + k) - w / 2, -26.0 * (1.0 - pow(1.0 - k, 3.0)))
-			draw_string_outline(font, p, i.s, HORIZONTAL_ALIGNMENT_LEFT, -1, z, 5, Color(0.07, 0.03, 0.1, a))
+			var p: Vector2 = i.p + Vector2(i.x - w / 2, z * 0.35 - 10.0 * maxf(0.0, i.t - 0.5))
+			draw_string_outline(font, p, i.s, HORIZONTAL_ALIGNMENT_LEFT, -1, z, int(7 * unit), Color(0.05, 0.02, 0.05, a))
 			draw_string(font, p, i.s, HORIZONTAL_ALIGNMENT_LEFT, -1, z, Color(i.c, a))

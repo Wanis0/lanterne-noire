@@ -5,15 +5,18 @@ extends Node2D
 signal boss_started
 signal boss_ended(won: bool)
 signal trial_ended(won: bool, reward: float)
+signal loot(icon: String, text: String)
 
 const HERO_ORIGIN := Vector2(68, 99)
 const HERO_ANIMS := {"idle": 8, "run": 8, "attack": 6, "cast": 6}
 const GROUND := 0.62             ## unités de jeu par pixel du sol peint
+const NORTH := 40.0              ## limite du terrain, au pied de l'horizon
+const SOUTH := 1100.0
 
 var view := Rect2(0, 0, 390, 600)    ## zone dégagée, où l'on centre l'action
 var full := Vector2(390, 844)        ## tout l'écran
 var zoom := 1.0                  ## unités de jeu -> unités d'interface
-var cam := Vector2.ZERO
+var cam := Vector2(0, 560)
 var shake := 0.0
 var hero: Actor
 var enemies: Array[Actor] = []
@@ -26,6 +29,7 @@ var spawn_t := 0.0
 var respawn := 0.0
 var clock := 0.0
 var wash := Color(0, 0, 0, 0)
+var budget := 0                       ## éclats encore permis dans cette image
 var pending: Array[Dictionary] = []      ## {t, f} : actions différées
 var seals: Array[Dictionary] = []
 var coins: Array[Dictionary] = []
@@ -40,10 +44,13 @@ var night_mat := ShaderMaterial.new()
 var halo := Sprite2D.new()
 var add_mat := CanvasItemMaterial.new()
 var tex := {}
+var trial_kind := ""                ## dernière épreuve tentée
+var pet := Sprite2D.new()            ## la petite lanterne qui accompagne le héros
+var land := {}                       ## chapitre dont on voit le paysage
 
 
 func _ready() -> void:
-	for f: String in ["arc", "lame", "slash", "slash_or", "slash_red", "slash_foe", "burst_feu", "burst_eau", "burst_ombre", "smoke", "meteor", "crystal", "glow", "spark", "circle", "talisman", "glyph_feu", "glyph_eau", "glyph_foudre", "glyph_ombre", "glyph_lune", "glyph_lames"]:
+	for f: String in ["arc", "lame", "coup_jian", "coup_baton", "coup_guandao", "impact", "critique", "griffes", "touffe", "burst_feu", "burst_eau", "burst_ombre", "smoke", "meteor", "crystal", "glow", "spark", "circle", "talisman", "glyph_feu", "glyph_eau", "glyph_foudre", "glyph_ombre", "glyph_lune", "glyph_lames"]:
 		tex[f] = load("res://assets/fx/%s.png" % f)
 	_load_ground()
 	tex.coin = load("res://assets/ui/or.png")
@@ -67,10 +74,19 @@ func _ready() -> void:
 	world.move_child(night, actors.get_index() + 1)
 	add_child(numbers)
 	under.draw.connect(_draw_ground)
-	over.draw.connect(_draw_coins)
+	over.draw.connect(_draw_over)
 	hero = Actor.new()
 	hero.setup("hero_" + Game.weapon, HERO_ORIGIN, HERO_ANIMS, 16.0)
 	actors.add_child(hero)
+	hero.position = cam + Vector2(0, 26)
+	hero.h = 70.0
+	pet.texture = load("res://assets/sprites/lanterne_idle.png")
+	pet.hframes = 8
+	pet.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	pet.material = ShaderMaterial.new()
+	(pet.material as ShaderMaterial).shader = Actor.MAT
+	pet.position = hero.position
+	over.add_child(pet)
 	hero.hp_max = Game.max_hp()
 	hero.hp = hero.hp_max
 	for id: String in Data.SPELLS:
@@ -81,6 +97,10 @@ func _ready() -> void:
 func _load_ground() -> void:
 	var g: String = Data.TRIALS[Game.trial].ground if Game.trial != "" else Data.chapter(Game.stage).ground
 	tex.ground = load("res://assets/decor/sol_%s.png" % g)
+	tex.horizon = load("res://assets/decor/horizon_%s.png" % g)
+	for c: Dictionary in Data.CHAPTERS:
+		if c.ground == g:
+			land = c
 
 
 func _travel() -> void:
@@ -126,6 +146,7 @@ func _make_leaves() -> void:
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	clock += dt
+	budget = 6
 	for p in pending:
 		p.t -= dt
 	var ready := pending.filter(func(p: Dictionary) -> bool: return p.t <= 0.0)
@@ -138,6 +159,10 @@ func _process(dt: float) -> void:
 	_update_seals(dt)
 	_update_coins(dt)
 	_update_camera(dt)
+	var spot := hero.position + Vector2(-34.0 * hero.facing, -62.0 + 4.0 * sin(clock * 2.6))
+	pet.position = pet.position.lerp(spot, 1.0 - exp(-7.0 * dt))
+	pet.flip_h = hero.facing < 0.0
+	pet.frame = int(clock * 9.0) % 8
 
 
 func after(t: float, f: Callable) -> void:
@@ -161,28 +186,38 @@ func _update_spawns(dt: float) -> void:
 		return
 	spawn_t -= dt
 	var n := alive().size()
-	if n < 13:
-		spawn_t = minf(spawn_t, 0.12)
+	if n < 5:
+		spawn_t = minf(spawn_t, 0.15)
 	if spawn_t <= 0.0 and n < Data.MAX_ENEMIES:
-		spawn_t = 0.9
-		var a := randf() * TAU
-		for i in randi_range(4, 8):
-			_spawn(_pick(), a + randf_range(-1.2, 1.2))
+		spawn_t = 1.0
+		for i in randi_range(1, 3):
+			_spawn(_pick(), randf() * TAU)
 
 
 func _pick() -> String:
 	return Data.chapter(Game.stage).mobs.pick_random()
 
 
-func _spawn(k: String, angle: float, dist := 0.0) -> Actor:
+func _spawn(k: String, angle: float) -> Actor:
+	var d: Dictionary = Data.ENEMIES[k]
+	var r := (view.size / zoom).min(Vector2(560, 640)) * 0.5 + Vector2(50, 40)
+	return _place(k, cam + Vector2(cos(angle), sin(angle)) * r * randf_range(0.75, 1.1), 1.0, d.hp)
+
+
+func _place(k: String, p: Vector2, size: float, hp: float) -> Actor:
 	var d: Dictionary = Data.ENEMIES[k]
 	var e := Actor.new()
-	e.setup(k, d.origin, {"walk": d.walk, "attack": 5 if d.hp > 9.0 else 4}, d.shadow)
-	var r := Vector2.ONE * dist if dist > 0.0 else (view.size / zoom).min(Vector2(560, 640)) * 0.5 + Vector2(36, 30)
-	e.position = cam + Vector2(cos(angle), sin(angle)) * r
-	e.hp_max = Game.enemy_hp() * d.hp
+	e.size = size
+	e.h = d.h * size
+	e.reach = d.reach * (1.0 + (size - 1.0) * 0.7)
+	e.speed = d.speed * (1.0 if size == 1.0 else 0.75)
+	e.setup(k, d.origin, Data.ENEMY_ANIMS, d.shadow)
+	e.position = Vector2(p.x, clampf(p.y, NORTH, SOUTH))
+	e.hp_max = Game.enemy_hp() * hp
 	e.hp = e.hp_max
 	e.time = randf()
+	e.modulate.a = 0.0
+	e.create_tween().tween_property(e, "modulate:a", 1.0, 0.35)
 	actors.add_child(e)
 	enemies.append(e)
 	return e
@@ -191,13 +226,18 @@ func _spawn(k: String, angle: float, dist := 0.0) -> Actor:
 func _start_boss() -> void:
 	for e in alive():
 		_kill(e, false)
-	boss = _spawn(Data.TRIALS[Game.trial].boss if Game.trial != "" else Data.chapter(Game.stage).boss, -PI / 2, 190.0)
+	var k: String = Data.TRIALS[Game.trial].boss if Game.trial != "" else Data.guardian(Game.stage)
+	var big: bool = Data.ENEMIES[k].hp > 9.0
+	# le combat se joue au pied de l'horizon
+	hero.position.y = minf(hero.position.y, NORTH + 330.0)
+	var side := -1.0 if randf() < 0.5 else 1.0
+	boss = _place(k, Vector2(hero.position.x + 150.0 * side, maxf(NORTH + 90.0, hero.position.y - 130.0)), 1.0 if big else Data.GIANT, Data.ENEMIES[k].hp if big else Data.GIANT_HP)
 	boss.boss = true
 	boss.cool = 1.5
 	boss_time = Data.BOSS_TIME
 	shake = 7.0
-	_wash(Color("8a2be2"), 0.6)
-	_pop("circle", boss.position + Vector2(0, -60), Color(0.8, 0.3, 1.0), 0.1, 0.6, 0.9, 2.0)
+	_wash(Color("30101c"), 0.9)
+	_smoke(boss.position + Vector2(0, -40), 2.0)
 	boss_started.emit()
 
 
@@ -235,6 +275,7 @@ func start_trial(id: String) -> void:
 	for e in alive():
 		_kill(e, false)
 	Game.trial = id
+	trial_kind = id
 	_load_ground()
 
 
@@ -269,7 +310,9 @@ func _update_hero(dt: float) -> void:
 		hero.skin("hero_" + Game.weapon, HERO_ANIMS)
 		_pop("circle", hero.position + Vector2(0, -24), Color(1.0, 0.8, 0.3), 0.04, 0.2, 0.5, 5.0)
 	hero.tick(dt)
+	hero.rush = false
 	hero.cool -= dt
+	hero.position.y = clampf(hero.position.y, NORTH, SOUTH)
 	var hm := Game.max_hp()
 	if not is_equal_approx(hm, hero.hp_max):
 		hero.hp += maxf(0.0, hm - hero.hp_max)
@@ -311,13 +354,15 @@ func _update_hero(dt: float) -> void:
 				_cast(id)
 				return
 	hero.face(v.x)
-	var reach: float = Data.WEAPONS[Game.weapon].reach + (18.0 if target.boss else 0.0)
+	var reach: float = Data.WEAPONS[Game.weapon].reach + (target.shadow * target.size - 30.0) * 0.6
 	if v.length() > reach:
-		var fast := v.length() > 105.0
-		hero.position += v.normalized() * (240.0 if fast else 130.0) * dt
-		hero.play("run", 17.0 if fast else 13.0)
-		if fast and int(clock * 22.0) != int((clock - dt) * 22.0):
+		var fast := v.length() > reach + 22.0
+		hero.rush = fast
+		hero.position += v.normalized() * (390.0 if fast else 150.0) * dt
+		hero.play("run", 20.0 if fast else 13.0)
+		if fast and int(clock * 30.0) != int((clock - dt) * 30.0):
 			_ghost()
+			_tuft(hero.position, 1)
 	elif hero.cool <= 0.0:
 		hero.cool = 1.0 / Game.attack_speed()
 		hero.play("attack", maxf(15.0, 6.5 * Game.attack_speed()), false, true)
@@ -335,34 +380,52 @@ func _ghost() -> void:
 	g.offset = hero.sprite.offset
 	g.scale = hero.sprite.scale
 	g.position = hero.position
-	g.modulate = Color(0.3, 0.75, 1.0, 0.5)
-	g.material = add_mat
+	g.modulate = Color(0.03, 0.02, 0.05, 0.6)
 	under.add_child(g)
 
 
+## Coup au pinceau : l'anneau d'encre passe derrière le héros puis devant lui.
 func _strike(target: Actor) -> void:
 	combo = (combo + 1) % 3
 	var dir := Vector2(hero.facing, 0)
 	if target:
 		dir = (target.position - hero.position).normalized()
-	var c := hero.position + Vector2(0, -30)
 	var w: Dictionary = Data.WEAPONS[Game.weapon]
 	var spin: bool = w.spin or combo == 0
-	for i in (2 if spin else 1):
-		var s := _sheet(w.slash, c + dir * (4.0 if spin else 14.0), 6, 20.0, w.size * (0.62 if spin else 0.52))
-		s.rotation = dir.angle() + PI * i
-		s.flip_v = (hero.facing < 0.0) != (combo == 1)
-		s.z_index = 1
+	var side := hero.facing * (-1.0 if combo == 1 else 1.0)
+	_swirl(hero.position + dir * (6.0 if spin else 16.0) + Vector2(0, -26), w.size * (1.18 if spin else 1.0), side)
 	for e in alive():
 		var d := e.position - hero.position
-		var r: float = w.reach + (32.0 if spin else 24.0)
-		if d.length() < r + (24.0 if e.boss else 0.0) and (spin or d.normalized().dot(dir) > 0.1):
-			hurt(e, w.power * (1.6 if combo == 0 else 1.0), Color.WHITE, dir * (90.0 if spin else 55.0))
-			_spark(e.position + Vector2(randf_range(-6, 6), -Data.ENEMIES[e.kind].h * 0.5), Color(0.6, 0.9, 1.0))
+		var r: float = w.reach + (32.0 if spin else 26.0) + maxf(0.0, e.shadow * e.size - 30.0) * 0.7
+		if d.length() < r and (spin or d.normalized().dot(dir) > 0.1):
+			hurt(e, w.power * (1.6 if combo == 0 else 1.0), Color.WHITE, dir * (70.0 if spin else 45.0))
+	_tuft(hero.position + dir * 24.0, 3)
 	if combo == 0:
 		shake = maxf(shake, 2.0 * w.size)
-		var a := _pop("arc", c, Color(1, 1, 1, 0.8), 0.16 * w.size, 0.30 * w.size, 0.30, 5.0)
-		a.rotation = dir.angle() - 0.8
+
+
+func _swirl(p: Vector2, s: float, side: float) -> void:
+	for half in 2:
+		var f := _sheet("coup_" + Game.weapon, p, 6, 22.0, s * 0.62)
+		f.vframes = 2
+		f.row = half
+		f.flip_h = side < 0.0
+		if half == 0:
+			f.reparent(under)
+
+
+## Brins d'herbe arrachés par la course et les coups.
+func _tuft(p: Vector2, n: int) -> void:
+	for i in n:
+		var f := Fx.Leaf.new()
+		f.texture = tex.touffe
+		f.hframes = 4
+		f.frame = randi() % 4
+		f.position = p + Vector2(randf_range(-10, 10), randf_range(-5, 3))
+		f.vel = Vector2(randf_range(-46, 46), randf_range(-95, -45))
+		f.scale = Vector2.ONE * randf_range(0.3, 0.5)
+		f.modulate = (land.herbe as Color).darkened(randf_range(0.0, 0.3))
+		under.add_child(f)
 
 
 # ---------------------------------------------------------------- sorts
@@ -609,22 +672,28 @@ func hurt(e: Actor, power: float, c: Color, push: Vector2) -> void:
 	e.hit_flash()
 	if not e.boss:
 		e.knock += push
+	var at := e.position + Vector2(randf_range(-0.22, 0.22) * e.h, -e.h * randf_range(0.35, 0.6))
+	if budget > 0:
+		budget -= 1
+		_sheet("critique" if crit else "impact", at, 6, 22.0, 0.62 if crit else 0.5).rotation = randf() * TAU
+		_pop("glow", at, Color("b040ff") if crit else Color(0.8, 0.95, 1.0, 0.7), 0.2, 0.75, 0.18)
 	if Game.options.chiffres:
-		numbers.add(e.position + Vector2(0, -Data.ENEMIES[e.kind].h * (0.7 if e.boss else 1.0)), Game.fmt(ceilf(v)) + ("!" if crit else ""), Color("ffd23f") if crit else c, 26 if crit else 18)
+		numbers.add(at + Vector2(0, -12), Game.fmt(ceilf(v)), Color("ffd84a") if crit else c, 27 if crit else 20)
 	if e.hp <= 0.0:
 		_kill(e, true)
 
 
 func _kill(e: Actor, reward: bool) -> void:
 	e.dead = true
-	var mid := e.position + Vector2(0, -Data.ENEMIES[e.kind].h * 0.45)
+	var mid := e.position + Vector2(0, -e.h * 0.45)
 	_smoke(mid, 1.8 if e.boss else 0.7)
+	_tuft(e.position, 4 if reward else 0)
 	if not reward:
 		return
 	var g := Game.enemy_gold() * (0.0 if Game.trial != "" else 12.0 if e.boss else 1.0)
 	var n := 18 if e.boss else 3
 	for i in n:
-		coins.append({"p": e.position, "z": 12.0, "v": Vector2.from_angle(randf() * TAU) * randf_range(20, 90 if e.boss else 55), "vz": randf_range(70, 130), "t": 0.0, "g": g / n})
+		coins.append({"p": e.position, "from": e.position, "z": 12.0, "v": Vector2.from_angle(randf() * TAU) * randf_range(20, 90 if e.boss else 55), "vz": randf_range(70, 130), "t": 0.0, "g": g / n})
 	if e == boss:
 		boss = null
 		shake = 10.0
@@ -648,6 +717,8 @@ func _kill(e: Actor, reward: bool) -> void:
 	Game.stats.kill += 1
 	Game.quest_kills += 1
 	Game.add_xp(1.0 + Game.stage * 0.2)
+	loot.emit("or", "Or +%s" % Game.fmt(ceilf(g)))
+	loot.emit("tome", "Expérience +%s" % Game.fmt(1.0 + Game.stage * 0.2))
 	if not Game.farming:
 		Game.kills += 1
 		Game.changed.emit()
@@ -665,7 +736,6 @@ func _update_enemies(dt: float) -> void:
 		if e.frozen > 0.0:
 			continue
 		e.cool -= dt
-		var d: Dictionary = Data.ENEMIES[e.kind]
 		var v := hero.position - e.position
 		if e.anim == "attack" and not e.finished():
 			if e.time * e.fps >= 2.0 and not e.hit_done:
@@ -674,31 +744,46 @@ func _update_enemies(dt: float) -> void:
 			continue
 		if e.anim == "attack":
 			e.play("walk", 9.0)
-		e.face(v.x)
-		if v.length() > d.reach:
-			e.position += v.normalized() * d.speed * dt
+		var far := v.length()
+		if far > 260.0 and not e.boss:
+			# loin du héros, le monstre flâne
+			e.cool -= dt
+			if e.cool <= 0.0 or e.roam == Vector2.ZERO:
+				e.cool = randf_range(3.0, 6.0)
+				e.roam = Vector2.from_angle(randf() * TAU) * 0.45 + v.normalized() * 0.4
+			e.face(e.roam.x * 10.0)
+			e.position += e.roam * e.speed * dt
+			e.play("walk", 6.0)
+		elif far > e.reach:
+			e.face(v.x)
+			e.position += v.normalized() * e.speed * dt
+			e.play("walk", 9.0)
 		elif e.cool <= 0.0 and respawn <= 0.0:
+			e.face(v.x)
 			e.cool = 1.6 if e.boss else randf_range(1.2, 1.8)
 			e.play("attack", 7.0, false, true)
+		e.position.y = clampf(e.position.y, NORTH, SOUTH)
 		for o in enemies:
 			if o != e and not o.dead:
 				var s := e.position - o.position
-				var m := 42.0 if not (e.boss or o.boss) else 60.0
-				if s.length_squared() < m * m:
+				var m := (e.shadow * e.size + o.shadow * o.size) * 0.85
+				s.y *= 1.7
+				if s.length_squared() < m * m and not e.boss:
 					e.position += (s.normalized() if s.length_squared() > 0.01 else Vector2.from_angle(randf() * TAU)) * 42.0 * dt
 	enemies = enemies.filter(func(e: Actor) -> bool: return not (e.dead and e.dying >= 1.0))
 
 
 func _enemy_hit(e: Actor, v: Vector2) -> void:
-	if respawn > 0.0 or v.length() > Data.ENEMIES[e.kind].reach + 26.0:
+	if respawn > 0.0 or v.length() > e.reach + 30.0:
 		return
-	if not Data.ENEMIES[e.kind].bite:
-		var s := _sheet("slash_foe", e.position + Vector2(0, -44 if e.boss else -24) + v.normalized() * (30.0 if e.boss else 10.0), 6, 20.0, 0.9 if e.boss else 0.28)
-		s.rotation = v.angle()
+	var s := _sheet("griffes", hero.position + Vector2(-8.0 * signf(v.x), -32), 6, 20.0, 0.75 if e.boss else 0.52)
+	s.flip_h = v.x < 0.0
+	s.rotation = randf_range(-0.35, 0.35)
+	s.z_index = 2
 	var dmg := Game.enemy_atk() * (3.0 if e.boss else 1.0) * randf_range(0.9, 1.1)
 	hero.hp -= dmg
-	hero.hit_flash(Color("ff5060"))
-	numbers.add(hero.position + Vector2(0, -76), Game.fmt(ceilf(dmg)), Color("ff6a70"), 17)
+	hero.hit_flash()
+	numbers.add(hero.position + Vector2(0, -58), Game.fmt(ceilf(dmg)), Color("ff3a34"), 20)
 	if hero.hp <= 0.0:
 		_hero_down()
 
@@ -734,6 +819,7 @@ func _update_coins(dt: float) -> void:
 				c.vz *= -0.45
 				c.v *= 0.6
 		else:
+			c.from = c.from.lerp(c.p - Vector2(0, c.z + 5.0), minf(1.0, dt * 9.0))
 			c.p = c.p.move_toward(hero.position + Vector2(0, -14), (140.0 + 900.0 * (c.t - 0.7)) * dt)
 			if c.p.distance_to(hero.position + Vector2(0, -14)) < 8.0:
 				got += c.g
@@ -744,17 +830,36 @@ func _update_coins(dt: float) -> void:
 	over.queue_redraw()
 
 
-func _draw_coins() -> void:
+func _draw_over() -> void:
 	for c in coins:
-		var p: Vector2 = c.p
+		var p: Vector2 = c.p - Vector2(0, c.z + 5.0)
+		if c.t > 0.7:
+			var q: Vector2 = c.from
+			for i in 3:
+				over.draw_line(p, p.lerp(q, 0.5 + 0.25 * i), Color(1.0, 0.72 + 0.12 * i, 0.2 + 0.2 * i, 0.4), 7.0 - 2.4 * i)
 		var w := absf(cos(c.t * 9.0 + p.x)) * 0.8 + 0.2
-		over.draw_texture_rect(tex.coin, Rect2(p.x - 5.0 * w, p.y - c.z - 10.0, 10.0 * w, 10.0), false)
+		over.draw_texture_rect(tex.coin, Rect2(p.x - 6.0 * w, p.y - 6.0, 12.0 * w, 12.0), false)
+	if respawn <= 0.0:
+		_life(hero, 42.0, Color("35d0b0"))
+	for e in enemies:
+		if not e.dead and not e.boss and e.hurt_t > 0.0:
+			_life(e, 46.0, Color("e23a30"))
+
+
+func _life(a: Actor, w: float, c: Color) -> void:
+	var p := (a.position + Vector2(-w / 2, -a.h - 9.0)).round()
+	over.draw_rect(Rect2(p, Vector2(w, 5)), Color(0.05, 0.04, 0.06, 0.85))
+	var f := clampf(a.hp / a.hp_max, 0.0, 1.0) * (w - 2.0)
+	over.draw_rect(Rect2(p + Vector2(1, 1), Vector2(f, 3)), c)
+	over.draw_rect(Rect2(p + Vector2(1, 1), Vector2(f, 1)), c.lightened(0.45))
 
 
 func _update_camera(dt: float) -> void:
 	var goal := hero.position + Vector2(0, -26)
 	if boss:
-		goal = goal.lerp(boss.position + Vector2(0, -90), 0.5)
+		goal = goal.lerp(boss.position + Vector2(0, -boss.h * 0.5), 0.45)
+	# on ne regarde jamais au-dessus de l'horizon
+	goal.y = clampf(goal.y, NORTH - 285.0 + view.get_center().y / zoom, SOUTH)
 	cam = cam.lerp(goal, 1.0 - exp(-5.0 * dt))
 	shake = maxf(0.0, shake - dt * 14.0)
 	var c := view.get_center() + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (shake if Game.options.secousses else 0.0)
@@ -764,7 +869,7 @@ func _update_camera(dt: float) -> void:
 	numbers.scale = world.scale
 	numbers.unit = 1.0 / zoom
 	halo.position = hero.position + Vector2(0, -26)
-	halo.modulate = Color(1.0, 0.62, 0.22, 0.16 + 0.04 * sin(clock * 9.0) + 0.03 * sin(clock * 23.0))
+	halo.modulate = Color(1.0, 0.62, 0.22, (0.3 + 0.04 * sin(clock * 9.0) + 0.03 * sin(clock * 23.0)) * land.nuit)
 	halo.scale = Vector2.ONE * 1.5
 	halo.visible = respawn <= 0.0
 	(world.get_node("Lucioles") as Node2D).position = cam
@@ -772,6 +877,7 @@ func _update_camera(dt: float) -> void:
 	night.size = full / zoom
 	night_mat.set_shader_parameter("extent", night.size)
 	night_mat.set_shader_parameter("center", (world.position / zoom + hero.position + Vector2(0, -34)) / night.size)
+	night_mat.set_shader_parameter("force", land.nuit)
 	night_mat.set_shader_parameter("wash", wash)
 	wash.a = maxf(0.0, wash.a - dt * 0.6)
 	under.queue_redraw()
@@ -783,6 +889,13 @@ func _draw_ground() -> void:
 	var s := GROUND
 	var r := Rect2(-world.position / zoom - Vector2(20, 20), full / zoom + Vector2(40, 40))
 	under.draw_texture_rect_region(tex.ground, r, Rect2(r.position / s, r.size / s))
+	# horizon : une bande peinte qui se répète, prolongée vers le haut par sa première ligne
+	var hh: float = tex.horizon.get_height() * s
+	var y0 := NORTH + 8.0 - hh
+	if r.position.y < y0 + hh:
+		under.draw_texture_rect_region(tex.horizon, Rect2(r.position.x, y0, r.size.x, hh), Rect2(r.position.x / s, 0, r.size.x / s, hh / s))
+		if r.position.y < y0:
+			under.draw_texture_rect_region(tex.horizon, Rect2(r.position.x, r.position.y - 1.0, r.size.x, y0 - r.position.y + 2.0), Rect2(r.position.x / s, 1, r.size.x / s, 1))
 
 
 func _wash(c: Color, a: float) -> void:

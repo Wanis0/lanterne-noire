@@ -109,14 +109,19 @@ func cost(id: String, n := 1) -> float:
 	return ceilf(u.cost * pow(u.growth, levels[id]) * (pow(u.growth, n) - 1.0) / (u.growth - 1.0))
 
 
+func trained(id: String) -> bool: return best >= Data.UPGRADES[id].stage
+
+
 func room(id: String) -> int:
 	var m: int = Data.UPGRADES[id].max
-	return 1_000_000 if m == 0 else m - int(levels[id])
+	return 0 if not trained(id) else 1_000_000 if m == 0 else m - int(levels[id])
 
 
 func affordable(id: String) -> int:
 	var u: Dictionary = Data.UPGRADES[id]
 	var n := int(floor(log(gold * (u.growth - 1.0) / (u.cost * pow(u.growth, levels[id])) + 1.0) / log(u.growth)))
+	if room(id) == 0:
+		return 0
 	while n > 0 and cost(id, n) > gold:
 		n -= 1
 	return clampi(n, 0, room(id))
