@@ -60,6 +60,7 @@ func toggle(id: String) -> void:
 
 
 func open(id: String) -> void:
+	Son.joue("ouvrir")
 	current = id
 	wiping = false
 	visible = true
@@ -68,6 +69,8 @@ func open(id: String) -> void:
 
 
 func close() -> void:
+	if current != "":
+		Son.joue("fermer")
 	if current == "absence":
 		Game.take_offline()
 	current = ""
@@ -158,7 +161,11 @@ func _entrainement() -> void:
 		var b := _pay("Améliorer", func() -> String:
 			var n := _count(id)
 			return "Maximum" if Game.room(id) == 0 else ("+%s" % Game.fmt(n) if n > 1 else ""), func() -> float: return Game.cost_l(id, _count(id)), func() -> void:
-			if Game.room(id) > 0 and not Game.buy(id, _count(id)):
+			if Game.room(id) == 0:
+				return
+			if Game.buy(id, _count(id)):
+				Son.joue("achat")
+			else:
 				ui.band("Pas assez d'or"))
 		r.add_child(b)
 		if want == id:
@@ -227,7 +234,9 @@ func _techniques() -> void:
 		var d := Style.pill()
 		c.add_child(d)
 		r.add_child(c)
-		var b := Style.button("", func() -> void: Game.train_skill(id), "vert", "cerne")
+		var b := Style.button("", func() -> void:
+			if Game.train_skill(id):
+				Son.joue("porter"), "vert", "cerne")
 		b.custom_minimum_size = Vector2(84, 42)
 		r.add_child(b)
 		live.append(func() -> void:
@@ -245,11 +254,13 @@ func _equipement() -> void:
 		for s: String in Data.GEAR:
 			if Game.best_gear(s) >= 0:
 				Game.wear(s, Game.best_gear(s))
+		Son.joue("porter")
 		rebuild())
 	hint.custom_minimum_size = Vector2(132, 32)
 	extra.add_child(hint)
 	var f := Style.button("Tout fusionner", func() -> void:
 		var n := Game.fuse_all()
+		Son.joue("recompense")
 		ui.announce("%d fusion%s" % [n, "s" if n > 1 else ""], "Cinq pièces en trop en donnent une plus rare")
 		rebuild(), "or")
 	f.custom_minimum_size = Vector2(152, 32)
@@ -296,12 +307,14 @@ func _equipement() -> void:
 	if own:
 		var w := Style.button("Porter", func() -> void:
 			Game.wear(slot, pick)
+			Son.joue("porter")
 			rebuild())
 		w.disabled = Game.worn[slot] == pick
 		w.custom_minimum_size = Vector2(66, 40)
 		row.add_child(w)
 		var u := Style.button("Renforcer\n%d/%d" % [Game.gear[k].n, Game.gear_need(k)], func() -> void:
 			Game.forge(k)
+			Son.joue("porter")
 			rebuild(), "or", "cerne")
 		u.disabled = Game.gear[k].n < Game.gear_need(k)
 		u.custom_minimum_size = Vector2(80, 40)
@@ -437,6 +450,8 @@ func _roll(kind: String, n: int) -> void:
 	var got := Game.summon(kind, n)
 	if got.is_empty():
 		return
+	Son.joue("invocation")
+	Son.vibre(60, 0.5)
 	if won:
 		won.queue_free()
 	won = ColorRect.new()
@@ -461,6 +476,11 @@ func _roll(kind: String, n: int) -> void:
 	hint.position.y = o.y + rows * (s + 8) + 12
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	won.add_child(hint)
+	if kind == "gear":
+		for i in got.size():
+			if int(got[i][-1]) >= 4:                 # légendaire ou mythique : le son attend sa case
+				won.create_tween().tween_callback(Son.joue.bind("rare")).set_delay(0.04 * i + 0.15)
+				break
 	for i in got.size():
 		var g: String = got[i]
 		var rar := int(g[-1]) if kind == "gear" else 3
@@ -495,6 +515,7 @@ func _heros() -> void:
 		r.add_child(c)
 		var b := Style.button("Choisi" if id == Game.weapon else "Choisir", func() -> void:
 			Game.equip(id)
+			Son.joue("porter")
 			rebuild())
 		b.disabled = id == Game.weapon
 		b.custom_minimum_size.x = 82
@@ -558,6 +579,7 @@ func _tenues() -> void:
 	var a := Style.button("Choisi" if look == Game.skin else "Jouer" if own else "Obtenir", func() -> void:
 		if own:
 			Game.wear_skin(look)
+			Son.joue("porter")
 		elif Game.take_skin(look):
 			ui.battle.celebrate()
 			ui.announce(s.name, "Nouveau personnage")
@@ -570,7 +592,8 @@ func _tenues() -> void:
 	if own:
 		var full: bool = Game.skins[look] >= Data.SKIN_MAX
 		var u := Style.button("Maximum" if full else "Améliorer\n%s jade" % Game.fmt(Game.skin_cost(look)), func() -> void:
-			Game.raise_skin(look)
+			if Game.raise_skin(look):
+				Son.joue("achat")
 			rebuild(), "or", "cerne")
 		u.custom_minimum_size = Vector2(84, 40)
 		live.append(func() -> void: u.disabled = full or Game.jade < Game.skin_cost(look))
@@ -645,7 +668,19 @@ func _carte() -> void:
 
 
 func _reglages() -> void:
-	for o: Array in [["chiffres", "Chiffres de dégâts"], ["secousses", "Secousses de l'écran"], ["discrets", "Effets discrets (transparents)"], ["chibi", "Monstres chibi, en gros pixels"], ["eco", "Économie d'énergie (30 images par seconde)"]]:
+	for o: Array in [["musique", "Musique"], ["bruits", "Bruitages"]]:
+		var r := Style.row()
+		r.add_child(_text(o[1], Style.BRUN))
+		var v := int(Game.options[o[0]])
+		var b := Style.button(["Non", "Faible", "Moyen", "Fort"][v], func() -> void:
+			Game.options[o[0]] = (int(Game.options[o[0]]) + 1) % 4
+			Son.regle()
+			Son.joue("piece")
+			rebuild(), "actif" if v > 0 else "sombre")
+		b.custom_minimum_size.x = 84
+		r.add_child(b)
+		_add(Style.card(r))
+	for o: Array in [["vibrations", "Vibrations (téléphone)"], ["chiffres", "Chiffres de dégâts"], ["secousses", "Secousses de l'écran"], ["discrets", "Effets discrets (transparents)"], ["chibi", "Monstres chibi, en gros pixels"], ["eco", "Économie d'énergie (30 images par seconde)"]]:
 		var r := Style.row()
 		r.add_child(_text(o[1], Style.BRUN))
 		var b := Style.button("Oui" if Game.options[o[0]] else "Non", func() -> void:

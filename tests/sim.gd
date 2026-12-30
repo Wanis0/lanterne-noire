@@ -109,7 +109,29 @@ func _play(b: Battle, t: float) -> void:
 		b.retry_boss()
 
 
+## Fichiers, réglages et enchaînement des musiques.
+func _sound() -> void:
+	var mute := ""
+	for k: String in Son.BRUITS:
+		if Son.sons[k] == null or Son.sons[k].get_length() < 0.05:
+			mute += k + " "
+	check(mute == "", "bruitages chargés" + mute)
+	var tunes: Array = Data.CHAPTERS.map(func(c: Dictionary) -> String: return c.ground) + ["gardien"]
+	check(tunes.all(func(k: String) -> bool: return ResourceLoader.exists("res://assets/musique/%s.ogg" % k)), "une musique par paysage, une pour les gardiens")
+	Son.musique("montagne")
+	Son.musique("gardien")
+	for i in 100:
+		Son._process(0.05)
+	check(Son.pistes.gardien.volume_db > -0.1 and Son.pistes.montagne.stream_paused and Son.pistes.gardien.stream.loop, "fondu d'une musique à l'autre")
+	Game.options.musique = 0
+	Son.regle()
+	check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Musique")) and not AudioServer.is_bus_mute(AudioServer.get_bus_index("Bruits")), "musique coupée sans toucher aux bruitages")
+	Game.options.musique = 2
+	Son.regle()
+
+
 func _rules() -> void:
+	_sound()
 	# chaque lettre employée par le jeu existe dans chaque police
 	var miss := ""
 	for n: String in ["texte", "gras", "cerne", "moyen", "moyen_or", "grand", "grand_or", "grand_feu", "geant_or", "geant_feu"]:

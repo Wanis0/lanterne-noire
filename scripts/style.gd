@@ -98,6 +98,7 @@ static func button(t: String, f: Callable, kind := "vert", n := "moyen") -> Butt
 	b.add_theme_color_override("font_disabled_color", DIM)
 	b.custom_minimum_size.y = 32
 	dress(b, kind)
+	b.pressed.connect(Son.joue.bind("toucher"))
 	b.pressed.connect(f)
 	return b
 
@@ -113,6 +114,7 @@ static func touch(size: Vector2, f: Callable) -> Button:
 		b.add_theme_stylebox_override(s, StyleBoxEmpty.new())
 	b.button_down.connect(func() -> void: b.modulate = Color(1.35, 1.35, 1.35))
 	b.button_up.connect(func() -> void: b.modulate = Color.WHITE)
+	b.pressed.connect(Son.joue.bind("toucher"))
 	b.pressed.connect(f)
 	return b
 

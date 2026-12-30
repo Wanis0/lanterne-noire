@@ -165,6 +165,8 @@ func _process(dt: float) -> void:
 	_update_seals(dt)
 	_update_coins(dt)
 	_update_camera(dt)
+	# un gardien vite abattu ne change pas la musique ; un long combat, si
+	Son.musique("gardien" if boss and boss_time < Data.BOSS_TIME - 3.0 else str(land.ground))
 	var spot := hero.position + Vector2(-32.0 * hero.facing, -54.0 + 3.0 * sin(clock * 2.6))
 	pet.position = pet.position.lerp(spot, 1.0 - exp(-7.0 * dt))
 	pet.flip_h = hero.facing < 0.0
@@ -276,10 +278,14 @@ func _start_boss() -> void:
 	shake = 7.0
 	_wash(Color("30101c"), 0.9)
 	_smoke(boss.position + Vector2(0, -40), 2.0)
+	Son.joue("gardien")
+	Son.vibre(180, 0.7)
 	boss_started.emit()
 
 
 func _boss_failed() -> void:
+	if not hero.dead:
+		Son.joue("echec")
 	if boss:
 		var b := boss
 		boss = null
@@ -300,6 +306,8 @@ func _boss_failed() -> void:
 
 ## Percée : colonne de lumière autour du héros.
 func celebrate() -> void:
+	Son.joue("percee")
+	Son.vibre(350, 1.0)
 	_wash(Color("ffb040"), 0.8)
 	shake = 6.0
 	_sheet("colonne", hero.position, 15.0).reparent(hero)
@@ -366,6 +374,7 @@ func _update_hero(dt: float) -> void:
 			hero.hp = hero.hp_max
 			hero.queue_redraw()
 			_sheet("colonne", hero.position, 18.0)
+			Son.joue("retour")
 		return
 	hero.hp = minf(hero.hp_max, hero.hp + hero.hp_max * Game.recovery() * dt)
 	for id: String in cooldowns:
@@ -439,6 +448,7 @@ func _strike(target: Actor) -> void:
 	var side := hero.facing * (-1.0 if spin and combo == 1 else 1.0)
 	var c := _sheet("tour" if spin and not w.spin and Game.weapon == "jian" else "coup_" + Game.weapon, hero.position + (Vector2.ZERO if spin else Vector2(0, dir.y * 14.0)), 30.0)
 	c.flip_h = side < 0.0
+	Son.joue("coup_" + Game.weapon)
 	for e in alive():
 		var d := e.position - hero.position
 		var r: float = w.reach + (24.0 if spin else 19.0) + maxf(0.0, e.shadow * e.size - 20.0) * 0.7
@@ -473,6 +483,7 @@ func _cast(id: String) -> void:
 	casting = id
 	cooldowns[id] = Data.SPELLS[id].cd
 	last_cast[id] = clock
+	Son.joue("incantation")
 	hero.play("cast", 14.0, false, true)
 	var c: Color = Data.SPELLS[id].color
 	var head := hero.position + Vector2(0, -80)
@@ -529,14 +540,17 @@ func _release(id: String) -> void:
 				after(i * 0.11, func() -> void:
 					var p := _targets(1)[0]
 					_pop("glow", p + Vector2(0, -8), Color(1.0, 0.85, 0.3), 0.4, 1.3, 0.3)
+					Son.joue("foudre")
 					_sheet("eclair", p, 26.0).flip_h = randf() < 0.5
 					shake = maxf(shake, 3.0)
 					_area(p, 30.0, s.power, Color("ffe14a"), 40.0))
 		"eau":
 			_wash(Color("20b8ff"), 0.55)
+			Son.joue("glace")
 			_glace(s.power)
 		"ombre":
 			_wash(Color("a01ee6"), 0.5)
+			Son.joue("ombre")
 			var ps := _targets(4)
 			ps.append(hero.position)
 			for i in ps.size():
@@ -546,6 +560,7 @@ func _release(id: String) -> void:
 
 ## Croissant de lumière qui file et tranche tout sur son passage.
 func _moon(d: Vector2, power: float, k: float) -> void:
+	Son.joue("lune")
 	var m := Fx.Sheet.new()
 	m.texture = tex.arc
 	m.position = hero.position + Vector2(0, -18)
@@ -581,6 +596,7 @@ func _blade(p: Vector2, power: float) -> void:
 	b.life = 0.20
 	b.material = add_mat
 	over.add_child(b)
+	after(0.10, Son.joue.bind("lame"))          # le tintement tombe avec la lame
 	after(0.20, func() -> void:
 		var s := Sprite2D.new()
 		s.texture = tex.lame
@@ -601,6 +617,7 @@ func _blade(p: Vector2, power: float) -> void:
 func _meteor(p: Vector2, s: Dictionary) -> void:
 	_sheet("meteore", p, 22.0).flip_h = randf() < 0.5
 	after(6.0 / 22.0, func() -> void:
+		Son.joue("feu")
 		_pop("glow", p + Vector2(0, -20), Color(1.0, 0.5, 0.12), 0.8, 2.2, 0.4)
 		shake = maxf(shake, 3.5)
 		_area(p, 54.0, s.power, Color("ffb030"), 70.0))
@@ -685,6 +702,7 @@ func hurt(e: Actor, power: float, c: Color, push: Vector2) -> void:
 	var at := e.position + Vector2(randf_range(-0.22, 0.22) * e.h, -e.h * randf_range(0.35, 0.6))
 	if budget > 0:
 		budget -= 1
+		Son.joue("critique" if crit else "impact")
 		_sheet("critique" if crit else "impact", at + Vector2(0, 52 if crit else 40), 32.0).flip_h = e.position.x < hero.position.x
 		_pop("glow", at, Color(1.0, 0.62, 0.2, 0.9 if crit else 0.55), 0.2, 0.8 if crit else 0.5, 0.18)
 	if Game.options.chiffres:
@@ -707,6 +725,7 @@ func _kill(e: Actor, reward: bool) -> void:
 	_tuft(e.position, 4 if reward else 0)
 	if not reward:
 		return
+	Son.joue("mort")
 	var g := Big.ZERO if Game.trial != "" else Game.foe_gold_l() + (Big.of(12.0) if e.boss else 0.0)
 	var n := 18 if e.boss else 3
 	for i in n:
@@ -714,6 +733,8 @@ func _kill(e: Actor, reward: bool) -> void:
 	if e == boss:
 		boss = null
 		shake = 10.0
+		Son.joue("feu")
+		Son.vibre(250, 0.9)
 		_wash(Color("ffb050"), 0.5)
 		for i in 9:
 			after(i * 0.08, func() -> void:
@@ -795,6 +816,7 @@ func _enemy_hit(e: Actor, v: Vector2) -> void:
 		return
 	var s := _sheet("griffes", hero.position + Vector2(-26.0 * signf(v.x), 6), 26.0, 2.0 if e.boss else 1.0)
 	s.flip_h = v.x < 0.0
+	Son.joue("griffe")
 	var dmg := Game.foe_atk_l() + Big.of((3.0 if e.boss else 1.0) * randf_range(0.9, 1.1))
 	hero.hp -= Big.val(minf(dmg - hero.unit, 3.0))
 	hero.hit_flash()
@@ -806,6 +828,8 @@ func _enemy_hit(e: Actor, v: Vector2) -> void:
 func _hero_down() -> void:
 	hero.hp = 0.0
 	hero.dead = true
+	Son.joue("chute")
+	Son.vibre(400, 0.8)
 	casting = ""
 	respawn = 2.0
 	shake = 6.0
@@ -841,6 +865,7 @@ func _update_coins(dt: float) -> void:
 				c.t = -1.0
 	if got > Big.ZERO:
 		Game.earn(got)
+		Son.joue("piece")
 	coins = coins.filter(func(c: Dictionary) -> bool: return c.t >= 0.0)
 	front.queue_redraw()
 

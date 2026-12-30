@@ -41,7 +41,7 @@ var day_taken := false
 var tries := {"or": 3, "jade": 3}
 var trial_level := {"or": 1, "jade": 1}
 var trial := ""                      ## épreuve en cours
-var options := {"chiffres": true, "secousses": true, "discrets": false, "chibi": false, "eco": false}
+var options := {"chiffres": true, "secousses": true, "discrets": false, "chibi": false, "eco": false, "vibrations": true, "musique": 2, "bruits": 2}
 var offline := {}                    ## gains à annoncer au démarrage
 var _t := 0.0
 
@@ -523,6 +523,8 @@ func load_game() -> void:
 		gold = g if is_finite(g) else 0.0
 	if not skins.has(skin):
 		skin = "voyage"
+	for k: String in ["musique", "bruits"]:
+		options[k] = clampi(int(options[k]), 0, 3)
 	jade = maxf(0.0, jade)
 	stage = maxi(1, stage)
 	best = maxi(best, stage)

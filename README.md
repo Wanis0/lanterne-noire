@@ -27,6 +27,7 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 | Filmer les deux versions des monstres | `godot --path . --fixed-fps 30 --write-movie film.avi res://tests/versions.tscn -- [chibi]` |
 | Exporter la petite lanterne depuis Aseprite | `ASEPRITE=/chemin/aseprite bash tools/export.sh` |
 | Contrôler une planche de sprites | `python3 tools/controle.py NOMBRE_D_IMAGES planche.png` |
+| Refaire musiques et bruitages | `python3 tools/sons.py [musique\|bruits] [nom...]` (demande `ffmpeg`) |
 | Refaire les polices | `python3 tools/police.py` |
 | Refaire l'interface (cadres, boutons, rubans, icônes) | `node tools/icones.js && python3 tools/interface.py` |
 | Refaire effets et paysages en pixels | `PIXELFX=/chemin/pixelfx python3 tools/effets.py` |
@@ -41,6 +42,10 @@ L'interface est dessinée dans une petite image (390 unités de large en portrai
 - une image s'affiche à sa taille d'origine ou à un multiple entier ;
 - un texte passe par `Style.write`, `Style.label` ou `Style.button`, avec une des polices de `assets/polices/` ;
 - une lueur utilise `shaders/lueur.gdshader`, qui trame les dégradés.
+
+## Son
+
+`tools/sons.py` compose et synthétise tout : aucun enregistrement, aucune banque. Les mélodies sont écrites en degrés de gamme pentatonique dans la table `P`, une par paysage et une pour les gardiens ; leur boucle est sans raccord. `scripts/son.gd` règle le volume de chaque bruit et le temps minimal entre deux.
 
 ## Dessins
 

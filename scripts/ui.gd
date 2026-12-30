@@ -76,11 +76,16 @@ func _ready() -> void:
 	gain.b = Game.might_l()
 	battle.loot.connect(_loot)
 	Game.changed.connect(func() -> void: dirty = true)
-	Game.levelled.connect(func() -> void: announce("Niveau %d" % Game.level))
-	Game.lettered.connect(func() -> void: _show("annonce", Big.text(floorf(Game.best_hit / 3.0) * 3.0), "Tes coups gagnent une lettre !", "obj_arme_5", 2.4))
+	Game.levelled.connect(func() -> void:
+		Son.joue("niveau")
+		announce("Niveau %d" % Game.level))
+	Game.lettered.connect(func() -> void:
+		Son.joue("lettre")
+		_show("annonce", Big.text(floorf(Game.best_hit / 3.0) * 3.0), "Tes coups gagnent une lettre !", "obj_arme_5", 2.4))
 	battle.boss_started.connect(func() -> void: _show("encre", "GARDIEN", Data.ENEMIES[battle.boss.kind].name, "", 1.5))
 	battle.boss_ended.connect(func(won: bool) -> void:
 		if won:
+			Son.joue("victoire")
 			_show("or", "Étape réussie", "Chapitre %d, étape %d" % [Data.chapter_of(Game.stage - 1) + 1, Game.stage - 1], "", 2.0)
 			_loot("jade", "Jade +10")
 			for id: String in Data.UPGRADES:
@@ -144,6 +149,7 @@ func _build_top() -> void:
 func _bless(id: String) -> void:
 	var b: Dictionary = Data.BLESSINGS[id]
 	if Game.bless(id):
+		Son.joue("recompense")
 		announce(b.name, "%s pendant 5 minutes" % b.desc)
 	elif not Game.blessed(id):
 		announce(b.name, "De retour dans %d min" % ceili(Game.blessing_wait(id) / 60.0))
@@ -299,6 +305,7 @@ func _tap_quest() -> void:
 	var q := Game.quest_def()
 	var j := Game.claim_quest()
 	if j > 0:
+		Son.joue("recompense")
 		announce("+%d jade" % j, "Mission accomplie")
 		_loot("jade", "Jade +%d" % j)
 	elif q.panel != "":
@@ -572,6 +579,7 @@ func _draw_guide() -> void:
 
 ## Récompense plein écran, entre deux filets d'or, sur des rayons.
 func reward(t: String, icon: String, text: String, life := 0.0) -> void:
+	Son.joue("recompense")
 	if popup:
 		popup.queue_free()
 	var p := ColorRect.new()
