@@ -13,13 +13,13 @@ def grille(f, p=8):
     return np.median(b.transpose(0, 2, 1, 3, 4).reshape(h, w, -1, 3), 2).astype(np.uint8)
 
 
-def detoure(a, seuil=34):
+def detoure(a, seuil=34, frange=True):
     """Fond uni : tout ce qui touche le bord et ressemble au fond, plus les trous fermés de même couleur."""
     c = a.astype(int); bord = np.concatenate([c[0], c[-1], c[:, 0], c[:, -1]]); fond = np.median(bord, 0)
     d = np.sqrt(((c - fond) ** 2).sum(2)); vide = d < seuil
     # frange : pixels mélangés au fond, seulement au contact du vide
     chroma = lambda q: q[..., 1] - (q[..., 0] + q[..., 2]) / 2
-    frange = nd.binary_dilation(vide) & ~vide & (chroma(c) > max(6, chroma(fond) * .35)); vide |= frange
+    if frange: vide |= nd.binary_dilation(vide) & ~vide & (chroma(c) > max(6, chroma(fond) * .35))
     m = ~vide; l, n = nd.label(m, np.ones((3, 3)))
     if n: t = nd.sum(m, l, range(1, n + 1)); m = np.isin(l, [i + 1 for i, v in enumerate(t) if v >= 6])
     return m

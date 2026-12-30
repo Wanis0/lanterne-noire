@@ -4,7 +4,7 @@ Le style (plaques nuit à liseré clair, rubans cousus, lettres biseautées) sui
 licence MIT ; la plaque reprend le principe de sa fonction panel(). Voir LICENCES.md.
 Usage : python3 tools/interface.py   (après node tools/icones.js)
 """
-import glob, os
+import sys, glob, os
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
@@ -151,10 +151,70 @@ def icones():
     for n, s in (("cadenas", 24), ("fermer", 24), ("fleche", 30), ("horloge", 18)): save(pix(rogne(F(n)), s, 10), n)
 
 
+# ---------- icônes chibi, tirées des dessins de art/generes ----------
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import chibi as C
+ROGNE = {"pendentif_0": 27, "pendentif_1": 43, "pendentif_2": 24, "pendentif_4": 14, "menu_percee": 12}    # cordons coupés
+
+
+def trapu(a, k, retourne):
+    """Raccourcit une arme dessinée en diagonale : même largeur, longueur multipliée par k."""
+    if retourne: a = a[::-1, ::-1]
+    g = C.agrandi(C.agrandi(a)); n = a.shape[0]; y, x = np.mgrid[0:n, 0:n] + .5; ys, xs = np.nonzero(a[..., 3]); cx, cy = (xs.min() + xs.max() + 1) / 2, (ys.min() + ys.max() + 1) / 2
+    t, s = ((x - cx) - (y - cy)) / 2 / k, ((x - cx) + (y - cy)) / 2; u, v = ((cx + t + s) * 4).astype(int), ((cy - t + s) * 4).astype(int)
+    ok = (u >= 0) & (u < 4 * n) & (v >= 0) & (v < 4 * n); o = np.zeros_like(a); o[ok] = g[v[ok], u[ok]]; return o
+
+
+def icone(a, s, trait=True, vif=1.1):
+    """Dessin réduit pour tenir dans s pixels, avec un contour extérieur."""
+    ys, xs = np.nonzero(a[..., 3]); a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]; e = (s - 2) / max(a.shape[:2]); q = C.reduit(a, C.Carte(a.shape[1], [(0, e)]), C.Carte(a.shape[0], [(0, e)]), False, .42)
+    c = q[..., :3].astype(float); g = c.mean(-1, keepdims=True); q[..., :3] = ((g + (c - g) * vif) * 1.06).clip(0, 255); o = np.zeros((s, s, 4)); h, w = min(q.shape[0], s - 2), min(q.shape[1], s - 2); y, x = (s - h) // 2, (s - w) // 2
+    o[y:y + h, x:x + w] = q[:h, :w]
+    if trait: m = o[..., 3] > 0; o[nd.binary_dilation(m) & ~m] = (*hx(ENCRE), 255)
+    return o
+
+
+def gamme(a, tons, zone=None):
+    """Repeint selon la clarté, du plus sombre au plus clair."""
+    o = a.copy(); G = np.array([hx(c) for c in tons]); v = a[..., :3].max(-1).astype(float); m = (a[..., 3] > 0) if zone is None else zone; lo, hi = np.percentile(v[m], (4, 98)); i = np.clip((v - lo) / (hi - lo) * len(G) * .82, 0, len(G) - 1).astype(int); o[m, :3] = G[i][m]; return o
+
+
+OR = ("5c3008", "9a5a0e", "d48e18", "f5b92c", "ffde5e", "fff4bc"); JADE = ("0c3b34", "11695a", "1c9c7c", "3fd0a0", "8af0c4", "e2fff0")
+def generes():
+    D = lambda n: C.lit(C.GEN + n + ".png")
+    def obj(n):
+        a = D(n)
+        if n in ROGNE: a[:ROGNE[n]] = 0
+        if n == "pendentif_3": l, _ = nd.label(a[..., 3] > 0, np.ones((3, 3))); a[l != np.bincount(l[l > 0]).argmax()] = 0      # sans étincelles
+        return a
+    for i in range(6):
+        for k in ("arme", "pendentif"):
+            a = obj(f"{k}_{i}")
+            if k == "arme" and i != 4: a = trapu(a, .62, i in (0, 3, 5))
+            save(icone(a, 40), f"obj_{k}_{i}")
+    # habits : deux coupes dessinées, déclinées par la couleur
+    veste, robe = D("habit_1"), D("habit_3"); tissu = lambda a, h0, h1: (lambda c: (a[..., 3] > 0) & (c[..., 1] > h0) if h1 is None else (a[..., 3] > 0) & (c[..., 0] > h0) & (c[..., 0] < h1) & (c[..., 1] > 40))(np.asarray(Image.fromarray(a[..., :3]).convert("HSV")).astype(int))
+    tv, tr = tissu(veste, 70, 140), tissu(robe, 170, 225); galon = lambda a, t: (a[..., 3] > 0) & ~t & (a[..., :3].max(-1) > 90)
+    save(icone(D("habit_0"), 40), "obj_habit_0"); save(icone(gamme(veste, ("0c2c1c", "18502c", "2a7a3e", "48a858"), tv), 40), "obj_habit_1")
+    save(icone(gamme(gamme(veste, ("0a2458", "14469a", "2a74d8", "62aaf8"), tv), ("8aa0c0", "d8e8ff", "ffffff"), galon(veste, tv)), 40), "obj_habit_2")
+    save(icone(gamme(robe, ("2c1450", "4e2688", "7a42c4", "a878ec"), tr), 40), "obj_habit_3")
+    save(icone(gamme(gamme(robe, ("7a4406", "b8740e", "eaa422", "ffd45a"), tr), ("c8b088", "fff0cc", "ffffff"), galon(robe, tr)), 40), "obj_habit_4")
+    save(icone(gamme(gamme(robe, ("4a0610", "860e18", "cc2220", "f4583c"), tr), ("b8740e", "f5b92c", "ffe88a"), galon(robe, tr)), 40), "obj_habit_5")
+    n = 38; yy, xx = np.mgrid[0:n, 0:n] - (n - 1) / 2; B4 = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 + .03
+    for k, c in (("feu", "ff6a1c"), ("foudre", "ffd23a"), ("lune", "ff9c2c"), ("eau", "2c9cff"), ("lames", "4a7cff"), ("ombre", "b83cff")):
+        v = np.clip(1.15 - np.hypot(xx, yy) / 21, 0, 1) * 3; e = np.floor(v + np.tile(B4, (10, 10))[:n, :n]); f = np.array([hx(ENCRE)] * 1, float) * .6; o = np.zeros((n, n, 4)); o[..., 3] = 255; o[..., :3] = f + (np.array(hx(c)) * .62 - f) * (e / 3)[..., None] ** 1.2
+        q = icone(D("sort_" + k), 34); m = q[..., 3] > 0; z = o[2:36, 2:36]; z[m] = q[m]; save(o, "spell_" + k)
+    for n in ("entrainement", "techniques", "equipement", "percee", "royaume", "quetes", "invocation"): a = obj("menu_" + n); a = a if n != "percee" else np.where(np.mgrid[0:128, 0:128][0][..., None] > 101, 0, a).astype(np.uint8); save(icone(a, 32), "ic_" + n)
+    t = D("hero_tete"); save(icone(np.where(np.mgrid[0:128, 0:128][0][..., None] > 60, 0, t).astype(np.uint8), 32), "ic_heros")
+    piece = gamme(D("or"), OR); j = D("jade"); c = j[..., :3].astype(int); j = gamme(j, JADE, (j[..., 3] > 0) & ~((c[..., 0] > 1.8 * c[..., 1]) & (c[..., 0] > 90)))
+    for n, a in (("or", piece), ("jade", j)):
+        for s, x in ((20, ""), (14, "_p"), (40, "_g")): save(icone(a, s), n + x)
+
+
 if __name__ == "__main__":
     for f in glob.glob(OUT + "*.png"):
         if "portrait_" not in f: os.remove(f)
-    plaques(); anneaux(); divers(); icones()
+    plaques(); anneaux(); divers(); icones(); generes()
     ruban("ruban_rouge", ("2a080c", "4a0c16", "8c1c22", "d8402c", "ff9a74", "ffde5e"), 34); ruban("ruban_or", ("2a1405", "5c3008", "b0681a", "f0a828", "ffe88a", "fff4bc")); ruban("ruban_nuit", ("0d0a14", "1a1428", "2f2648", "463b66", "9a8cc4", "f5b92c"))
     for f in glob.glob(OUT + "portrait_*.png"):
         im = Image.open(f)

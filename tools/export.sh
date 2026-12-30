@@ -1,4 +1,6 @@
 #!/bin/bash
 # Exporte la petite lanterne depuis Aseprite. Usage : bash tools/export.sh
 A=${ASEPRITE:-aseprite}; cd "$(dirname "$0")/.."
-for n in lanterne lanterne_portrait; do "$A" -b --tag idle art/$n.aseprite --sheet assets/sprites/${n}_idle.png --sheet-type horizontal > /dev/null; done
+"$A" -b --tag idle art/lanterne.aseprite --sheet art/source/lanterne_idle.png --sheet-type horizontal > /dev/null
+"$A" -b --tag idle art/lanterne_portrait.aseprite --sheet assets/sprites/lanterne_portrait_idle.png --sheet-type horizontal > /dev/null
+python3 tools/chibi.py lanterne

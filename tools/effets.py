@@ -86,8 +86,8 @@ def cristaux():
 
 
 def dessins():
-    for k in ("jian", "baton", "guandao"): planche("coup_" + k, .62, 6, 10, lignes=2)
-    planche("arc", .52, 1, 9); planche("lame", .5, 1, 8, rot=-np.degrees(1.95)); planche("crystal", .54, 3, 12, bas=.5, haut=.5); cristaux(); planche("talisman", 1, 1, 8)
+    for k in ("jian", "baton", "guandao"): planche("coup_" + k, .43, 6, 10, lignes=2)
+    planche("arc", .52, 1, 9); planche("lame", .5, 1, 8, rot=-np.degrees(1.95)); planche("crystal", .41, 3, 12, bas=.5, haut=.5); cristaux(); planche("talisman", 1, 1, 8)
     for k in ("eau", "feu", "foudre", "ombre", "lune", "lames"): planche("glyph_" + k, .42, 1, 2, bas=.45, haut=.45)
     # brins, étincelle, cible, rayons
     F = ["......|...##.|..##..|.##...|.#....|......", "......|.#....|.##...|..##..|...#..|......", "......|......|.####.|..##..|......|......", "......|..#...|..##..|..##..|...#..|......"]

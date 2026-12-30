@@ -18,8 +18,8 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 | Mesurer le rythme (aussi `baton`, `guandao`) | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- jian 700` |
 | Jouer la défaite | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- jian 90 30` |
 | Captures d'écran | `godot --path . --fixed-fps 60 --resolution 1170x2532 res://tests/capture.tscn -- DOSSIER ÉTAPE SECONDES` |
-| Monter les trois héros (armes, tenues, animations) | `python3 tools/heros.py && python3 tools/portraits.py` |
-| Animer les monstres et leurs variantes | `python3 tools/monstres.py [nom...]` |
+| Ramener une image générée à ses vrais pixels | `python3 tools/generation.py image.png art/generes/nom.png` |
+| Refaire héros et monstres chibi | `python3 tools/chibi.py [heros\|nom...]` |
 | Exporter la petite lanterne depuis Aseprite | `ASEPRITE=/chemin/aseprite bash tools/export.sh` |
 | Contrôler une planche de sprites | `python3 tools/controle.py NOMBRE_D_IMAGES planche.png` |
 | Refaire les polices | `python3 tools/police.py` |
@@ -39,16 +39,14 @@ Combat et interface sont dessinés dans une même petite image (390 unités de l
 
 ## Dessins
 
-Les personnages partent d'images créées avec [PixelLab](https://www.pixellab.ai), rangées dans `art/source/`. Un fichier `*_walk.png` ou `hero_*.png` contient déjà un mouvement ; les autres sont une seule pose.
-
-- `tools/heros.py` nettoie le héros, redessine son arme et en tire l'épéiste, le moine et le guerrier.
-- `tools/monstres.py` anime les monstres (marche, bond, lévitation, attaque) et crée les variantes par changement de palette : loup spectral, buffle et yaksha des braises, taureau d'ivoire, dragon de jade.
+- `art/generes/` : dessins créés avec le modèle Anima et un LoRA pixel art, ramenés à leurs vrais pixels par `tools/generation.py` : héros, loup, buffle, yaksha, équipement, techniques, menus.
+- `art/source/` : dessins créés avec [PixelLab](https://www.pixellab.ai) pour les autres monstres et les boss. Un fichier `*_walk.png` contient déjà une marche.
+- `tools/chibi.py` réduit chaque dessin par zones (grosse tête, corps court), refait le contour, puis anime le personnage à sa taille finale. Il crée aussi les variantes de couleur. Après un changement, reporter `origin` et `h`, affichés par l'outil, dans `scripts/data.gd`.
+- `tools/interface.py` tire les icônes des mêmes dessins.
 - La petite lanterne est un fichier Aseprite dans `art/`, tracé par `art/dessin/`.
-
-Après un changement de taille d'image, reporter les pieds (`origin`) affichés par `tools/monstres.py` dans `scripts/data.gd`.
 
 `tools/fx.py`, `tools/peinture.py`, `tools/decor.py` et `tools/coups.py` demandent `pillow`, `numpy`, `scipy` ; `tools/icones.js` demande Playwright. Caractères au pinceau : police [Ma Shan Zheng](https://github.com/google/fonts/tree/main/ofl/mashanzheng) (OFL).
 
 ## Crédits
 
-Personnages générés avec PixelLab à partir de descriptions originales, puis retouchés et animés pour ce jeu. Décors, icônes et interface dessinés pour ce jeu. Une partie des effets et les capitales des polices viennent de [pixelfx](https://github.com/patch-gg/pixelfx), de Patch et Hugo Duprez (MIT, voir `LICENCES.md`).
+Personnages, équipement et icônes générés avec Anima ou PixelLab à partir de descriptions originales, puis réduits, retouchés et animés pour ce jeu. Décors et interface dessinés pour ce jeu. Une partie des effets et les capitales des polices viennent de [pixelfx](https://github.com/patch-gg/pixelfx), de Patch et Hugo Duprez (MIT, voir `LICENCES.md`).

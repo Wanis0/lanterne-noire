@@ -7,7 +7,7 @@ signal boss_ended(won: bool)
 signal trial_ended(won: bool, reward: float)
 signal loot(icon: String, text: String)
 
-const HERO_ORIGIN := Vector2(84, 170)
+const HERO_ORIGIN := Vector2(66, 124)
 const HERO_ANIMS := {"idle": 8, "run": 8, "attack": 6, "cast": 6}
 const NORTH := 40.0              ## limite du terrain, au pied de l'horizon
 const SOUTH := 1100.0
@@ -73,10 +73,10 @@ func _ready() -> void:
 	under.draw.connect(_draw_ground)
 	over.draw.connect(_draw_over)
 	hero = Actor.new()
-	hero.setup("hero_" + Game.weapon, HERO_ORIGIN, HERO_ANIMS, 22.0)
+	hero.setup("hero_" + Game.weapon, HERO_ORIGIN, HERO_ANIMS, 16.0)
 	actors.add_child(hero)
 	hero.position = cam + Vector2(0, 26)
-	hero.h = 87.0
+	hero.h = 58.0
 	pet.texture = load("res://assets/sprites/lanterne_idle.png")
 	pet.hframes = 8
 	pet.material = ShaderMaterial.new()
@@ -153,7 +153,7 @@ func _process(dt: float) -> void:
 	_update_seals(dt)
 	_update_coins(dt)
 	_update_camera(dt)
-	var spot := hero.position + Vector2(-46.0 * hero.facing, -78.0 + 4.0 * sin(clock * 2.6))
+	var spot := hero.position + Vector2(-32.0 * hero.facing, -54.0 + 3.0 * sin(clock * 2.6))
 	pet.position = pet.position.lerp(spot, 1.0 - exp(-7.0 * dt))
 	pet.flip_h = hero.facing < 0.0
 	pet.frame = int(clock * 9.0) % 8
@@ -180,11 +180,11 @@ func _update_spawns(dt: float) -> void:
 		return
 	spawn_t -= dt
 	var n := alive().size()
-	if n < 5:
+	if n < 8:
 		spawn_t = minf(spawn_t, 0.15)
 	if spawn_t <= 0.0 and n < Data.MAX_ENEMIES:
 		spawn_t = 1.0
-		for i in randi_range(1, 3):
+		for i in randi_range(2, 4):
 			_spawn(_pick(), randf() * TAU)
 
 
@@ -262,7 +262,7 @@ func celebrate() -> void:
 	shake = 6.0
 	_sheet("colonne", hero.position, 16, 14.0).reparent(hero)
 	_pop("circle", hero.position, Color(1.0, 0.75, 0.3), 0.2, 1.0, 0.9, 3.0).reparent(hero)
-	_pop("glow", hero.position + Vector2(0, -30), Color(1.0, 0.7, 0.25), 0.5, 3.4, 1.1)
+	_pop("glow", hero.position + Vector2(0, -20), Color(1.0, 0.7, 0.25), 0.5, 3.4, 1.1)
 
 
 func start_trial(id: String) -> void:
@@ -304,7 +304,7 @@ func _nearest() -> Actor:
 func _update_hero(dt: float) -> void:
 	if hero.kind != "hero_" + Game.weapon:
 		hero.skin("hero_" + Game.weapon, HERO_ANIMS)
-		_pop("circle_p", hero.position + Vector2(0, -24), Color(1.0, 0.8, 0.3), 0.3, 1.0, 0.5, 5.0)
+		_pop("circle_p", hero.position + Vector2(0, -18), Color(1.0, 0.8, 0.3), 0.3, 1.0, 0.5, 5.0)
 	hero.tick(dt)
 	hero.rush = false
 	hero.cool -= dt
@@ -350,9 +350,9 @@ func _update_hero(dt: float) -> void:
 				_cast(id)
 				return
 	hero.face(v.x)
-	var reach: float = Data.WEAPONS[Game.weapon].reach + (target.shadow * target.size - 30.0) * 0.6
+	var reach: float = Data.WEAPONS[Game.weapon].reach + (target.shadow * target.size - 20.0) * 0.6
 	if v.length() > reach:
-		var fast := v.length() > reach + 22.0
+		var fast := v.length() > reach + 18.0
 		hero.rush = fast
 		hero.position += v.normalized() * (390.0 if fast else 150.0) * dt
 		hero.play("run", 20.0 if fast else 13.0)
@@ -389,13 +389,13 @@ func _strike(target: Actor) -> void:
 	var w: Dictionary = Data.WEAPONS[Game.weapon]
 	var spin: bool = w.spin or combo == 0
 	var side := hero.facing * (-1.0 if combo == 1 else 1.0)
-	_swirl(hero.position + dir * (6.0 if spin else 16.0) + Vector2(0, -38), w.size * (1.18 if spin else 1.0), side)
+	_swirl(hero.position + dir * (4.0 if spin else 11.0) + Vector2(0, -25), w.size * (1.18 if spin else 1.0), side)
 	for e in alive():
 		var d := e.position - hero.position
-		var r: float = w.reach + (32.0 if spin else 26.0) + maxf(0.0, e.shadow * e.size - 30.0) * 0.7
+		var r: float = w.reach + (24.0 if spin else 19.0) + maxf(0.0, e.shadow * e.size - 20.0) * 0.7
 		if d.length() < r and (spin or d.normalized().dot(dir) > 0.1):
 			hurt(e, w.power * (1.6 if combo == 0 else 1.0), Color.WHITE, dir * (70.0 if spin else 45.0))
-	_tuft(hero.position + dir * 24.0, 3)
+	_tuft(hero.position + dir * 16.0, 3)
 	if combo == 0:
 		shake = maxf(shake, 2.0 * w.size)
 
@@ -434,7 +434,7 @@ func _cast(id: String) -> void:
 	cooldowns[id] = Data.SPELLS[id].cd
 	hero.play("cast", 14.0, false, true)
 	var c: Color = Data.SPELLS[id].color
-	var head := hero.position + Vector2(0, -114)
+	var head := hero.position + Vector2(0, -80)
 	var g := _pop("glyph_" + id, head, c.lerp(Color.WHITE, 0.55), 0.4, 1.0, 0.95, 0.0, false)
 	g.hold = 0.55
 	g.rise = 6.0
@@ -525,7 +525,7 @@ func _release(id: String) -> void:
 func _moon(d: Vector2, power: float, k: float) -> void:
 	var m := Fx.Sheet.new()
 	m.texture = tex.arc
-	m.position = hero.position + Vector2(0, -24)
+	m.position = hero.position + Vector2(0, -18)
 	m.rotation = d.angle()
 	m.scale = Vector2.ONE * k
 	m.vel = d * 430.0
@@ -545,7 +545,7 @@ func _moon(d: Vector2, power: float, k: float) -> void:
 				if not hit.has(e) and absf(v.dot(d)) < 46.0 and absf(v.dot(d.orthogonal())) < 125.0 * k + (40.0 if e.boss else 0.0):
 					hit[e] = true
 					hurt(e, power, Color("ffd76a"), d * 120.0)
-					_spark(e.position + Vector2(0, -26), Color(1.0, 0.85, 0.4), 1.6))
+					_spark(e.position + Vector2(0, -20), Color(1.0, 0.85, 0.4), 1.6))
 
 
 func _blade(p: Vector2, power: float) -> void:
@@ -594,7 +594,7 @@ func _crystal(p: Vector2) -> void:
 	c.hframes = 3
 	c.frame = randi() % 3
 	c.centered = false
-	c.offset = Vector2(-41, -103)
+	c.offset = Vector2(-31, -78)
 	c.position = p
 	c.scale = Vector2(1.0, 0.0)
 	actors.add_child(c)
@@ -758,15 +758,15 @@ func _update_enemies(dt: float) -> void:
 
 
 func _enemy_hit(e: Actor, v: Vector2) -> void:
-	if respawn > 0.0 or v.length() > e.reach + 30.0:
+	if respawn > 0.0 or v.length() > e.reach + 22.0:
 		return
-	var s := _sheet("griffes", hero.position + Vector2(-8.0 * signf(v.x), -44), 13, 26.0, 2.0 if e.boss else 1.0)
+	var s := _sheet("griffes", hero.position + Vector2(-6.0 * signf(v.x), -28), 13, 26.0, 2.0 if e.boss else 1.0)
 	s.flip_h = v.x < 0.0
 	s.z_index = 2
 	var dmg := Game.enemy_atk() * (3.0 if e.boss else 1.0) * randf_range(0.9, 1.1)
 	hero.hp -= dmg
 	hero.hit_flash()
-	numbers.add(hero.position + Vector2(0, -84), Game.fmt(ceilf(dmg)), Color("ff5a48"), false)
+	numbers.add(hero.position + Vector2(0, -60), Game.fmt(ceilf(dmg)), Color("ff5a48"), false)
 	if hero.hp <= 0.0:
 		_hero_down()
 
@@ -838,7 +838,7 @@ func _life(a: Actor, w: float, c: Color) -> void:
 
 
 func _update_camera(dt: float) -> void:
-	var goal := hero.position + Vector2(0, -26)
+	var goal := hero.position + Vector2(0, -18)
 	if boss:
 		goal = goal.lerp(boss.position + Vector2(0, -boss.h * 0.5), 0.45)
 	# on ne regarde jamais au-dessus de l'horizon
@@ -848,7 +848,7 @@ func _update_camera(dt: float) -> void:
 	var c := view.get_center() + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (shake if Game.options.secousses else 0.0)
 	world.position = (c - cam).round()
 	numbers.position = world.position
-	halo.position = hero.position + Vector2(0, -26)
+	halo.position = hero.position + Vector2(0, -18)
 	halo.modulate = Color(1.0, 0.62, 0.22, (0.3 + 0.04 * sin(clock * 9.0) + 0.03 * sin(clock * 23.0)) * land.nuit)
 	halo.scale = Vector2.ONE * 1.5
 	halo.visible = respawn <= 0.0
@@ -856,7 +856,7 @@ func _update_camera(dt: float) -> void:
 	night.position = -world.position
 	night.size = full
 	night_mat.set_shader_parameter("extent", night.size)
-	night_mat.set_shader_parameter("center", (world.position + hero.position + Vector2(0, -34)) / night.size)
+	night_mat.set_shader_parameter("center", (world.position + hero.position + Vector2(0, -24)) / night.size)
 	night_mat.set_shader_parameter("force", land.nuit)
 	night_mat.set_shader_parameter("wash", wash)
 	wash.a = maxf(0.0, wash.a - dt * 0.6)
