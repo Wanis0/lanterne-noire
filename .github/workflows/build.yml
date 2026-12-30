@@ -1,0 +1,142 @@
+name: Compilation
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT: 4.5.1-stable
+  TEMPLATES: 4.5.1.stable
+  URL: https://github.com/godotengine/godot/releases/download/4.5.1-stable
+
+jobs:
+  windows:
+    name: Windows (.exe)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-dl
+          key: godot-linux-win-${{ env.GODOT }}
+
+      - name: Télécharger Godot et le modèle Windows
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot-dl && cd ~/godot-dl
+          curl -fsSL --retry 3 -o godot.zip "$URL/Godot_v${GODOT}_linux.x86_64.zip"
+          curl -fsSL --retry 3 -o tpl.zip "$URL/Godot_v${GODOT}_export_templates.tpz"
+          unzip -q godot.zip && mv "Godot_v${GODOT}_linux.x86_64" godot
+          unzip -qj tpl.zip templates/windows_release_x86_64.exe templates/windows_debug_x86_64.exe templates/version.txt -d templates
+          rm godot.zip tpl.zip
+
+      - name: Installer les modèles
+        run: |
+          D="$HOME/.local/share/godot/export_templates/$TEMPLATES"
+          mkdir -p "$D" && cp ~/godot-dl/templates/* "$D/"
+
+      - name: Exporter
+        run: |
+          mkdir -p build
+          ~/godot-dl/godot --headless --import
+          ~/godot-dl/godot --headless --export-release "Windows" build/LanterneNoire.exe
+          test -s build/LanterneNoire.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LanterneNoire-Windows
+          path: build/LanterneNoire.exe
+          if-no-files-found: error
+
+  ios:
+    name: iOS (.ipa)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-dl
+          key: godot-macos-ios-${{ env.GODOT }}
+
+      - name: Télécharger Godot et le modèle iOS
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot-dl && cd ~/godot-dl
+          curl -fsSL --retry 3 -o godot.zip "$URL/Godot_v${GODOT}_macos.universal.zip"
+          curl -fsSL --retry 3 -o tpl.zip "$URL/Godot_v${GODOT}_export_templates.tpz"
+          unzip -q godot.zip
+          unzip -qj tpl.zip templates/ios.zip templates/version.txt -d templates
+          rm godot.zip tpl.zip
+
+      - name: Installer les modèles
+        run: |
+          D="$HOME/Library/Application Support/Godot/export_templates/$TEMPLATES"
+          mkdir -p "$D" && cp ~/godot-dl/templates/* "$D/"
+
+      - name: Générer le projet Xcode
+        run: |
+          mkdir -p build/ios
+          G=~/godot-dl/Godot.app/Contents/MacOS/Godot
+          "$G" --headless --import
+          "$G" --headless --export-release "iOS" build/ios/LanterneNoire.ipa
+          test -d build/ios/LanterneNoire.xcodeproj
+
+      - name: Compiler sans certificat Apple
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project build/ios/LanterneNoire.xcodeproj \
+            -scheme LanterneNoire \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dd \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" PROVISIONING_PROFILE_SPECIFIER="" \
+            CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+            | tee build/xcodebuild.log | grep -E "error:|warning: .*sign|BUILD" || { tail -80 build/xcodebuild.log; exit 1; }
+
+      # Signature factice (« ad hoc ») : TrollStore la remplace par la sienne,
+      # mais refuse un binaire sans aucune signature si ldid n'y est pas installé.
+      - name: Fabriquer le .ipa
+        run: |
+          APP=$(find build/dd/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          test -d "$APP"
+          if [ -d "$APP/Frameworks" ]; then
+            find "$APP/Frameworks" -maxdepth 1 -mindepth 1 -exec codesign --force --sign - {} \;
+          fi
+          codesign --force --sign - "$APP"
+          codesign --verify --verbose "$APP"
+          plutil -p "$APP/Info.plist" | grep -E "Bundle(Identifier|Executable)|MinimumOS"
+          mkdir -p build/Payload && cp -R "$APP" build/Payload/
+          cd build && zip -qry LanterneNoire.ipa Payload && ls -la LanterneNoire.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LanterneNoire-iOS
+          path: build/LanterneNoire.ipa
+          if-no-files-found: error
+
+      - name: Garder le journal en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: journal-xcodebuild
+          path: build/xcodebuild.log
+          if-no-files-found: ignore
