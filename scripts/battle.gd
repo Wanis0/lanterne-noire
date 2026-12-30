@@ -5,7 +5,7 @@ extends Node2D
 signal boss_started
 signal boss_ended(won: bool)
 
-const HERO_ORIGIN := Vector2(94, 138)
+const HERO_ORIGIN := Vector2(68, 96)
 const HERO_ANIMS := {"idle": 8, "run": 8, "attack": 6, "cast": 6}
 const PERIOD := 640.0            ## les décors se répètent sur cette distance
 
@@ -79,7 +79,7 @@ func _ready() -> void:
 func _make_props() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var kinds := [["bambou", Vector2(78, 252)], ["lanterne", Vector2(32, 158)], ["rocher", Vector2(45, 53)]]
+	var kinds := [["bambou", Vector2(52, 168)], ["lanterne", Vector2(21, 105)], ["rocher", Vector2(30, 35)]]
 	for i in 9:
 		var k: Array = kinds[[0, 2, 1][(i + i / 3) % 3]]
 		var s := Sprite2D.new()
@@ -94,9 +94,9 @@ func _make_props() -> void:
 			var g := Sprite2D.new()
 			g.texture = tex.glow
 			g.material = add_mat
-			g.position = Vector2(44, -92)
+			g.position = Vector2(29, -62)
 			g.modulate = Color(1.0, 0.42, 0.12, 0.6)
-			g.scale = Vector2.ONE * 1.9
+			g.scale = Vector2.ONE * 1.25
 			g.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 			s.add_child(g)
 		props.append({"s": s, "tall": k[0] != "rocher", "p": (Vector2(i % 3, i / 3) + Vector2(rng.randf_range(0.0, 0.5), rng.randf_range(0.0, 0.5))) * PERIOD / 3.0 - Vector2.ONE * PERIOD * 0.42})
@@ -433,7 +433,7 @@ func _release(id: String) -> void:
 
 func _meteor(p: Vector2, s: Dictionary) -> void:
 	var m := _sheet("meteor", p + Vector2(120, -250), 4, 14.0, 1.0)
-	m.offset = Vector2(0, -46)
+	m.offset = Vector2(0, -31)
 	m.rotation = atan2(250.0, -120.0) - PI / 2
 	m.vel = Vector2(-120, 250) / 0.36
 	m.loop = true
@@ -455,11 +455,11 @@ func _crystal(p: Vector2) -> void:
 	c.hframes = 3
 	c.frame = randi() % 3
 	c.centered = false
-	c.offset = Vector2(-57, -135)
+	c.offset = Vector2(-38, -90)
 	c.position = p
-	c.scale = Vector2(0.45, 0.0)
+	c.scale = Vector2(0.7, 0.0)
 	actors.add_child(c)
-	var h := randf_range(0.7, 1.05) * Actor.PX
+	var h := randf_range(0.7, 1.0)
 	var t := c.create_tween()
 	t.tween_property(c, "scale", Vector2(h, h * 1.12), 0.10).set_ease(Tween.EASE_OUT)
 	t.tween_property(c, "scale", Vector2(h, h), 0.08)
@@ -579,7 +579,7 @@ func _update_enemies(dt: float) -> void:
 		for o in enemies:
 			if o != e and not o.dead:
 				var s := e.position - o.position
-				var m := 26.0 if not (e.boss or o.boss) else 46.0
+				var m := 34.0 if not (e.boss or o.boss) else 46.0
 				if s.length_squared() < m * m:
 					e.position += (s.normalized() if s.length_squared() > 0.01 else Vector2.from_angle(randf() * TAU)) * 42.0 * dt
 	enemies = enemies.filter(func(e: Actor) -> bool: return not (e.dead and e.dying >= 1.0))

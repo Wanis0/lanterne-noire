@@ -2,8 +2,8 @@ class_name Actor
 extends Node2D
 ## Personnage animé : planches de sprites, ombre, éclair d'impact, dissolution.
 
-## Les sprites sont dessinés 1,5 fois plus fin que l'unité de jeu.
-const PX := 2.0 / 3.0
+## Taille d'un pixel de sprite en unités de jeu.
+const PX := 1.0
 const MAT := preload("res://shaders/actor.gdshader")
 
 var sprite := Sprite2D.new()

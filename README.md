@@ -20,7 +20,7 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 | Redessiner les personnages | `python3 tools/sprites.py` |
 | Redessiner effets, décor, icônes | `BRUSH_FONT=MaShanZheng-Regular.ttf python3 tools/fx.py` |
 
-Les générateurs demandent `pillow`, `numpy`, `scipy`, et pour les caractères au pinceau la police
+Les personnages sont décrits dans `tools/hero.py` et `tools/monsters.py`. Les générateurs demandent `pillow`, `numpy`, `scipy`, et pour les caractères au pinceau la police
 [Ma Shan Zheng](https://github.com/google/fonts/tree/main/ofl/mashanzheng) (OFL).
 
 ## Crédits

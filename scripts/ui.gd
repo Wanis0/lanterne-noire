@@ -142,13 +142,13 @@ func _build_top() -> void:
 	portrait.mouse_filter = MOUSE_FILTER_IGNORE
 	var face := AtlasTexture.new()
 	face.atlas = load("res://assets/sprites/hero_jian_idle.png")
-	face.region = Rect2(73, 57, 51, 51)
+	face.region = Rect2(52, 42, 34, 34)
 	portrait.draw.connect(func() -> void:
 		var c := Vector2(22, 22)
 		portrait.draw_circle(c, 22, Color("120a1c"))
 		portrait.draw_circle(c, 20.5, Color("c08a44"))
 		portrait.draw_circle(c, 18.5, Color("2c2658"))
-		portrait.draw_texture_rect(face, Rect2(5, 4, 34, 34), false))
+		portrait.draw_texture_rect(face, Rect2(5, 6, 34, 34), false))
 	top.add_child(portrait)
 	level = _label("", 17, Color("f4ecff"))
 	level.position = Vector2(54, 2)

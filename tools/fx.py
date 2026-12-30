@@ -5,10 +5,10 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from scipy import ndimage as nd
 from pix import *
-from pix2 import Art, Big
+from flat import Flat, Big
 from hero import GOLD, FLAME, STEEL, RED, PAPER, LACQ, WOOD, weapon
 
-BAMBOO = ramp("0c1814", "1a3428", "2c5638", "4c7e48", "8cb068")
+BAMBOO = ramp("0c1412", "1c3428", "2a4c34", "42704a", "7a9c5c")
 
 A = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
 for d in ("fx", "decor", "ui"):
@@ -35,8 +35,8 @@ def tones(v, levels, cols):
 
 
 # ---------- effets en gros pixels ----------
-def slash(cols, name, n=6, S=168):
-    yy, xx = (np.mgrid[0:S, 0:S] - S / 2 + .5) / 1.5
+def slash(cols, name, n=6, S=112):
+    yy, xx = np.mgrid[0:S, 0:S] - S / 2 + .5
     r = np.hypot(xx, yy * 1.18); a = np.degrees(np.arctan2(yy, xx))
     rng = np.random.default_rng(4); nz = noise(S, S, 11, rng)
     ra = noise(S, 8, 3, rng, 2)[0]                       # stries du pinceau, par rayon
@@ -49,23 +49,23 @@ def slash(cols, name, n=6, S=168):
         d = (50 - r) / np.maximum(w, .01)                 # 0 : bord extérieur, 1 : intérieur
         v = np.where((w > .8) & (d > 0) & (d < 1), 1 - d, 0)
         v = np.where(v > 0, v - np.maximum(0, nz - .42) * (.3 + .55 * max(0, i - 2)), 0)
-        st = ra[np.clip((r * 1.5 * 1.6).astype(int), 0, S - 1)]
-        v = np.where(v > 0, v + (st - .5) * .55 - np.maximum(0, .16 - t) * 1.6 * st, 0)
-        fr.append(tones(v, (.06, .30, .52, .74, .92), cols))
+        st = ra[np.clip((r * 1.6).astype(int), 0, S - 1)]
+        v = np.where(v > 0, v + (st - .5) * .34 - np.maximum(0, .16 - t) * 1.6 * st, 0)
+        fr.append(tones(v, (.06, .28, .50, .72, .90), cols))
     sheet(fr, f"{A}/fx/{name}.png")
 
 
-def burst(cols, name, n=8, S=144, seed=1, flat=1.0):
+def burst(cols, name, n=8, S=96, seed=1, flat=1.0):
     yy, xx = np.mgrid[0:S, 0:S] - S / 2 + .5
     yy = yy / flat
     r = np.hypot(xx, yy) / (S / 2)
     rng = np.random.default_rng(seed)
-    n1, n2 = noise(S, S, 26, rng, 4), noise(S, S, 14, rng)
+    n1, n2 = noise(S, S, 22, rng, 2), noise(S, S, 14, rng)
     fr = []
     for i in range(n):
         t = i / (n - 1)
         R = .32 + .60 * (1 - (1 - t) ** 3)
-        q = nd.shift(n1, (-15 * t, 0), mode="wrap", order=1)
+        q = nd.shift(n1, (-10 * t, 0), mode="wrap", order=1)
         v = np.clip(1 - r / R, 0, 1) ** .6 * (1.25 - .3 * t) + (q - .5) * 1.0 * (.6 + t) - np.clip(.95 * t - r * 1.0, 0, 1) * 1.7 - np.maximum(0, t - .45) * (.5 + n2 * 1.1)
         v[r > .98] = 0
         fr.append(tones(v, (.20, .34, .48, .62, .78, .96), cols))
@@ -74,11 +74,11 @@ def burst(cols, name, n=8, S=144, seed=1, flat=1.0):
 
 def meteor():
     fr = []
-    W, H = 60, 144
-    rng = np.random.default_rng(8); nz = noise(W, 192, 11, rng, 4)
-    yy, xx = np.mgrid[0:H, 0:W] / 1.5
+    W, H = 40, 96
+    rng = np.random.default_rng(8); nz = noise(W, 128, 9, rng, 2)
+    yy, xx = np.mgrid[0:H, 0:W].astype(float)
     for i in range(4):
-        q = nd.shift(nz, (-i * 48, 0), mode="wrap", order=1)[:H]
+        q = nd.shift(nz, (-i * 32, 0), mode="wrap", order=1)[:H]
         t = yy / 96                                       # 0 : traînée, 1 : tête
         w = 3 + 13 * np.clip(t, 0, .86) ** 1.4
         cy = 96 - 17
@@ -114,7 +114,7 @@ def crystals():
                 px_, py = x + lean * t * .9 + w * u * .8, -h * t
                 c.limb([(px_, py), (px_ + rng.uniform(-3, 3), py + rng.uniform(4, 9))], [.45, .25], ICE, flat=4 if u < 0 else 0, line=False)
         c.poly([(-30, 1), (-24, -5), (-18, -3), (-13, -9), (-6, -4), (0, -8), (7, -3), (13, -9), (19, -4), (26, -6), (31, 1), (16, 4), (-15, 4)], ICE, R=6, bias=.16)
-        for _ in range(9): c.px([(rng.uniform(-44, 44), rng.uniform(-20, 4))], "f0ffff")
+        for _ in range(9): c.px([(rng.uniform(-30, 30), rng.uniform(-13, 3))], "f0ffff")
         fr.append(c.image())
     sheet(fr, f"{A}/fx/crystal.png")
 
@@ -255,13 +255,13 @@ def props():
             if t > .3:
                 for s_ in (-1, 1) if rng.random() < .75 else (rng.choice([-1, 1]),):
                     ex, ey = p[0] + s_ * rng.uniform(5, 10), p[1] - rng.uniform(2, 7)
-                    c.limb([p, (ex, ey)], [.6, .4], BAMBOO, flat=2)
-                    for _ in range(4):                       # feuilles lancéolées, retombantes
-                        a = rng.uniform(-.3, 1.0); L = rng.uniform(9, 17); d = s_ if rng.random() < .8 else -s_
+                    c.stroke([p, (ex, ey)], "2a4c34", np.ones((c.h, c.w), bool)); c.a |= c.rgb.any(2)
+                    for _ in range(2):                       # feuilles lancéolées, retombantes
+                        a = rng.uniform(-.3, 1.0); L = rng.uniform(11, 18); d = s_ if rng.random() < .8 else -s_
                         q1 = (ex + d * cos(a) * L, ey + sin(a) * L); m = ((ex + q1[0]) / 2, (ey + q1[1]) / 2 - 2)
-                        c.poly([(ex, ey), (m[0], m[1] - 1.5), q1, (m[0], m[1] + 1.4)], BAMBOO, R=1.4, bias=b + rng.uniform(-.2, .16), cast=.06)
-    for x in np.arange(-32, 33, 2.6):                     # herbes au pied
-        h = rng.uniform(5, 15); c.poly([(x - 1.3, 2), (x + rng.uniform(-6, 6), -h), (x + 1.3, 2)], BAMBOO, R=1.4, bias=rng.uniform(-.24, .02), cast=.05)
+                        c.poly([(ex, ey), (m[0], m[1] - 2.2), q1, (m[0], m[1] + 2)], BAMBOO, R=1.4, bias=b + rng.uniform(-.2, .16), cast=.06)
+    for x in np.arange(-30, 31, 5):                     # herbes au pied
+        h = rng.uniform(5, 15); c.poly([(x - 2.4, 2), (x + rng.uniform(-6, 6), -h - 2), (x + 2.4, 2)], BAMBOO, R=1.4, bias=rng.uniform(-.24, .02), cast=.05)
     c.image().save(f"{A}/decor/bambou.png")
     ST = ramp("0e1020", "20263a", "3a4258", "5c667e", "94a0b4")
     MOSS = ramp("0e201c", "1e3c2c", "325a38", "527c44", "86a85c")
@@ -361,7 +361,7 @@ def icons():
     c = Canvas(24, 24, 12, 12); c.curve([(-5, 9), (-7, 2), (-2, -2), (-2, -10), (3, -4), (5, -6), (7, 3), (4, 9), (0, 10)], FLAME, R=6, bias=.02); c.image().save(f"{A}/ui/up_atk.png")
     # armes : dessin réduit pour tenir en diagonale dans une case
     for k, o, z in (("jian", -13, .82), ("baton", 0, .62), ("guandao", -8, .5)):
-        c = Art(80, 80, 40, 40); weapon(c, k, o, -o, 45, z)
+        c = Flat(80, 80, 40, 40); weapon(c, k, o * .7, -o * .7, 45, 1.0 if k == "jian" else .85 if k == "baton" else .72)
         im = c.image(); im = im.crop(im.getbbox()); q = Image.new("RGBA", (56, 56))
         q.paste(im, ((56 - im.width) // 2, (56 - im.height) // 2)); q.save(f"{A}/ui/arme_{k}.png")
     c = Canvas(24, 24, 12, 12); c.curve([(0, -5), (5, -9), (10, -5), (8, 2), (0, 9), (-8, 2), (-10, -5), (-5, -9)], RED, R=6, bias=.04); c.rect(-6, -5, 2, 2, "ffffff"); c.image().save(f"{A}/ui/up_vie.png")
@@ -405,7 +405,7 @@ if __name__ == "__main__":
     burst(("3c0c18", "8c1c1c", "e04a1c", "ff9428", "ffdc58", "ffffff"), "burst_feu")
     burst(("0c2464", "1450b0", "2090e8", "60d4ff", "c0f8ff", "ffffff"), "burst_eau", seed=5)
     burst(("1c0838", "44147c", "8a28c8", "dc50f0", "ffb0ff", "ffffff"), "burst_ombre", seed=9)
-    burst(("1e1c2c", "343246", "545268", "7c7a92", "a8a6ba", "d0d0dc"), "smoke", S=96, seed=13)
+    burst(("1e1c2c", "343246", "545268", "7c7a92", "a8a6ba", "d0d0dc"), "smoke", S=64, seed=13)
     meteor(); crystals(); glyphs(); glow(); circle(); talisman()
     ground(); props()
     ink("ink_bar", 256, 56, 2); ink("ink_small", 128, 32, 7, .6)
