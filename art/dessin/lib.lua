@@ -3,7 +3,7 @@ local L = {}
 local function C(h) return Color{r=tonumber(h:sub(1,2),16),g=tonumber(h:sub(3,4),16),b=tonumber(h:sub(5,6),16),a=255} end
 L.C = C
 L.pal = {
-  k="120d17",                                             -- trait
+  k="1c1217",                                             -- trait
   a="4a2c18", b="85562a", c="bd8a42", d="e4b968", e="fbe3a0",  -- paille
   f="1b1624", g="332a42", h="584c70",                     -- cheveux
   i="8a4638", j="c97c5a", l="f3ba8e", m="ffdfbd",         -- peau

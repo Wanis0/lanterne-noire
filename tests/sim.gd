@@ -1,27 +1,46 @@
 extends Node
 ## Partie automatique accélérée : mesure le rythme et contrôle les règles.
-## godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- jian 600
+## godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- regles | ecran | jian 240 | jian 90 30
 
 func check(ok: bool, what: String) -> void:
 	print("%s %s" % ["ok   " if ok else "ÉCHEC", what])
 
 
+func _fresh() -> void:
+	Game.save_enabled = false
+	Game.offline = {}
+	for k: String in Game.KEYS:
+		Game.set(k, _start[k].duplicate(true) if _start[k] is Dictionary else _start[k])
+	Game.trial = ""
+
+
+var _start := {}
+
+
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
-	Game.save_enabled = false
-	Game.gold = 0.0
-	Game.stage = 1
-	Game.levels = {"atk": 0, "hp": 0, "spd": 0}
-	Game.farming = false
-	Game.weapon = a[0]
-	if a[0] == "jian":
+	var g: Node = load("res://scripts/game.gd").new()      # état neuf, sans lire la sauvegarde
+	for k: String in Game.KEYS:
+		_start[k] = g.get(k)
+	g.free()
+	_fresh()
+	Game.new_day()
+	seed(1)
+	if a[0] == "regles":
 		_rules()
+		get_tree().quit()
+		return
+	if a[0] == "ecran":
+		await _screen()
+		get_tree().quit()
+		return
+	Game.weapon = a[0]
 	# troisième argument : étape de départ sans aucun niveau, pour jouer la défaite
 	var lose := a.size() > 2
 	if lose:
 		Game.stage = int(a[2])
+		Game.best = Game.stage
 		Game.kills = Data.KILLS_PER_STAGE
-	seed(1)
 	add_child(load("res://scenes/main.tscn").instantiate())
 	var b: Battle = get_child(0).battle
 	var t := 0.0
@@ -29,8 +48,10 @@ func _ready() -> void:
 	var falls := 0
 	var down := false
 	var fails := [0]
+	var trials := [0]
 	var out := ""
 	b.boss_ended.connect(func(won: bool) -> void: fails[0] += 0 if won else 1)
+	b.trial_ended.connect(func(won: bool, _r: float) -> void: trials[0] += int(won))
 	while t < float(a[1]):
 		await get_tree().process_frame
 		t += 1.0 / 30.0
@@ -40,23 +61,42 @@ func _ready() -> void:
 		if lose and Game.farming and fmod(t, 15.0) < 0.034:
 			b.retry_boss()
 		if not lose and fmod(t, 0.5) < 0.034:
-			for i in 40:
-				var best := "atk"
-				for id: String in Game.levels:
-					if Game.room(id) > 0 and Game.cost(id) < Game.cost(best):
-						best = id
-				if not Game.buy(best, 1):
-					break
-			if Game.farming and fmod(t, 20.0) < 0.5:
-				b.retry_boss()
+			_play(b, t)
 		if Game.stage != last:
 			last = Game.stage
-			if last <= 5 or last % 5 == 0:
+			if last <= 6 or last % 5 == 1:
 				out += " é%d=%ds" % [last, t]
-	print("%s :%s | étape %d à %ds, échecs boss %d, niveaux %s" % [a[0], out, Game.stage, t, fails[0], Game.levels])
+	print("%s :%s | étape %d à %ds, niveau %d, rang %d, quête %d, boss manqués %d, épreuves gagnées %d, %s" % [a[0], out, Game.stage, t, Game.level, Game.rank, Game.quest, fails[0], trials[0], Game.levels])
 	if lose:
-		check(falls > 1 and fails[0] > 0 and Game.stage == int(a[2]), "défaite : %d chutes, %d boss manqués, retour en récolte" % [falls, fails[0]])
+		check(falls > 1 and fails[0] > 0 and Game.stage == int(a[2]), "défaite : %d chutes, %d boss manqués, retour en répétition" % [falls, fails[0]])
 	get_tree().quit()
+
+
+## Un joueur appliqué : achète, réclame, invoque, équipe, tente les percées et les épreuves.
+func _play(b: Battle, t: float) -> void:
+	for i in 40:
+		var best := "atk"
+		for id: String in Game.levels:
+			if Game.room(id) > 0 and Game.cost(id) < Game.cost(best):
+				best = id
+		if not Game.buy(best, 1):
+			break
+	Game.claim_quest()
+	Game.rank_up()
+	if Game.jade >= 100.0:
+		Game.summon("gear" if Game.stats.draw_gear <= Game.stats.draw_skill * 2 else "skill", 10)
+		Game.fuse_all()
+		for s: String in Data.GEAR:
+			Game.wear(s, Game.best_gear(s))
+		for k: String in Game.gear:
+			Game.forge(k)
+		for k: String in Game.skills:
+			Game.train_skill(k)
+	if fmod(t, 40.0) < 0.5:
+		for id: String in Data.TRIALS:
+			b.start_trial(id)
+	if Game.farming and fmod(t, 20.0) < 0.5:
+		b.retry_boss()
 
 
 func _rules() -> void:
@@ -88,8 +128,114 @@ func _rules() -> void:
 		f = FileAccess.open(Game.SAVE, FileAccess.WRITE)
 		f.store_string(had)
 		f.close()
-	Game.save_enabled = false
-	Game.gold = 0.0
-	Game.stage = 1
-	Game.levels = {"atk": 0, "hp": 0, "spd": 0}
-	Game.weapon = "jian"
+	# anciennes parties (version 1) : lues sans perte
+	Game.offline = {}
+	_fresh()
+	f = FileAccess.open(Game.SAVE, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"v": 1, "gold": 50.0, "stage": 6, "farming": false, "weapon": "baton", "levels": {"atk": 3, "hp": 4, "spd": 5}, "time": Game.now() - 3600.0}))
+	f.close()
+	Game.load_game()
+	check(Game.stage == 6 and Game.best == 6 and Game.levels.spd == 5 and Game.levels.crit == 0 and Game.weapon == "baton", "ancienne sauvegarde reprise")
+	check(Game.offline.get("gold", 0.0) > 0.0 and absf(Game.offline.time - 3600.0) < 5.0, "gains d'absence : %s en une heure" % Game.fmt(Game.offline.get("gold", 0.0)))
+	DirAccess.remove_absolute(Game.SAVE)
+	if had != "":
+		f = FileAccess.open(Game.SAVE, FileAccess.WRITE)
+		f.store_string(had)
+		f.close()
+	_fresh()
+	# invocations, fusion, renfort
+	check(Game.summon("gear", 30).is_empty() and Game.jade == 100.0, "pas d'invocation sans jade")
+	Game.jade = 30000.0
+	var got := []
+	for i in 100:
+		Game.stats.draw_gear = 0             # reste au premier niveau d'invocation
+		got += Game.summon("gear", 30)
+	var common := got.filter(func(k: String) -> bool: return k.ends_with("_0")).size() / 3000.0
+	check(got.size() == 3000 and Game.jade == 0.0 and absf(common - Game.odds(1)[0]) < 0.04, "invocation : %.1f %% de communs, jade débité" % (common * 100.0))
+	var before := 0.0
+	for k: String in Game.gear:
+		before += (Game.gear[k].n + 1) * pow(5.0, int(k[-1]))
+	Game.fuse_all()
+	var after := 0.0
+	for k: String in Game.gear:
+		after += (Game.gear[k].n + 1) * pow(5.0, int(k[-1]))
+	check(is_equal_approx(before, after) and not Game.can_fuse(), "fusion : cinq pour une, rien ne se perd")
+	var atk := Game.attack()
+	Game.wear("arme", Game.best_gear("arme"))
+	check(Game.attack() > atk, "arme portée : attaque %s -> %s" % [Game.fmt(atk), Game.fmt(Game.attack())])
+	# percée, présence, bénédiction, quête
+	check(not Game.rank_up(), "percée refusée trop tôt")
+	Game.level = 10
+	Game.gold = 1500.0
+	check(Game.rank_up() and Game.gold == 0.0 and Game.rank == 1, "percée payée une fois")
+	Game.new_day()
+	check(Game.claim_day() == 60 and Game.claim_day() == 0, "présence : un seul cadeau par jour")
+	check(Game.bless("b_atk") and not Game.bless("b_atk"), "bénédiction : recharge respectée")
+	check(Game.claim_quest() == 0, "quête inachevée non payée")
+	Game.quest_kills = 15
+	check(Game.claim_quest() == 30 and Game.quest == 1, "quête payée une fois")
+	Game.travel(99)
+	check(Game.stage == Game.best, "pas de voyage au-delà de l'étape atteinte")
+
+
+## Vrais appuis à l'écran, en portrait puis en paysage.
+func _screen() -> void:
+	var m: Control = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	var ui: Ui = m.ui
+	for r: Vector2i in [Vector2i(1170, 2532), Vector2i(1920, 1080)]:
+		get_window().size = r
+		await _frames(4)
+		var ok := 0
+		for i in Ui.NAV.size():
+			await _tap(ui.nav.get_child(i))
+			ok += int(ui.sheet.current == Ui.NAV[i] and ui.sheet.visible)
+		check(ok == Ui.NAV.size(), "%s : %d panneaux sur %d ouverts" % [r, ok, Ui.NAV.size()])
+		ui.sheet.open("entrainement")
+		await _frames(4)
+		Game.gold = 1000.0
+		await _frames(20)
+		var before: int = Game.levels.atk
+		await _tap(ui.sheet.body.get_child(0).get_child(0).get_child(2))
+		check(Game.levels.atk > before, "achat au toucher")
+		var out := 0
+		for b: Control in ui.sheet.find_children("*", "Button", true, false):
+			var q := b.get_global_rect()
+			out += int(b.is_visible_in_tree() and (q.position.x < 0.0 or q.end.x > ui.size.x + 0.5))
+		check(out == 0, "aucun bouton hors de l'écran")
+		ui.sheet.close()
+		await _frames(4)
+		var auto := Game.auto
+		await _tap(ui.auto)
+		check(Game.auto != auto, "bouton AUTO")
+		await _tap(ui.right_btn)
+		check(Game.farming, "bascule Répéter")
+		Game.farming = false
+		Game.quest = 0
+		Game.quest_kills = 15
+		await _tap(ui.quest)
+		check(Game.quest == 1, "récompense de quête au toucher")
+		await _tap(ui.left_btn)
+		check(ui.sheet.current == "carte", "ouverture de la carte")
+		ui.sheet.close()
+		await _tap(ui.top.get_node("Menu"))
+		check(ui.sheet.current == "reglages", "ouverture des réglages")
+		ui.sheet.close()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func _tap(c: Control) -> void:
+	var p := c.get_global_rect().get_center() * get_window().content_scale_factor
+	for down: bool in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = p
+		e.global_position = p
+		get_window().push_input(e)
+		await _frames(1)
+	await _frames(3)

@@ -4,12 +4,14 @@ extends Node2D
 
 signal boss_started
 signal boss_ended(won: bool)
+signal trial_ended(won: bool, reward: float)
 
-const HERO_ORIGIN := Vector2(92, 132)
+const HERO_ORIGIN := Vector2(68, 99)
 const HERO_ANIMS := {"idle": 8, "run": 8, "attack": 6, "cast": 6}
-const PERIOD := 640.0            ## les décors se répètent sur cette distance
+const GROUND := 0.62             ## unités de jeu par pixel du sol peint
 
-var view := Rect2(0, 0, 390, 600)
+var view := Rect2(0, 0, 390, 600)    ## zone dégagée, où l'on centre l'action
+var full := Vector2(390, 844)        ## tout l'écran
 var zoom := 1.0                  ## unités de jeu -> unités d'interface
 var cam := Vector2.ZERO
 var shake := 0.0
@@ -36,20 +38,21 @@ var numbers := Fx.Numbers.new()
 var night := ColorRect.new()
 var night_mat := ShaderMaterial.new()
 var halo := Sprite2D.new()
-var props: Array[Dictionary] = []
 var add_mat := CanvasItemMaterial.new()
 var tex := {}
 
 
 func _ready() -> void:
-	for f: String in ["slash", "slash_or", "slash_red", "slash_foe", "burst_feu", "burst_eau", "burst_ombre", "smoke", "meteor", "crystal", "glow", "spark", "circle", "talisman", "glyph_feu", "glyph_eau", "glyph_foudre", "glyph_ombre"]:
+	for f: String in ["arc", "lame", "slash", "slash_or", "slash_red", "slash_foe", "burst_feu", "burst_eau", "burst_ombre", "smoke", "meteor", "crystal", "glow", "spark", "circle", "talisman", "glyph_feu", "glyph_eau", "glyph_foudre", "glyph_ombre", "glyph_lune", "glyph_lames"]:
 		tex[f] = load("res://assets/fx/%s.png" % f)
-	tex.ground = load("res://assets/decor/ground.png")
+	_load_ground()
 	tex.coin = load("res://assets/ui/or.png")
+	world.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	Game.travelled.connect(_travel)
 	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	add_child(world)
 	actors.y_sort_enabled = true
-	numbers.font = Ui.font()
+	numbers.font = Style.font()
 	world.add_child(under)
 	world.add_child(actors)
 	halo.texture = tex.glow
@@ -71,35 +74,24 @@ func _ready() -> void:
 	hero.hp_max = Game.max_hp()
 	hero.hp = hero.hp_max
 	for id: String in Data.SPELLS:
-		cooldowns[id] = 1.2
-	_make_props()
+		cooldowns[id] = 1.2 + 0.7 * cooldowns.size()
 	_make_leaves()
 
 
-func _make_props() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var kinds := [["cerisier", Vector2(58, 97)], ["rocher1", Vector2(17, 27)], ["torii", Vector2(48, 106)], ["orbe", Vector2(24, 45)], ["lanterne", Vector2(21, 105)], ["etendard", Vector2(14, 68)], ["rocher3", Vector2(17, 25)], ["cerisier", Vector2(58, 97)], ["stele", Vector2(24, 45)], ["rocher2", Vector2(17, 23)], ["lanterne", Vector2(21, 105)], ["jarre", Vector2(14, 26)]]
-	for i in kinds.size():
-		var k: Array = kinds[i]
-		var s := Sprite2D.new()
-		s.texture = load("res://assets/decor/%s.png" % k[0])
-		s.centered = false
-		s.offset = -k[1]
-		s.scale = Vector2.ONE * Actor.PX
-		s.flip_h = rng.randf() < 0.5 and k[0] != "stele"
-		actors.add_child(s)
-		s.modulate = Color(0.86, 0.86, 0.95)
-		if k[0] in ["lanterne", "orbe"]:
-			var g := Sprite2D.new()
-			g.texture = tex.glow
-			g.material = add_mat
-			g.position = Vector2(-29 if s.flip_h else 29, -62) if k[0] == "lanterne" else Vector2(0, -24)
-			g.modulate = Color(1.0, 0.42, 0.12, 0.6) if k[0] == "lanterne" else Color(0.15, 0.4, 1.0, 0.7)
-			g.scale = Vector2.ONE * 1.25
-			g.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-			s.add_child(g)
-		props.append({"s": s, "tall": k[1].y > 60.0, "p": (Vector2(i % 3, i / 3) + Vector2(rng.randf_range(0.0, 0.55), rng.randf_range(0.1, 0.6))) * Vector2(PERIOD / 3.0, PERIOD / 4.0) - Vector2.ONE * PERIOD * 0.42})
+func _load_ground() -> void:
+	var g: String = Data.TRIALS[Game.trial].ground if Game.trial != "" else Data.chapter(Game.stage).ground
+	tex.ground = load("res://assets/decor/sol_%s.png" % g)
+
+
+func _travel() -> void:
+	Game.trial = ""
+	if boss:
+		boss.dead = true
+		boss = null
+	for e in alive():
+		_kill(e, false)
+	_load_ground()
+	_wash(Color("202030"), 0.8)
 
 
 func _make_leaves() -> void:
@@ -111,14 +103,14 @@ func _make_leaves() -> void:
 	p.lifetime = 6.0
 	p.preprocess = 6.0
 	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	p.emission_rect_extents = Vector2(260, 330)
+	p.emission_rect_extents = Vector2(300, 480)
 	p.gravity = Vector2(0, -3)
 	p.initial_velocity_min = 4.0
 	p.initial_velocity_max = 14.0
 	p.spread = 180.0
 	p.scale_amount_min = 0.05
 	p.scale_amount_max = 0.12
-	p.color = Color(1.0, 0.85, 0.4)
+	p.color = Color(1.0, 0.85, 0.55, 0.7)
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 0))
 	g.set_color(1, Color(1, 1, 1, 0))
@@ -164,37 +156,30 @@ func _update_spawns(dt: float) -> void:
 		if boss_time <= 0.0 and not boss.dead:
 			_boss_failed()
 		return
-	if not Game.farming and Game.kills >= Data.KILLS_PER_STAGE:
+	if Game.trial != "" or (not Game.farming and Game.kills >= Data.KILLS_PER_STAGE):
 		_start_boss()
 		return
 	spawn_t -= dt
 	var n := alive().size()
-	if n < 7:
+	if n < 13:
 		spawn_t = minf(spawn_t, 0.12)
 	if spawn_t <= 0.0 and n < Data.MAX_ENEMIES:
-		spawn_t = 1.3
+		spawn_t = 0.9
 		var a := randf() * TAU
-		for i in randi_range(4, 7):
-			_spawn(_pick(), a + randf_range(-0.7, 0.7))
+		for i in randi_range(4, 8):
+			_spawn(_pick(), a + randf_range(-1.2, 1.2))
 
 
 func _pick() -> String:
-	var elite := randf() < 0.12
-	for e in alive():
-		elite = elite and not Data.ENEMIES[e.kind].elite
-	var l: Array[String] = []
-	for k: String in Data.ENEMIES:
-		if Data.ENEMIES[k].stage <= Game.stage and Data.ENEMIES[k].elite == elite:
-			l.append(k)
-	return l.pick_random() if l else "squelette"
+	return Data.chapter(Game.stage).mobs.pick_random()
 
 
 func _spawn(k: String, angle: float, dist := 0.0) -> Actor:
 	var d: Dictionary = Data.ENEMIES[k]
 	var e := Actor.new()
-	e.setup(k, d.origin, {"walk": d.walk, "attack": d.attack}, d.shadow)
-	var r := dist if dist > 0.0 else minf(minf(view.size.x, view.size.y) / zoom, 420.0) * 0.5 + 40.0
-	e.position = cam + Vector2(cos(angle) * r, sin(angle) * r * 1.1)
+	e.setup(k, d.origin, {"walk": d.walk, "attack": 5 if d.hp > 9.0 else 4}, d.shadow)
+	var r := Vector2.ONE * dist if dist > 0.0 else (view.size / zoom).min(Vector2(560, 640)) * 0.5 + Vector2(36, 30)
+	e.position = cam + Vector2(cos(angle), sin(angle)) * r
 	e.hp_max = Game.enemy_hp() * d.hp
 	e.hp = e.hp_max
 	e.time = randf()
@@ -206,7 +191,7 @@ func _spawn(k: String, angle: float, dist := 0.0) -> Actor:
 func _start_boss() -> void:
 	for e in alive():
 		_kill(e, false)
-	boss = _spawn(Data.boss_of(Game.stage), -PI / 2, 170.0)
+	boss = _spawn(Data.TRIALS[Game.trial].boss if Game.trial != "" else Data.chapter(Game.stage).boss, -PI / 2, 190.0)
 	boss.boss = true
 	boss.cool = 1.5
 	boss_time = Data.BOSS_TIME
@@ -222,10 +207,40 @@ func _boss_failed() -> void:
 		boss = null
 		b.dead = true
 		_smoke(b.position + Vector2(0, -50), 1.6)
+	if Game.trial != "":
+		Game.tries[Game.trial] -= 1
+		Game.trial = ""
+		_load_ground()
+		Game.changed.emit()
+		trial_ended.emit(false, 0.0)
+		return
 	Game.farming = true
 	Game.kills = 0
 	Game.changed.emit()
 	boss_ended.emit(false)
+
+
+## Percée : colonne de lumière autour du héros.
+func celebrate() -> void:
+	_wash(Color("ffb040"), 0.8)
+	shake = 6.0
+	for i in 3:
+		_pop("circle", hero.position, Color(1.0, 0.75, 0.3), 0.05, 0.4 + 0.15 * i, 0.9 + 0.2 * i, 3.0 - 2.0 * i)
+	_pop("glow", hero.position + Vector2(0, -30), Color(1.0, 0.7, 0.25), 0.5, 3.4, 1.1)
+
+
+func start_trial(id: String) -> void:
+	if boss or respawn > 0.0 or Game.tries[id] < 1:
+		return
+	for e in alive():
+		_kill(e, false)
+	Game.trial = id
+	_load_ground()
+
+
+func flee() -> void:
+	if boss and not boss.dead:
+		_boss_failed()
 
 
 func retry_boss() -> void:
@@ -269,7 +284,7 @@ func _update_hero(dt: float) -> void:
 			hero.queue_redraw()
 			_pop("circle", hero.position, Color(1.0, 0.7, 0.2), 0.05, 0.3, 0.7, 3.0)
 		return
-	hero.hp = minf(hero.hp_max, hero.hp + hero.hp_max * 0.03 * dt)
+	hero.hp = minf(hero.hp_max, hero.hp + hero.hp_max * Game.recovery() * dt)
 	for id: String in cooldowns:
 		cooldowns[id] = maxf(0.0, cooldowns[id] - dt)
 	var target := _nearest()
@@ -290,7 +305,7 @@ func _update_hero(dt: float) -> void:
 		hero.play("idle", 8.0)
 		return
 	var v := target.position - hero.position
-	if v.length() < 230.0:
+	if v.length() < 270.0 and Game.auto:
 		for id: String in Data.SPELLS:
 			if Game.spell_unlocked(id) and cooldowns[id] <= 0.0:
 				_cast(id)
@@ -334,7 +349,7 @@ func _strike(target: Actor) -> void:
 	var w: Dictionary = Data.WEAPONS[Game.weapon]
 	var spin: bool = w.spin or combo == 0
 	for i in (2 if spin else 1):
-		var s := _sheet(w.slash, c + dir * (4.0 if spin else 12.0), 6, 20.0, w.size * (1.2 if spin else 1.0))
+		var s := _sheet(w.slash, c + dir * (4.0 if spin else 14.0), 6, 20.0, w.size * (0.62 if spin else 0.52))
 		s.rotation = dir.angle() + PI * i
 		s.flip_v = (hero.facing < 0.0) != (combo == 1)
 		s.z_index = 1
@@ -346,22 +361,29 @@ func _strike(target: Actor) -> void:
 			_spark(e.position + Vector2(randf_range(-6, 6), -Data.ENEMIES[e.kind].h * 0.5), Color(0.6, 0.9, 1.0))
 	if combo == 0:
 		shake = maxf(shake, 2.0 * w.size)
+		var a := _pop("arc", c, Color(1, 1, 1, 0.8), 0.16 * w.size, 0.30 * w.size, 0.30, 5.0)
+		a.rotation = dir.angle() - 0.8
 
 
 # ---------------------------------------------------------------- sorts
+func cast_by_hand(id: String) -> void:
+	if Game.spell_unlocked(id) and cooldowns[id] <= 0.0 and casting == "" and respawn <= 0.0 and not alive().is_empty():
+		_cast(id)
+
+
 func _cast(id: String) -> void:
 	casting = id
 	cooldowns[id] = Data.SPELLS[id].cd
 	hero.play("cast", 14.0, false, true)
 	var c: Color = Data.SPELLS[id].color
-	var head := hero.position + Vector2(0, -98)
+	var head := hero.position + Vector2(0, -92)
 	var g := _pop("glyph_" + id, head, c.lerp(Color.WHITE, 0.25), 0.15, 0.40, 0.95, 0.0, false)
 	g.hold = 0.55
 	g.rise = 6.0
 	var g2 := _pop("glyph_" + id, head, Color(c, 0.6), 0.25, 0.62, 0.95)
 	g2.hold = 0.4
 	g2.rise = 6.0
-	_pop("circle", hero.position, c, 0.04, 0.24, 0.8, 4.0).z_index = -1
+	_pop("circle", hero.position, c, 0.06, 0.34, 0.9, 4.0).z_index = -1
 	_pop("glow", head, Color(c, 0.8), 0.3, 1.2, 0.8)
 
 
@@ -388,12 +410,23 @@ func _area(p: Vector2, r: float, power: float, c: Color, push := 0.0, freeze := 
 
 
 func _release(id: String) -> void:
-	var s: Dictionary = Data.SPELLS[id]
+	var s := Data.SPELLS[id].duplicate() as Dictionary
+	s.power *= Game.skill_mult(id)
 	match id:
 		"feu":
 			_wash(Color("ff5a10"), 0.42)
-			for i in 9:
-				after(i * 0.11, func() -> void: _meteor(_targets(1)[0] + Vector2(randf_range(-12, 12), randf_range(-8, 8)), s))
+			for i in 12:
+				after(i * 0.09, func() -> void: _meteor(_targets(1)[0] + Vector2(randf_range(-12, 12), randf_range(-8, 8)), s))
+		"lune":
+			_wash(Color("ffa020"), 0.6)
+			var t := _nearest()
+			var d := (t.position - hero.position).normalized() if t else Vector2(hero.facing, 0)
+			for i in 3:
+				after(i * 0.16, func() -> void: _moon(d.rotated([0.0, 0.5, -0.5][i]), s.power * (1.0 if i == 0 else 0.6), 1.0 if i == 0 else 0.7))
+		"lames":
+			_wash(Color("2a5cff"), 0.55)
+			for i in 18:
+				after(i * 0.055, func() -> void: _blade(_targets(1)[0] + Vector2(randf_range(-22, 22), randf_range(-14, 14)), s.power))
 		"foudre":
 			_wash(Color("6a5cff"), 0.45)
 			for i in 6:
@@ -431,12 +464,67 @@ func _release(id: String) -> void:
 			ps.append(hero.position)
 			for i in ps.size():
 				var big := i == ps.size() - 1
-				after(i * 0.10, func() -> void: _seal(ps[i], 92.0 if big else 56.0, i))
+				after(i * 0.10, func() -> void: _seal(ps[i], 120.0 if big else 62.0, i))
+
+
+## Croissant de lumière qui file et tranche tout sur son passage.
+func _moon(d: Vector2, power: float, k: float) -> void:
+	var m := Fx.Sheet.new()
+	m.texture = tex.arc
+	m.position = hero.position + Vector2(0, -24)
+	m.rotation = d.angle()
+	m.scale = Vector2.ONE * 0.52 * k
+	m.vel = d * 430.0
+	m.loop = true
+	m.life = 0.75
+	m.material = add_mat
+	over.add_child(m)
+	m.create_tween().tween_property(m, "scale", Vector2(0.62, 0.86) * k, 0.7)
+	m.create_tween().tween_property(m, "modulate:a", 0.0, 0.25).set_delay(0.5)
+	shake = maxf(shake, 5.0)
+	var hit := {}
+	for i in 10:
+		after(i * 0.07, func() -> void:
+			var c := hero.position + d * (30.0 + i * 30.0)
+			for e in alive():
+				var v := e.position - c
+				if not hit.has(e) and absf(v.dot(d)) < 46.0 and absf(v.dot(d.orthogonal())) < 125.0 * k + (40.0 if e.boss else 0.0):
+					hit[e] = true
+					hurt(e, power, Color("ffd76a"), d * 120.0)
+					_spark(e.position + Vector2(0, -26), Color(1.0, 0.85, 0.4), 1.6))
+
+
+func _blade(p: Vector2, power: float) -> void:
+	var b := Fx.Sheet.new()
+	b.texture = tex.lame
+	b.rotation = 1.95
+	b.position = p + Vector2(95, -235)
+	b.scale = Vector2.ONE * 0.5
+	b.vel = Vector2(-95, 235) / 0.22
+	b.loop = true
+	b.life = 0.20
+	b.material = add_mat
+	over.add_child(b)
+	after(0.20, func() -> void:
+		var s := Sprite2D.new()
+		s.texture = tex.lame
+		s.rotation = 1.95
+		s.scale = Vector2.ONE * 0.5
+		s.position = p + Vector2(12, -34)
+		s.material = add_mat
+		over.add_child(s)
+		var t := s.create_tween()
+		t.tween_property(s, "modulate:a", 0.0, 0.55).set_delay(0.12)
+		t.tween_callback(s.queue_free)
+		_pop("glow", p, Color(0.25, 0.55, 1.0), 0.3, 1.0, 0.35)
+		_spark(p + Vector2(0, -4), Color(0.75, 0.9, 1.0), 1.3)
+		shake = maxf(shake, 2.0)
+		_area(p, 34.0, power, Color("9ccaff"), 30.0))
 
 
 func _meteor(p: Vector2, s: Dictionary) -> void:
-	var m := _sheet("meteor", p + Vector2(120, -250), 4, 14.0, 1.0)
-	m.offset = Vector2(0, -31)
+	var m := _sheet("meteor", p + Vector2(120, -250), 4, 14.0, 0.62)
+	m.offset = Vector2(0, -82)
 	m.rotation = atan2(250.0, -120.0) - PI / 2
 	m.vel = Vector2(-120, 250) / 0.36
 	m.loop = true
@@ -444,7 +532,7 @@ func _meteor(p: Vector2, s: Dictionary) -> void:
 	var mark := _pop("circle", p, Color(1.0, 0.4, 0.1, 0.7), 0.16, 0.07, 0.36, 5.0)
 	mark.reparent(under)
 	after(0.36, func() -> void:
-		_sheet("burst_feu", p + Vector2(0, -14), 8, 17.0, 1.0)
+		_sheet("burst_feu", p + Vector2(0, -16), 8, 15.0, 0.62)
 		_pop("glow", p + Vector2(0, -8), Color(1.0, 0.5, 0.12), 0.6, 1.9, 0.4)
 		shake = maxf(shake, 3.5)
 		for i in 3:
@@ -458,17 +546,17 @@ func _crystal(p: Vector2) -> void:
 	c.hframes = 3
 	c.frame = randi() % 3
 	c.centered = false
-	c.offset = Vector2(-38, -90)
+	c.offset = Vector2(-76, -190)
 	c.position = p
-	c.scale = Vector2(0.7, 0.0)
+	c.scale = Vector2(0.4, 0.0)
 	actors.add_child(c)
-	var h := randf_range(0.7, 1.0)
+	var h := randf_range(0.42, 0.62)
 	var t := c.create_tween()
 	t.tween_property(c, "scale", Vector2(h, h * 1.12), 0.10).set_ease(Tween.EASE_OUT)
 	t.tween_property(c, "scale", Vector2(h, h), 0.08)
 	t.tween_interval(randf_range(0.9, 1.2))
 	t.tween_callback(func() -> void:
-		_sheet("burst_eau", p + Vector2(0, -24), 8, 24.0, 0.42).material = add_mat
+		_sheet("burst_eau", p + Vector2(0, -24), 8, 24.0, 0.24).modulate.a = 0.75
 		_spark(p + Vector2(0, -30), Color(0.7, 0.95, 1.0), 1.0))
 	t.tween_callback(c.queue_free)
 	_pop("glow", p + Vector2(0, -14), Color(0.2, 0.75, 1.0, 0.8), 0.3, 1.1, 0.5)
@@ -490,12 +578,12 @@ func _seal(p: Vector2, r: float, i: int) -> void:
 		seals.append({"s": t, "p": p, "a": TAU * k / n, "r": r * 0.92 if n > 1 else 0.0, "t": 0.0})
 	for k in 7:
 		after(0.35 + k * 0.28, func() -> void:
-			_area(p, r, Data.SPELLS.ombre.power, Color("f07aff"))
+			_area(p, r, Data.SPELLS.ombre.power * Game.skill_mult("ombre"), Color("f07aff"))
 			for e in alive():
 				if e.position.distance_to(p) < r * 1.5 and not e.boss:
 					e.knock += (p - e.position).limit_length(36.0)
 			if k % 2 == 0:
-				_sheet("burst_ombre", p + Vector2(randf_range(-0.6, 0.6), randf_range(-0.6, 0.6)) * r, 8, 18.0, 0.6))
+				_sheet("burst_ombre", p + Vector2(randf_range(-0.6, 0.6), randf_range(-0.6, 0.6)) * r, 8, 18.0, 0.36))
 
 
 func _update_seals(dt: float) -> void:
@@ -515,13 +603,14 @@ func _update_seals(dt: float) -> void:
 func hurt(e: Actor, power: float, c: Color, push: Vector2) -> void:
 	if e.dead:
 		return
-	var crit := randf() < 0.15
-	var v := Game.attack() * power * randf_range(0.9, 1.1) * (2.0 if crit else 1.0)
+	var crit := randf() < Game.crit_chance()
+	var v := Game.attack() * power * randf_range(0.9, 1.1) * (Game.crit_power() if crit else 1.0)
 	e.hp -= v
 	e.hit_flash()
 	if not e.boss:
 		e.knock += push
-	numbers.add(e.position + Vector2(0, -Data.ENEMIES[e.kind].h * (0.7 if e.boss else 1.0)), Game.fmt(ceilf(v)) + ("!" if crit else ""), Color("ffd23f") if crit else c, 26 if crit else 18)
+	if Game.options.chiffres:
+		numbers.add(e.position + Vector2(0, -Data.ENEMIES[e.kind].h * (0.7 if e.boss else 1.0)), Game.fmt(ceilf(v)) + ("!" if crit else ""), Color("ffd23f") if crit else c, 26 if crit else 18)
 	if e.hp <= 0.0:
 		_kill(e, true)
 
@@ -532,7 +621,7 @@ func _kill(e: Actor, reward: bool) -> void:
 	_smoke(mid, 1.8 if e.boss else 0.7)
 	if not reward:
 		return
-	var g := Game.enemy_gold() * (12.0 if e.boss else 4.0 if Data.ENEMIES[e.kind].elite else 1.0)
+	var g := Game.enemy_gold() * (0.0 if Game.trial != "" else 12.0 if e.boss else 1.0)
 	var n := 18 if e.boss else 3
 	for i in n:
 		coins.append({"p": e.position, "z": 12.0, "v": Vector2.from_angle(randf() * TAU) * randf_range(20, 90 if e.boss else 55), "vz": randf_range(70, 130), "t": 0.0, "g": g / n})
@@ -543,11 +632,23 @@ func _kill(e: Actor, reward: bool) -> void:
 		for i in 9:
 			after(i * 0.08, func() -> void:
 				var p := mid + Vector2(randf_range(-60, 60), randf_range(-45, 45))
-				_sheet("burst_ombre" if i % 2 else "burst_feu", p, 8, 16.0, 1.0)
+				_sheet("burst_ombre" if i % 2 else "burst_feu", p, 8, 14.0, 0.7)
 				_spark(p, Color(1, 0.9, 0.6), 2.0))
+		Game.stats.boss += 1
+		Game.add_xp((1.0 + Game.fight_stage() * 0.2) * 10.0)
+		if Game.trial != "":
+			var r := Game.win_trial()
+			_load_ground()
+			trial_ended.emit(true, r)
+			return
 		Game.next_stage()
+		_load_ground()
 		boss_ended.emit(true)
-	elif not Game.farming:
+		return
+	Game.stats.kill += 1
+	Game.quest_kills += 1
+	Game.add_xp(1.0 + Game.stage * 0.2)
+	if not Game.farming:
 		Game.kills += 1
 		Game.changed.emit()
 
@@ -582,9 +683,7 @@ func _update_enemies(dt: float) -> void:
 		for o in enemies:
 			if o != e and not o.dead:
 				var s := e.position - o.position
-				var m := 34.0 if not (e.boss or o.boss) else 60.0
-				if Data.ENEMIES[e.kind].elite or Data.ENEMIES[o.kind].elite:
-					m = 56.0
+				var m := 42.0 if not (e.boss or o.boss) else 60.0
 				if s.length_squared() < m * m:
 					e.position += (s.normalized() if s.length_squared() > 0.01 else Vector2.from_angle(randf() * TAU)) * 42.0 * dt
 	enemies = enemies.filter(func(e: Actor) -> bool: return not (e.dead and e.dying >= 1.0))
@@ -593,8 +692,8 @@ func _update_enemies(dt: float) -> void:
 func _enemy_hit(e: Actor, v: Vector2) -> void:
 	if respawn > 0.0 or v.length() > Data.ENEMIES[e.kind].reach + 26.0:
 		return
-	if e.kind not in ["araignee", "loup", "renard"]:
-		var s := _sheet("slash_foe", e.position + Vector2(0, -44 if e.boss else -24) + v.normalized() * (30.0 if e.boss else 10.0), 6, 20.0, 1.9 if e.boss else 0.62)
+	if not Data.ENEMIES[e.kind].bite:
+		var s := _sheet("slash_foe", e.position + Vector2(0, -44 if e.boss else -24) + v.normalized() * (30.0 if e.boss else 10.0), 6, 20.0, 0.9 if e.boss else 0.28)
 		s.rotation = v.angle()
 	var dmg := Game.enemy_atk() * (3.0 if e.boss else 1.0) * randf_range(0.9, 1.1)
 	hero.hp -= dmg
@@ -655,54 +754,39 @@ func _draw_coins() -> void:
 func _update_camera(dt: float) -> void:
 	var goal := hero.position + Vector2(0, -26)
 	if boss:
-		goal = goal.lerp(boss.position + Vector2(0, -125), 0.5)
+		goal = goal.lerp(boss.position + Vector2(0, -90), 0.5)
 	cam = cam.lerp(goal, 1.0 - exp(-5.0 * dt))
 	shake = maxf(0.0, shake - dt * 14.0)
-	# en paysage, le bandeau mange le haut de l'écran : on descend un peu l'action
-	var c := view.get_center() + Vector2(0, 34 if view.size.y < 420.0 else 0) + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
+	var c := view.get_center() + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (shake if Game.options.secousses else 0.0)
 	world.scale = Vector2.ONE * zoom
 	world.position = (c - cam * zoom).round()
 	numbers.position = world.position
 	numbers.scale = world.scale
 	numbers.unit = 1.0 / zoom
-	halo.position = hero.position + Vector2(10.0 * hero.facing, -36)
-	halo.modulate = Color(1.0, 0.62, 0.22, 0.34 + 0.05 * sin(clock * 9.0) + 0.03 * sin(clock * 23.0))
+	halo.position = hero.position + Vector2(0, -26)
+	halo.modulate = Color(1.0, 0.62, 0.22, 0.16 + 0.04 * sin(clock * 9.0) + 0.03 * sin(clock * 23.0))
 	halo.scale = Vector2.ONE * 1.5
 	halo.visible = respawn <= 0.0
 	(world.get_node("Lucioles") as Node2D).position = cam
-	for d in props:
-		var s: Sprite2D = d.s
-		s.position = d.p + ((cam - d.p) / PERIOD).round() * PERIOD
-		if d.tall:
-			var near := _behind(hero, s.position)
-			for e in enemies:
-				near = near or _behind(e, s.position)
-			s.modulate.a = move_toward(s.modulate.a, 0.35 if near else 1.0, dt * 4.0)
 	night.position = -world.position / zoom
-	night.size = (view.size + view.position) / zoom
+	night.size = full / zoom
 	night_mat.set_shader_parameter("extent", night.size)
 	night_mat.set_shader_parameter("center", (world.position / zoom + hero.position + Vector2(0, -34)) / night.size)
 	night_mat.set_shader_parameter("wash", wash)
-	wash.a = maxf(0.0, wash.a - dt * 0.55)
+	wash.a = maxf(0.0, wash.a - dt * 0.6)
 	under.queue_redraw()
-
-
-## Vrai si le personnage passe derrière un grand décor posé en p.
-func _behind(a: Actor, p: Vector2) -> bool:
-	var r := a.position - p
-	return absf(r.x) < 40.0 and r.y < 4.0 and r.y > -150.0
 
 
 func _draw_ground() -> void:
 	under.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-	under.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	var s := 1.0
-	var r := Rect2(-world.position / zoom - Vector2(20, 20), (view.size + view.position) / zoom + Vector2(40, 40))
+	under.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var s := GROUND
+	var r := Rect2(-world.position / zoom - Vector2(20, 20), full / zoom + Vector2(40, 40))
 	under.draw_texture_rect_region(tex.ground, r, Rect2(r.position / s, r.size / s))
 
 
 func _wash(c: Color, a: float) -> void:
-	wash = Color(c, maxf(a, wash.a * 0.6))
+	wash = Color(c, maxf(a * 0.6, wash.a * 0.6))
 
 
 func _sheet(t: String, p: Vector2, n: int, fps: float, s: float) -> Fx.Sheet:
@@ -737,6 +821,7 @@ func _spark(p: Vector2, c: Color, s := 1.0) -> void:
 
 
 func _smoke(p: Vector2, s: float) -> void:
-	var f := _sheet("smoke", p, 8, 20.0, s)
-	f.self_modulate = Color(0.75, 0.7, 1.0, 0.45)
+	var f := _sheet("smoke", p, 7, 16.0, s * 0.42)
+	f.self_modulate = Color(1, 1, 1, 0.8)
 	f.fade = true
+	f.reparent(under)

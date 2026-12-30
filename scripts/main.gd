@@ -1,5 +1,5 @@
 extends Control
-## Assemble combat et interface, et choisit un agrandissement entier.
+## Assemble combat et interface, et choisit l'agrandissement.
 
 var battle := Battle.new()
 var ui := Ui.new()
@@ -19,8 +19,8 @@ func _fit() -> void:
 	var win := Vector2(get_window().size)
 	if win.x < 1.0 or win.y < 1.0:
 		return
-	# iPhone 14 : 1170 px / 3 = 390 ; PC : 640 x 360 agrandi x2, x3...
-	var k := maxf(1.0, roundf(win.x / 390.0)) if win.y >= win.x else maxf(1.0, floorf(minf(win.x / 640.0, win.y / 360.0)))
+	# portrait : 390 unités de large (iPhone 14 : 3 pixels par unité) ; paysage : 960 x 540
+	var k := win.x / 390.0 if win.y >= win.x else maxf(0.6, minf(win.x / 960.0, win.y / 540.0))
 	get_window().content_scale_factor = k
 	var s := win / k
 	var ins := Rect2()
@@ -29,7 +29,7 @@ func _fit() -> void:
 		ins.position = Vector2(safe.position) / k
 		ins.size = (win - Vector2(safe.end)).max(Vector2.ZERO) / k
 	size = s
+	battle.full = s
+	# taille d'un pixel de sprite à l'écran, au demi-pixel près
+	battle.zoom = maxf(1.0, roundf(minf(win.x / 460.0, win.y / 460.0) * 2.0) / 2.0) / k
 	battle.view = ui.layout(s, ins)
-	# un pixel de sprite = un nombre entier de pixels d'écran
-	var px := maxf(1.0, floorf(minf(battle.view.size.x * k / 350.0, battle.view.size.y * k / 400.0)))
-	battle.zoom = px / k

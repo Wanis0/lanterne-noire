@@ -35,6 +35,7 @@ func setup(k: String, o: Vector2, defs: Dictionary, sh: float) -> void:
 	mat.shader = MAT
 	sprite.material = mat
 	sprite.centered = false
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	sprite.scale = Vector2.ONE * PX
 	add_child(sprite)
 	skin(k, defs)
@@ -99,6 +100,6 @@ func tick(dt: float) -> void:
 
 
 func _draw() -> void:
-	var a := 0.42 * (1.0 - clampf(dying, 0.0, 1.0))
-	draw_set_transform(Vector2(0, -1), 0.0, Vector2(1.0, 0.36))
-	draw_circle(Vector2.ZERO, shadow, Color(0.02, 0.01, 0.06, a))
+	var a := 0.5 * (1.0 - clampf(dying, 0.0, 1.0))
+	draw_set_transform(Vector2(0, -1), 0.0, Vector2(1.0, 0.27))
+	draw_circle(Vector2.ZERO, shadow * 1.2, Color(0.04, 0.03, 0.05, a))
