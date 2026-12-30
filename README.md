@@ -59,4 +59,4 @@ Personnages, équipement et icônes générés avec Anima à partir de descripti
 - Les montants (or, attaque, vie des monstres) sont gardés en logarithme (`scripts/big.gd`) : aucun plafond. Affichage : A = mille, B = million… Z, puis AA, AB…
 - Attaque et vie : +5 % par niveau, x2 tous les 25 niveaux ; chaque percée donne x2, sans dernier rang.
 - Réglages dans `scripts/data.gd` (`FOE_HP`, `FOE_ATK`, `FOE_GOLD`, `RANK_POWER`, `RANK_COST`). Après un changement, relancer `sim -- infini 2000`.
-- Tenues : table `SKINS` (effet, condition). Dessins provisoires faits par `tools/chibi.py` (`TENUES`), en attendant les dessins définitifs.
+- Tenues : table `SKINS` (effet, condition). Un personnage dessiné dans la pose du héros, posé en `art/generes/perso_<nom>.png` (128x128), est animé par `tools/chibi.py heros` avec les trois armes ; sans ce fichier, le script fait un dessin provisoire (`TENUES`).

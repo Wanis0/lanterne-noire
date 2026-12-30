@@ -282,12 +282,19 @@ def heros():
     r, g, b = C(corps); gal = (corps[..., 3] > 0) & (abs(r - g) < 16) & (g > 66) & (g < 150) & ((y > 80) | (x > 84)) & (y < 109); corps[gal, :3] = (240, 184, 70)
     noir = (corps[..., 3] > 0) & (np.maximum(np.maximum(r, g), b) < 80) & (np.maximum(np.maximum(r, g), b) > 24) & (abs(r - b) < 20) & ~gal; corps[noir, :3] = np.minimum(corps[noir, :3].astype(int) + (12, 12, 24), 255)
     corps = coupe(corps, ~((x >= 97) & (y < 80))); poing = tete[80:88, 51:61]; tete = coupe(tete, (y <= 48) & ~((y >= 45) & rouge(tete) & (x < 85)))
-    zb = (x >= 67) & (y >= 60) & (y <= 79) & ~((y > 75) & (x < 84)) & ~rouge(corps); bras = coupe(corps, zb); f = poing[..., 3] > 0; bras[68:76, 96:106][f] = poing[f]; buste = coupe(corps, ~(zb & (x >= 79)))
+    zb = (x >= 67) & (y >= 60) & (y <= 79) & ~((y > 75) & (x < 84)) & ~rouge(corps); bras = coupe(corps, zb); f0 = poing[..., 3] > 0; bras[68:76, 96:106][f0] = poing[f0]; buste = coupe(corps, ~(zb & (x >= 79)))
     cx, cy = Carte(128, [(0, .34)]), Carte(128, [(0, .32), (80, .29)]); ox, oy = OX - round(float(cx.petit(63))), SOL - round(float(cy.petit(112)))
     def cadre(q, px, py): o = Image.new("RGBA", (CW, CH)); o.paste(Image.fromarray(q), (px, py)); return np.array(o)
     X = lambda u: ox + float(cx.petit(u)); Y = lambda w: oy + float(cy.petit(w))
     buste, bras = cadre(reduit(buste, cx, cy), ox, oy), cadre(reduit(bras, cx, cy), ox, oy); hx, hy = Carte(128, [(0, .42)]), Carte(128, [(0, .46)]); t = reduit(tete, hx, hy)
     tete = cadre(t, round(X(77) - float(hx.petit(68))), round(Y(58) - float(hy.petit(49)))); ep, main = (X(72), Y(66)), (X(101), Y(72)); nu = V = (tete, buste, bras, agrandi(agrandi(bras))); y, x = np.mgrid[0:CH, 0:CW]
+    def dessin_perso(f):
+        """Personnage complet dessiné dans la pose du héros : mêmes coupes, sa propre tête, agrandie."""
+        q = lit(f); m = nd.binary_fill_holes(q[..., 3] > 0) & (q[..., 3] == 0) & (nd.uniform_filter((q[..., 3] > 0).astype(float), 5) > .6); i = nd.distance_transform_edt(q[..., 3] == 0, return_distances=False, return_indices=True); q[m] = q[i[0], i[1]][m]
+        v = q[..., :3].max(2); n = (q[..., 3] > 0) & (v < 80) & (v > 24) & (np.ptp(q[..., :3].astype(int), 2) < 24); q[n, :3] = np.minimum(q[n, :3].astype(int) + (14, 14, 22), 255)
+        yy, xx = np.mgrid[0:128, 0:128]; haut = (yy < 55) | ((xx >= 72) & (yy < 62)); t = cadre(reduit(coupe(q, haut), hx, hy), round(X(77) - float(hx.petit(76))), round(Y(60) - float(hy.petit(60))))
+        c = coupe(q, ~((yy < 55) | ((xx >= 72) & (yy < 60)) | ((xx >= 97) & (yy < 80)))); zb = (xx >= 67) & (yy >= 60) & (yy <= 79) & ~((yy > 75) & (xx < 84)); b = coupe(c, zb); b[68:76, 96:106][f0] = poing[f0]
+        return t, cadre(reduit(coupe(c, ~(zb & (xx >= 79))), cx, cy), ox, oy), cadre(reduit(b, cx, cy), ox, oy)
     def pose(p=0., br=0., lame=-50., k=1., bob=0., pen=0., dx=0., leve=(0, 0), bas=0., genre="jian"):
         """k : écart des jambes ; pen : buste penché ; dx : tout le haut avance ; bas : flexion."""
         tete, buste, bras, gb = V; kk = 1 - (1 - k) * ramp(y, Y(78), Y(104)); up = np.where(x < OX, leve[0], leve[1]) * .6 * ramp(y, Y(88), Y(100)); bd = np.rint((bob + bas) * .6 * (1 - ramp(y, Y(84), Y(108))))
@@ -298,7 +305,8 @@ def heros():
     src = {g: tenue(g) for g in ARMES}
     for nom, genre in ((n, g) for n in ("", *TENUES) for g in ARMES):
         V = nu
-        if nom: q = habille(TENUES[nom], *nu[:3]); V = (*q, agrandi(agrandi(q[2])))
+        f = f"{GEN}perso_{nom}.png"; vrai = os.path.exists(f)
+        if nom: q = dessin_perso(f) if vrai else habille(TENUES[nom], *nu[:3]); V = (*q, agrandi(agrandi(q[2])))
         g0 = -52 if genre == "jian" else -38; P = lambda *u, **v: pose(*u, genre=genre, **v)
         out = {"idle": [P(p, br=2 * math.sin(p), lame=g0 + 2 * math.sin(p), bob=1 if 2 <= i <= 5 else 0) for i, p in enumerate(PH)],
                "run": [P(p, br=22, lame=18 if genre == "jian" else 10, k=(1.1, .72, .36, .7)[i % 4], bob=(1, 0, -2, -1)[i % 4], pen=6, leve=((0, 0), (2, 0), (3, 0), (0, 2), (0, 0), (0, 2), (0, 3), (2, 0))[i]) for i, p in enumerate(PH)],
@@ -310,7 +318,7 @@ def heros():
                 c = q[..., :3].astype(int); v = c.max(2); z = (q[..., 3] > 0) & (v < 100) & (v > 20) & (np.ptp(c, 2) < 32) & (c[..., 0] <= c[..., 2] + 6); k = np.clip((v - 20) / 72., 0, 1)[..., None]; q[..., :3][z] = np.rint(np.array(d) * (1 - k) + np.array(l) * k)[z]
         for n, L in out.items(): Image.fromarray(np.concatenate([net(q) for q in L], 1)).save(f"{SPR}hero_{genre}{nom and '_' + nom}_{n}.png")
         i = Image.fromarray(net(out["idle"][0])); cxp = round(X(77)); top = round(Y(58) - float(hy.petit(49)) + float(hy.petit(21))); f = Image.new("RGBA", (21, 21), (*hexa(TENUES[nom]["etoffe"][0]), 255) if nom else {"jian": (52, 66, 96, 255), "baton": (104, 68, 40, 255), "guandao": (46, 78, 68, 255)}[genre])
-        f.alpha_composite(i.crop((30, 31, 51, 52) if "coiffe" in TENUES.get(nom, {}) else (cxp - 11, top - 1, cxp + 10, top + 20))); f.resize((42, 42), 0).save(os.path.join(ICI, "assets", "ui", f"portrait_{genre}{nom and '_' + nom}.png"))
+        f.alpha_composite(i.crop((30, 31, 51, 52) if vrai or "coiffe" in TENUES.get(nom, {}) else (cxp - 11, top - 1, cxp + 10, top + 20))); f.resize((42, 42), 0).save(os.path.join(ICI, "assets", "ui", f"portrait_{genre}{nom and '_' + nom}.png"))
     print(f"héros: origin Vector2({OX}, {SOL}) h {SOL - round(Y(58) - float(hy.petit(49)) + float(hy.petit(21)))}")
 
 
