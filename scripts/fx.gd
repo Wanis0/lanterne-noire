@@ -141,6 +141,7 @@ class Numbers extends Node2D:
 	## Dégâts flottants, dessinés en une seule passe.
 	var font: Font
 	var items: Array[Dictionary] = []
+	var unit := 1.0          ## taille du texte constante à l'écran, quel que soit le zoom
 
 	func add(p: Vector2, s: String, c: Color, size: int) -> void:
 		if items.size() > 60:
@@ -157,7 +158,7 @@ class Numbers extends Node2D:
 		for i in items:
 			var k: float = i.t / 0.75
 			var pop := 1.0 + 0.7 * maxf(0.0, 1.0 - k * 6.0)
-			var z := int(i.z * pop)
+			var z := int(i.z * pop * unit)
 			var a := 1.0 - smoothstep(0.6, 1.0, k)
 			var w := font.get_string_size(i.s, HORIZONTAL_ALIGNMENT_LEFT, -1, z).x
 			var p: Vector2 = i.p + Vector2(i.x * (0.5 + k) - w / 2, -26.0 * (1.0 - pow(1.0 - k, 3.0)))

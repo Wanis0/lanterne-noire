@@ -2,6 +2,8 @@ class_name Actor
 extends Node2D
 ## Personnage animé : planches de sprites, ombre, éclair d'impact, dissolution.
 
+## Les sprites sont dessinés 1,5 fois plus fin que l'unité de jeu.
+const PX := 2.0 / 3.0
 const MAT := preload("res://shaders/actor.gdshader")
 
 var sprite := Sprite2D.new()
@@ -33,6 +35,7 @@ func setup(k: String, o: Vector2, defs: Dictionary, sh: float) -> void:
 	mat.shader = MAT
 	sprite.material = mat
 	sprite.centered = false
+	sprite.scale = Vector2.ONE * PX
 	add_child(sprite)
 	skin(k, defs)
 	play(defs.keys()[0], 10.0)
@@ -88,7 +91,7 @@ func tick(dt: float) -> void:
 	flash = maxf(0.0, flash - dt * 7.0)
 	if frozen > 0.0 and flash <= 0.0:
 		mat.set_shader_parameter("flash", Color("7fdcff"))
-	mat.set_shader_parameter("amount", maxf(flash * 0.9, 0.45 if frozen > 0.0 else 0.0))
+	mat.set_shader_parameter("amount", maxf(flash * (0.3 if boss else 0.85), 0.45 if frozen > 0.0 else 0.0))
 	if dead:
 		dying += dt / (1.1 if boss else 0.42)
 		mat.set_shader_parameter("dissolve", dying * 1.05)

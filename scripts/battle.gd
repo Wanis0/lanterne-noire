@@ -5,11 +5,12 @@ extends Node2D
 signal boss_started
 signal boss_ended(won: bool)
 
-const HERO_ORIGIN := Vector2(64, 92)
+const HERO_ORIGIN := Vector2(94, 138)
 const HERO_ANIMS := {"idle": 8, "run": 8, "attack": 6, "cast": 6}
 const PERIOD := 640.0            ## les décors se répètent sur cette distance
 
 var view := Rect2(0, 0, 390, 600)
+var zoom := 1.0                  ## unités de jeu -> unités d'interface
 var cam := Vector2.ZERO
 var shake := 0.0
 var hero: Actor
@@ -78,13 +79,14 @@ func _ready() -> void:
 func _make_props() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var kinds := [["bambou", Vector2(48, 168)], ["lanterne", Vector2(20, 104)], ["rocher", Vector2(28, 34)]]
+	var kinds := [["bambou", Vector2(78, 252)], ["lanterne", Vector2(32, 158)], ["rocher", Vector2(45, 53)]]
 	for i in 9:
 		var k: Array = kinds[[0, 2, 1][(i + i / 3) % 3]]
 		var s := Sprite2D.new()
 		s.texture = load("res://assets/decor/%s.png" % k[0])
 		s.centered = false
 		s.offset = -k[1]
+		s.scale = Vector2.ONE * Actor.PX
 		s.flip_h = rng.randf() < 0.5 and k[0] == "rocher"
 		actors.add_child(s)
 		s.modulate = Color(0.72, 0.74, 0.88)
@@ -92,9 +94,9 @@ func _make_props() -> void:
 			var g := Sprite2D.new()
 			g.texture = tex.glow
 			g.material = add_mat
-			g.position = Vector2(29, -62)
+			g.position = Vector2(44, -92)
 			g.modulate = Color(1.0, 0.42, 0.12, 0.6)
-			g.scale = Vector2.ONE * 1.25
+			g.scale = Vector2.ONE * 1.9
 			g.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 			s.add_child(g)
 		props.append({"s": s, "tall": k[0] != "rocher", "p": (Vector2(i % 3, i / 3) + Vector2(rng.randf_range(0.0, 0.5), rng.randf_range(0.0, 0.5))) * PERIOD / 3.0 - Vector2.ONE * PERIOD * 0.42})
@@ -188,7 +190,7 @@ func _spawn(k: String, angle: float, dist := 0.0) -> Actor:
 	var d: Dictionary = Data.ENEMIES[k]
 	var e := Actor.new()
 	e.setup(k, d.origin, {"walk": d.walk, "attack": d.attack}, d.shadow)
-	var r := dist if dist > 0.0 else minf(view.size.x, view.size.y) * 0.5 + 40.0
+	var r := dist if dist > 0.0 else minf(minf(view.size.x, view.size.y) / zoom, 420.0) * 0.5 + 40.0
 	e.position = cam + Vector2(cos(angle) * r, sin(angle) * r * 1.1)
 	e.hp_max = Game.enemy_hp() * d.hp
 	e.hp = e.hp_max
@@ -313,6 +315,7 @@ func _ghost() -> void:
 	g.flip_h = hero.sprite.flip_h
 	g.centered = false
 	g.offset = hero.sprite.offset
+	g.scale = hero.sprite.scale
 	g.position = hero.position
 	g.modulate = Color(0.3, 0.75, 1.0, 0.5)
 	g.material = add_mat
@@ -430,7 +433,7 @@ func _release(id: String) -> void:
 
 func _meteor(p: Vector2, s: Dictionary) -> void:
 	var m := _sheet("meteor", p + Vector2(120, -250), 4, 14.0, 1.0)
-	m.offset = Vector2(0, -31)
+	m.offset = Vector2(0, -46)
 	m.rotation = atan2(250.0, -120.0) - PI / 2
 	m.vel = Vector2(-120, 250) / 0.36
 	m.loop = true
@@ -452,11 +455,11 @@ func _crystal(p: Vector2) -> void:
 	c.hframes = 3
 	c.frame = randi() % 3
 	c.centered = false
-	c.offset = Vector2(-36, -90)
+	c.offset = Vector2(-57, -135)
 	c.position = p
-	c.scale = Vector2(0.7, 0.0)
+	c.scale = Vector2(0.45, 0.0)
 	actors.add_child(c)
-	var h := randf_range(0.65, 1.0)
+	var h := randf_range(0.7, 1.05) * Actor.PX
 	var t := c.create_tween()
 	t.tween_property(c, "scale", Vector2(h, h * 1.12), 0.10).set_ease(Tween.EASE_OUT)
 	t.tween_property(c, "scale", Vector2(h, h), 0.08)
@@ -479,6 +482,7 @@ func _seal(p: Vector2, r: float, i: int) -> void:
 	for k in n:
 		var t := Sprite2D.new()
 		t.texture = tex.talisman
+		t.scale = Vector2.ONE * Actor.PX
 		over.add_child(t)
 		seals.append({"s": t, "p": p, "a": TAU * k / n, "r": r * 0.92 if n > 1 else 0.0, "t": 0.0})
 	for k in 7:
@@ -651,8 +655,11 @@ func _update_camera(dt: float) -> void:
 	shake = maxf(0.0, shake - dt * 14.0)
 	# en paysage, le bandeau mange le haut de l'écran : on descend un peu l'action
 	var c := view.get_center() + Vector2(0, 34 if view.size.y < 420.0 else 0) + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
-	world.position = (c - cam).round()
+	world.scale = Vector2.ONE * zoom
+	world.position = (c - cam * zoom).round()
 	numbers.position = world.position
+	numbers.scale = world.scale
+	numbers.unit = 1.0 / zoom
 	halo.position = hero.position + Vector2(14.0 * hero.facing, -26)
 	halo.modulate = Color(1.0, 0.62, 0.22, 0.34 + 0.05 * sin(clock * 9.0) + 0.03 * sin(clock * 23.0))
 	halo.scale = Vector2.ONE * 1.5
@@ -662,23 +669,30 @@ func _update_camera(dt: float) -> void:
 		var s: Sprite2D = d.s
 		s.position = d.p + ((cam - d.p) / PERIOD).round() * PERIOD
 		if d.tall:
-			var r := hero.position - s.position
-			var near := absf(r.x) < 34.0 and r.y < 4.0 and r.y > -170.0
+			var near := _behind(hero, s.position)
+			for e in enemies:
+				near = near or _behind(e, s.position)
 			s.modulate.a = move_toward(s.modulate.a, 0.35 if near else 1.0, dt * 4.0)
-	night.position = -world.position
-	night.size = view.size + view.position
+	night.position = -world.position / zoom
+	night.size = (view.size + view.position) / zoom
 	night_mat.set_shader_parameter("extent", night.size)
-	night_mat.set_shader_parameter("center", (world.position + hero.position + Vector2(0, -20)) / night.size)
+	night_mat.set_shader_parameter("center", (world.position / zoom + hero.position + Vector2(0, -20)) / night.size)
 	night_mat.set_shader_parameter("wash", wash)
 	wash.a = maxf(0.0, wash.a - dt * 0.55)
 	under.queue_redraw()
+
+
+## Vrai si le personnage passe derrière un grand décor posé en p.
+func _behind(a: Actor, p: Vector2) -> bool:
+	var r := a.position - p
+	return absf(r.x) < 40.0 and r.y < 4.0 and r.y > -150.0
 
 
 func _draw_ground() -> void:
 	under.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	under.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var s := 0.75
-	var r := Rect2(-world.position - Vector2(20, 20), view.size + view.position + Vector2(40, 40))
+	var r := Rect2(-world.position / zoom - Vector2(20, 20), (view.size + view.position) / zoom + Vector2(40, 40))
 	under.draw_texture_rect_region(tex.ground, r, Rect2(r.position / s, r.size / s))
 
 
@@ -692,7 +706,7 @@ func _sheet(t: String, p: Vector2, n: int, fps: float, s: float) -> Fx.Sheet:
 	f.hframes = n
 	f.fps = fps
 	f.position = p
-	f.scale = Vector2.ONE * s
+	f.scale = Vector2.ONE * s * Actor.PX
 	over.add_child(f)
 	return f
 

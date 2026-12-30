@@ -32,7 +32,7 @@ class Canvas:
     def _p(self, pts):
         return [((x + self.ox) * SS, (y + self.oy) * SS) for x, y in pts]
 
-    def stamp(self, m, rmp, R=4, line=True, flat=None, bias=0.0, clip=None):
+    def stamp(self, m, rmp, R=4, line=True, flat=None, bias=0.0, clip=None, **_):
         """Pose une forme : volume gonflé sur R px, ombrage quantifié, trait sombre autour."""
         ys, xs = np.nonzero(m.any(1))[0], np.nonzero(m.any(0))[0]
         if not len(ys):
