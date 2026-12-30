@@ -8,6 +8,7 @@ var box := SubViewportContainer.new()
 var view := SubViewport.new()
 var monde := SubViewport.new()
 var fond := TextureRect.new()
+var grand := Sprite2D.new()          ## essai : héros en pixels fins
 
 
 func _ready() -> void:
@@ -35,11 +36,28 @@ func _ready() -> void:
 	fond.scale = Vector2.ONE * Actor.PX
 	fond.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	view.add_child(fond)
+	if Battle.fin:
+		grand.centered = false
+		grand.material = battle.hero.mat
+		view.add_child(grand)
 	ui.battle = battle
 	view.add_child(ui)
 	get_window().size_changed.connect(_fit)
 	get_window().min_size = Vector2i(640, 360)
 	_fit()
+
+
+func _process(_dt: float) -> void:
+	if not Battle.fin:
+		return
+	var h := battle.hero
+	var n: int = h.anims[h.anim].n
+	grand.texture = load("res://assets/sprites/fin_%s_%s_%s.png" % [Game.weapon, Game.skin, h.anim])
+	grand.hframes = n
+	grand.frame = h.sprite.frame
+	grand.flip_h = h.facing < 0.0
+	grand.offset = Vector2(-100.0 if h.facing > 0.0 else 100.0 - 270.0, -192.0)
+	grand.position = (battle.world.position + h.position).round()
 
 
 func _fit() -> void:

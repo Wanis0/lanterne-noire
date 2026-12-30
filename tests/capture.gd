@@ -26,6 +26,9 @@ func _ready() -> void:
 			Game.skins[id] = 1
 			Game.skin = id
 			name_ += "_" + id
+	Battle.fin = a.has("fin")
+	if Battle.fin:
+		name_ += "_fin"
 	seed(3)
 	Game.jade += 600.0
 	Game.summon("gear", 60)

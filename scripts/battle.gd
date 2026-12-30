@@ -14,6 +14,7 @@ const CAST_GAP := 1.2             ## repos entre deux techniques automatiques, p
 const NORTH := 40.0              ## limite du terrain, au pied de l'horizon
 const SOUTH := 1100.0
 
+static var fin := false             ## essai : héros en pixels fins, dessiné par main.gd au-dessus du combat
 var view := Rect2(0, 0, 390, 600)    ## zone dégagée, où l'on centre l'action
 var full := Vector2(390, 844)        ## tout l'écran
 var cam := Vector2(0, 560)
@@ -84,7 +85,8 @@ func _ready() -> void:
 	front.add_child(hero)
 	hero.mat.set_shader_parameter("rim", Color(1.0, 0.93, 0.76, 0.85))
 	hero.position = cam + Vector2(0, 26)
-	hero.h = 62.0
+	hero.h = 94.0 if fin else 62.0
+	hero.sprite.visible = not fin
 	pet.texture = load("res://assets/sprites/lanterne_idle.png")
 	pet.hframes = 8
 	pet.scale = Vector2.ONE * PX
@@ -389,6 +391,8 @@ func _update_hero(dt: float) -> void:
 
 
 func _ghost() -> void:
+	if fin:
+		return
 	var g := Fx.Ghost.new()
 	g.texture = hero.sprite.texture
 	g.hframes = hero.sprite.hframes
