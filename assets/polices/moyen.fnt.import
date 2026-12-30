@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://db64alhrr5ngv"
+path="res://.godot/imported/moyen.fnt-62880690dbbec2f27c153db757a06c24.fontdata"
+
+[deps]
+
+source_file="res://assets/polices/moyen.fnt"
+dest_files=["res://.godot/imported/moyen.fnt-62880690dbbec2f27c153db757a06c24.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

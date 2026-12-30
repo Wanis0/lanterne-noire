@@ -100,6 +100,20 @@ func _play(b: Battle, t: float) -> void:
 
 
 func _rules() -> void:
+	# chaque lettre employée par le jeu existe dans chaque police
+	var miss := ""
+	for n: String in ["texte", "gras", "cerne", "moyen", "moyen_or", "grand", "grand_or", "grand_feu", "geant_or", "geant_feu"]:
+		for file: String in ["data", "ui", "sheet", "battle"]:
+			var quoted := false
+			for l in FileAccess.get_file_as_string("res://scripts/%s.gd" % file).split("\n"):
+				if l.strip_edges().begins_with("#") or "##" in l:
+					continue
+				for i in l.length():
+					if l[i] == "\"":
+						quoted = not quoted
+					elif quoted and l.unicode_at(i) > 127 and not Style.font(n).has_char(l.unicode_at(i)) and not (n + l[i]) in miss:
+						miss += n + l[i] + " "
+	check(miss == "", "lettres accentuées dans les polices " + miss)
 	check(Game.fmt(999) == "999" and Game.fmt(1500) == "1,50k" and Game.fmt(2.5e6) == "2,50M" and Game.fmt(1e21) == "1,00aa", "grands nombres : %s %s" % [Game.fmt(1500), Game.fmt(1e21)])
 	Game.gold = 1000.0
 	var n := Game.affordable("atk")
@@ -229,7 +243,7 @@ func _frames(n: int) -> void:
 
 
 func _tap(c: Control) -> void:
-	var p := c.get_global_rect().get_center() * get_window().content_scale_factor
+	var p: Vector2 = c.get_global_rect().get_center() * (get_child(0).box as Control).scale.x
 	for down: bool in [true, false]:
 		var e := InputEventMouseButton.new()
 		e.button_index = MOUSE_BUTTON_LEFT

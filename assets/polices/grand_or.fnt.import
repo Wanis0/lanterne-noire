@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://dx7cgsrj4p7lh"
+path="res://.godot/imported/grand_or.fnt-250093e1b10775a9e98185e0a7c290cd.fontdata"
+
+[deps]
+
+source_file="res://assets/polices/grand_or.fnt"
+dest_files=["res://.godot/imported/grand_or.fnt-250093e1b10775a9e98185e0a7c290cd.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage as nd
 
-A = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "decor")
+A = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "art", "lisse", "decor")
 hx = lambda s: np.array([int(s[i:i + 2], 16) for i in (0, 2, 4)], float)
 N = 1024
 

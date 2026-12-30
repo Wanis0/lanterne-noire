@@ -115,9 +115,9 @@ class Bolt extends Node2D:
 		var k := 1.0 - t / 0.34
 		for i in _p.size():
 			var w := (1.0 if i == 0 else 0.5) * (0.4 + 0.6 * k)
-			draw_polyline(_p[i], Color(1.0, 0.72, 0.1, 0.22 * k), 15.0 * w)
-			draw_polyline(_p[i], Color(1.0, 0.85, 0.25, 0.6 * k), 6.0 * w)
-			draw_polyline(_p[i], Color(1.0, 1.0, 0.9, k), 2.4 * w)
+			draw_polyline(_p[i], Color(0.83, 0.42, 0.06, 0.8 if k > 0.3 else 0.4), 7.0 * w)
+			draw_polyline(_p[i], Color(1.0, 0.82, 0.24), 4.0 * w)
+			draw_polyline(_p[i], Color.WHITE, 2.0 * w)
 
 
 class Seal extends Node2D:
@@ -130,15 +130,13 @@ class Seal extends Node2D:
 	var halo: Sprite2D
 	var col := Color("e03cff")
 
-	func setup(circle: Texture2D, glow: Texture2D, add: Material) -> void:
+	func setup(circle: Texture2D, glow: Texture2D, add: Material, soft: Material) -> void:
 		halo = Sprite2D.new()
 		halo.texture = glow
-		halo.material = add
-		halo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		halo.material = soft
 		ring = Sprite2D.new()
 		ring.texture = circle
 		ring.material = add
-		ring.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		add_child(halo)
 		add_child(ring)
 		_process(0.0)
@@ -151,22 +149,20 @@ class Seal extends Node2D:
 		var o := 1.0 - pow(1.0 - clampf(t / 0.35, 0.0, 1.0), 3.0)
 		var c := 1.0 - smoothstep(life - 0.35, life, t)
 		ring.rotation = dir * (t * 0.9 - (1.0 - o) * 2.0)
-		ring.scale = Vector2.ONE * r * 2.0 / 512.0 * (0.4 + 0.6 * o) * (1.0 + (1.0 - c) * 0.15)
+		ring.scale = Vector2.ONE * (0.4 + 0.6 * o) * (1.0 + (1.0 - c) * 0.15)
 		ring.modulate = Color(col, o * c)
 		halo.scale = Vector2.ONE * r * 2.5 / 128.0 * o
 		halo.modulate = Color(0.6, 0.1, 0.95, (0.42 + 0.1 * sin(t * 11.0)) * o * c)
 
 
 class Numbers extends Node2D:
-	## Dégâts flottants, dessinés en une seule passe.
-	var font: Font
+	## Dégâts flottants : lettres biseautées teintées ; un critique éclate en or et en feu.
 	var items: Array[Dictionary] = []
-	var unit := 1.0          ## taille du texte constante à l'écran, quel que soit le zoom
 
-	func add(p: Vector2, s: String, c: Color, size: int) -> void:
+	func add(p: Vector2, s: String, c: Color, crit: bool) -> void:
 		if items.size() > 40:
 			items.pop_front()
-		items.append({"p": p, "s": s, "c": c, "z": size, "t": 0.0, "x": randf_range(-16, 16)})
+		items.append({"p": p, "s": s + "!" if crit else s, "c": c, "crit": crit, "t": 0.0, "x": randf_range(-16, 16)})
 
 	func _process(dt: float) -> void:
 		for i in items:
@@ -174,13 +170,15 @@ class Numbers extends Node2D:
 		items = items.filter(func(i: Dictionary) -> bool: return i.t < 0.85)
 		queue_redraw()
 
-	## Le chiffre naît énorme et transparent, se tasse d'un coup, tient, puis s'efface.
+	## Deux images en double taille et en blanc, puis le chiffre se tasse, tient, monte et clignote.
 	func _draw() -> void:
 		for i in items:
-			var k := clampf(i.t / 0.13, 0.0, 1.0)
-			var z := int(i.z * lerpf(2.2, 1.0, k * (2.0 - k)) * unit)
-			var a := (0.35 + 0.65 * k) * (1.0 - smoothstep(0.62, 0.85, i.t))
-			var w := font.get_string_size(i.s, HORIZONTAL_ALIGNMENT_LEFT, -1, z).x
-			var p: Vector2 = i.p + Vector2(i.x - w / 2, z * 0.35 - 10.0 * maxf(0.0, i.t - 0.5))
-			draw_string_outline(font, p, i.s, HORIZONTAL_ALIGNMENT_LEFT, -1, z, int(7 * unit), Color(0.05, 0.02, 0.05, a))
-			draw_string(font, p, i.s, HORIZONTAL_ALIGNMENT_LEFT, -1, z, Color(i.c, a))
+			if i.t > 0.68 and fmod(i.t, 0.066) < 0.033:
+				continue
+			var n := "grand_feu" if i.crit else "grand"
+			var w := Style.width(i.s, n)
+			var p: Vector2 = (i.p + Vector2(i.x, 5.0 - 34.0 * maxf(0.0, i.t - 0.45))).round()
+			var big: bool = i.t < 0.06
+			draw_set_transform(p, 0.0, Vector2.ONE * (2.0 if big else 1.0))
+			Style.write(self, Vector2(-w / 2.0, 0), i.s, "grand" if big else n, Color.WHITE if big or i.crit else i.c)
+		draw_set_transform(Vector2.ZERO)

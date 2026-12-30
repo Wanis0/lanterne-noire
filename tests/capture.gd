@@ -1,6 +1,7 @@
 extends Node
 ## Lance le vrai jeu, joue tout seul et prend des captures.
 ## godot --path . --resolution 1170x2532 res://tests/capture.tscn -- dossier étape secondes... [boss] [héros] [panneau]
+## [ruban] [gardien] [nouveau] [cadeau] [niveau] [bulle] [absence] : montre cette annonce dès le départ
 
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -38,6 +39,24 @@ func _ready() -> void:
 		m.ui.sheet.open("invocation")
 		m.ui.sheet._roll("gear", 30)
 		name_ = "tirage"
+	for k: Array in [["ruban", "or", "Étape réussie", "Chapitre 3, étape 12", ""], ["gardien", "encre", "GARDIEN", "Panthère des neiges", ""], ["nouveau", "annonce", "Pluie de lames", "Technique débloquée", "spell_lames"]]:
+		if a.has(k[0]):
+			m.ui._show(k[1], k[2], k[3], k[4], 3.0)
+			name_ = k[0]
+	if a.has("cadeau"):
+		m.ui.reward("Cadeau du jour", "jade", "60 jade")
+		name_ = "cadeau"
+	if a.has("niveau"):
+		m.ui.announce("Niveau 30", "La lanterne brille plus fort")
+		m.battle.celebrate()
+		name_ = "niveau"
+	if a.has("bulle"):
+		Game.quest = 1
+		Game.levels.atk = 1
+		name_ = "bulle"
+	if a.has("absence"):
+		Game.offline = {"time": 20000.0, "gold": 125000.0}
+		m.ui.sheet.open("absence")
 	# Pas de dessin entre deux captures (rendu logiciel lent). À lancer avec --fixed-fps ;
 	# à retirer si le jeu utilise un jour des particules GPU.
 	RenderingServer.render_loop_enabled = false

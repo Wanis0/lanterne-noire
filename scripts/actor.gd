@@ -42,7 +42,6 @@ func setup(k: String, o: Vector2, defs: Dictionary, sh: float) -> void:
 	mat.shader = MAT
 	sprite.material = mat
 	sprite.centered = false
-	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	sprite.scale = Vector2.ONE * PX * size
 	add_child(sprite)
 	skin(k, defs)
@@ -109,9 +108,11 @@ func tick(dt: float) -> void:
 		queue_redraw()
 
 
-## Ombre douce et basse, posée sous les pieds.
+## Ombre plate et basse, posée sous les pieds : des lignes de pixels.
 func _draw() -> void:
 	var a := 1.0 - clampf(dying, 0.0, 1.0)
-	for i in 3:
-		draw_set_transform(Vector2(0, -2.0 * size), 0.0, Vector2(1.0, 0.24))
-		draw_circle(Vector2.ZERO, shadow * size * (1.22 - 0.13 * i), Color(0.02, 0.07, 0.08, 0.17 * a))
+	var r := roundf(shadow * size * 1.15)
+	var n := maxf(3.0, roundf(r * 0.24))
+	for y in range(-int(n), int(n) + 1):
+		var w := roundf(r * sqrt(1.0 - pow(y / (n + 0.5), 2.0)))
+		draw_rect(Rect2(-w, y - 2.0 * size, w * 2.0, 1), Color(0.02, 0.05, 0.08, 0.38 * a))

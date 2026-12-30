@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://563tvtkefcer"
+path="res://.godot/imported/cerne.fnt-74422d83060a08a1b5ab6da95493a3c5.fontdata"
+
+[deps]
+
+source_file="res://assets/polices/cerne.fnt"
+dest_files=["res://.godot/imported/cerne.fnt-74422d83060a08a1b5ab6da95493a3c5.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

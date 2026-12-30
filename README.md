@@ -22,12 +22,20 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 | Animer les monstres et leurs variantes | `python3 tools/monstres.py [nom...]` |
 | Exporter la petite lanterne depuis Aseprite | `ASEPRITE=/chemin/aseprite bash tools/export.sh` |
 | Contrôler une planche de sprites | `python3 tools/controle.py NOMBRE_D_IMAGES planche.png` |
-| Repeindre les cinq paysages (sol et horizon) | `python3 tools/decor.py` |
-| Refaire les coups d'encre, impacts, griffes | `python3 tools/coups.py` |
-| Refaire effets et icônes des techniques | `python3 tools/peinture.py` |
+| Refaire les polices | `python3 tools/police.py` |
+| Refaire l'interface (cadres, boutons, rubans, icônes) | `node tools/icones.js && python3 tools/interface.py` |
+| Refaire effets et paysages en pixels | `PIXELFX=/chemin/pixelfx python3 tools/effets.py` |
+| Repeindre les modèles lisses dans `art/lisse/` | `python3 tools/decor.py`, `tools/coups.py`, `tools/peinture.py` |
 | Voir tous les personnages sur une planche | `python3 tools/planche.py planche.png` |
-| Refaire icônes dorées, monnaies, objets, bannières | `node tools/icones.js` |
 | Refaire idéogrammes, cercle, icône de l'application | `BRUSH_FONT=MaShanZheng-Regular.ttf python3 tools/fx.py` |
+
+## Une seule grille de pixels
+
+Combat et interface sont dessinés dans une même petite image (390 unités de large en portrait, un pixel par unité), agrandie d'un bloc par `scripts/main.gd` : 3 pixels d'écran par unité sur un iPhone 14. Pour garder cette règle :
+
+- une image s'affiche à sa taille d'origine ou à un multiple entier ;
+- un texte passe par `Style.write`, `Style.label` ou `Style.button`, avec une des polices de `assets/polices/` ;
+- une lueur utilise `shaders/lueur.gdshader`, qui trame les dégradés.
 
 ## Dessins
 
@@ -43,4 +51,4 @@ Après un changement de taille d'image, reporter les pieds (`origin`) affichés 
 
 ## Crédits
 
-Personnages générés avec PixelLab à partir de descriptions originales, puis retouchés et animés pour ce jeu. Décors, effets et interface dessinés pour ce jeu. Polices de l'interface : M PLUS Rounded 1c et Knewave (OFL, voir `assets/fonts/OFL.txt`).
+Personnages générés avec PixelLab à partir de descriptions originales, puis retouchés et animés pour ce jeu. Décors, icônes et interface dessinés pour ce jeu. Une partie des effets et les capitales des polices viennent de [pixelfx](https://github.com/patch-gg/pixelfx), de Patch et Hugo Duprez (MIT, voir `LICENCES.md`).

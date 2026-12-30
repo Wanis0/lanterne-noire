@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 
-A = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "fx")
+A = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "art", "lisse", "fx")
 hx = lambda s: np.array([int(s[i:i + 2], 16) for i in (0, 2, 4)], float)
 pli = lambda t: np.clip(t, 0, 1)
 

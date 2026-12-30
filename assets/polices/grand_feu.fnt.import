@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://bqg8vgm2bajuc"
+path="res://.godot/imported/grand_feu.fnt-aea23c6a7b7e156d70c8948d2394fee9.fontdata"
+
+[deps]
+
+source_file="res://assets/polices/grand_feu.fnt"
+dest_files=["res://.godot/imported/grand_feu.fnt-aea23c6a7b7e156d70c8948d2394fee9.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

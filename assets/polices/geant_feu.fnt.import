@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://dcvbud6gpr325"
+path="res://.godot/imported/geant_feu.fnt-bc13136a90b5b3012748589ff41fcb55.fontdata"
+
+[deps]
+
+source_file="res://assets/polices/geant_feu.fnt"
+dest_files=["res://.godot/imported/geant_feu.fnt-bc13136a90b5b3012748589ff41fcb55.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

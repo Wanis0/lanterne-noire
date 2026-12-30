@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://dn0fqj46j1hot"
+path="res://.godot/imported/gras.fnt-38b8abd1f3902270fed59a80b90da569.fontdata"
+
+[deps]
+
+source_file="res://assets/polices/gras.fnt"
+dest_files=["res://.godot/imported/gras.fnt-38b8abd1f3902270fed59a80b90da569.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

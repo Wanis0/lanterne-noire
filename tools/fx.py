@@ -12,7 +12,7 @@ RED = ramp("240810", "5c1420", "8c2028", "c0392f", "e2653f")
 PAPER = ramp("3a2010", "9a7030", "c89c48", "ecd07c", "fff0b8")
 
 
-A = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
+A = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "art", "lisse")
 for d in ("fx", "decor", "ui"):
     os.makedirs(f"{A}/{d}", exist_ok=True)
 
@@ -134,8 +134,8 @@ def app_icon():
     for k in range(12): c2.px([(-3 + q, 20 + k) for q in range(7)], "c82a30" if k % 3 else "ec5244")
     im.alpha_composite(c2.image("0a0814"))
     im = im.convert("RGB")
-    im.resize((1024, 1024), 0).save(f"{A}/icon.png")
-    im.resize((256, 256), 0).save(f"{A}/icon.ico", sizes=[(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)])
+    im.resize((1024, 1024), 0).save(f"{A}/../../assets/icon.png")
+    im.resize((256, 256), 0).save(f"{A}/../../assets/icon.ico", sizes=[(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)])
 
 
 if __name__ == "__main__":

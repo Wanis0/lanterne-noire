@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://c7ptw8n4elr6u"
+path="res://.godot/imported/geant_or.fnt-26ba987f3fd5f7b64241156c5b84b1c6.fontdata"
+
+[deps]
+
+source_file="res://assets/polices/geant_or.fnt"
+dest_files=["res://.godot/imported/geant_or.fnt-26ba987f3fd5f7b64241156c5b84b1c6.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2
