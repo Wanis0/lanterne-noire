@@ -96,12 +96,25 @@ const DRAW_COST := 10
 const SKINS := {
 	"voyage": {"name": "Tenue de voyage", "boost": {"xp": 0.10}, "need": ["", 0]},
 	"bambou": {"name": "Chapeau de bambou", "boost": {"or": 0.50}, "need": ["stage", 6]},
-	"renard": {"name": "Masque de renard", "boost": {"spd": 0.20}, "need": ["jade", 600]},
+	"boxeur": {"name": "Boxeur de rue", "boost": {"spd": 0.15, "crit": 0.05}, "need": ["stage", 12]},
 	"jade": {"name": "Vagabond de jade", "boost": {"hp": 0.80}, "need": ["day", 3]},
+	"solitaire": {"name": "Loup solitaire", "boost": {"atk": 0.40}, "need": ["boss", 15]},
+	"renard": {"name": "Masque de renard", "boost": {"spd": 0.20}, "need": ["jade", 600]},
+	"duelliste": {"name": "Duelliste écarlate", "boost": {"critp": 0.70}, "need": ["jade", 1000]},
 	"nuit": {"name": "Voile de nuit", "boost": {"crit": 0.10, "critp": 0.50}, "need": ["boss", 30]},
+	"pretresse": {"name": "Prêtresse renarde", "boost": {"xp": 0.50, "or": 0.50}, "need": ["day", 7]},
 	"braise": {"name": "Cornes de braise", "boost": {"atk": 0.60}, "need": ["rank", 4]},
+	"bretteuse": {"name": "Bretteuse au carré noir", "boost": {"atk": 0.50, "spd": 0.10}, "need": ["jade", 1600]},
+	"kunoichi": {"name": "Lame violette", "boost": {"crit": 0.10, "critp": 0.80}, "need": ["stage", 40]},
 	"lune": {"name": "Robe lunaire", "boost": {"tech": 0.80}, "need": ["jade", 2500]},
+	"garde": {"name": "Garde impérial", "boost": {"hp": 1.50}, "need": ["rank", 6]},
+	"espionne": {"name": "Espionne de minuit", "boost": {"spd": 0.20, "crit": 0.12}, "need": ["boss", 60]},
+	"marchand": {"name": "Prince marchand", "boost": {"or": 1.50}, "need": ["jade", 3500]},
 	"dragon": {"name": "Dragon d'or", "boost": {"atk": 1.0, "hp": 1.0, "or": 1.0}, "need": ["stage", 101]},
+	"general": {"name": "Vieux général", "boost": {"atk": 0.90, "hp": 0.90}, "need": ["boss", 120]},
+	"oni": {"name": "Oni rouge", "boost": {"atk": 1.40}, "need": ["rank", 8]},
+	"selene": {"name": "Prêtresse de la lune", "boost": {"tech": 1.50}, "need": ["jade", 6000]},
+	"long": {"name": "Roi-dragon", "boost": {"atk": 1.50, "hp": 1.50, "or": 1.0}, "need": ["stage", 201]},
 }
 const SKIN_MAX := 30
 const BOOSTS := {"atk": "Attaque", "hp": "Vie", "or": "Or", "xp": "Expérience", "spd": "Vitesse d'attaque", "crit": "Chance de critique", "critp": "Dégâts critiques", "tech": "Dégâts des techniques"}
@@ -126,6 +139,7 @@ const QUESTS := [
 	{"text": "Atteindre l'étape 25", "kind": "stage", "n": 25, "jade": 200, "panel": ""},
 	{"text": "Réussir cinq percées", "kind": "rank", "n": 5, "jade": 200, "panel": "percee"},
 	{"text": "Posséder quatre personnages", "kind": "skin", "n": 4, "jade": 250, "panel": "tenues"},
+	{"text": "Posséder dix personnages", "kind": "skin", "n": 10, "jade": 600, "panel": "tenues"},
 	{"text": "Atteindre l'étape 50", "kind": "stage", "n": 50, "jade": 300, "panel": ""},
 ]
 const REPEAT := {"text": "Vaincre 200 ennemis", "kind": "kill", "n": 200, "jade": 40, "panel": ""}

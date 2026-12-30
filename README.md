@@ -46,7 +46,8 @@ L'interface est dessinée dans une petite image (390 unités de large en portrai
 
 - `art/generes/` : dessins créés avec le modèle Anima et un LoRA pixel art, ramenés à leurs vrais pixels par `tools/generation.py` : héros, armes tenues, monstres, boss, équipement, techniques, menus.
 - `tools/chibi.py` réduit chaque dessin à une trentaine de pixels (grosse tête, corps court), l'anime à cette taille, puis ajoute un contour. Les gardiens géants ont leurs planches (`_g`). Après un changement, reporter `origin` et `geant`, affichés par l'outil, dans `scripts/data.gd`.
-- `tools/heros.py` anime les personnages jouables en pixels fins, avec les trois armes, à partir d'un dessin complet `art/generes/perso_<nom>.png` (128x128, pose du héros).
+- `tools/heros.py` anime les personnages jouables en pixels fins, avec les trois armes, à partir d'un dessin complet `art/generes/perso_<nom>.png` (128x128, profil droit, bras avant tendu). Une pose différente de celle du voyageur se décrit dans la table `R` : pieds, cou, contour du bras avant, épaule, main, parties qui flottent.
+- Ajouter un personnage : `--image nom image.png`, une ligne dans `R`, une dans `SKINS` (`scripts/data.gd`), puis `python3 tools/heros.py nom`.
 - Le héros est posé par `scripts/main.gd` au-dessus du combat : un pixel de son dessin vaut une unité.
 - Décor, effets et monstres chibi : un pixel dessiné vaut deux unités (`Actor.PX`). Héros et monstres d'origine : une unité ; les gardiens et les rois sont doublés.
 - Monstres : planches `fin_*`, les dessins d'origine sans réduction ; le combat est dessiné à un pixel par unité. Le réglage « Monstres chibi » (`options.chibi`) remet les gros pixels et un combat deux fois moins fin. Pieds et hauteurs dans `scripts/fins.gd`.

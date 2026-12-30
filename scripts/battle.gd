@@ -10,6 +10,7 @@ signal loot(icon: String, text: String)
 const HERO_ORIGIN := Vector2(100, 192)
 ## Hauteur des personnages, coiffe comprise.
 const HERO_H := 94.0
+const HERO_TALL := {"oni": 106.0, "selene": 110.0}
 const PX := Actor.PX
 const HERO_ANIMS := {"idle": 8, "run": 8, "attack": 6, "cast": 6}
 const CAST_GAP := 1.2             ## repos entre deux techniques automatiques, pour garder la mêlée lisible
@@ -85,7 +86,7 @@ func _ready() -> void:
 	front.add_child(hero)
 	hero.mat.set_shader_parameter("rim", Color(1.0, 0.93, 0.76, 0.85))
 	hero.position = cam + Vector2(0, 26)
-	hero.h = HERO_H
+	hero.h = HERO_TALL.get(Game.skin, HERO_H)
 	hero.sprite.scale = Vector2.ONE
 	hero.sprite.visible = false        # dessiné par main.gd, en pixels fins
 	pet.texture = load("res://assets/sprites/lanterne_idle.png")
@@ -349,6 +350,7 @@ func _nearest() -> Actor:
 func _update_hero(dt: float) -> void:
 	if hero.kind != _look():
 		hero.skin(_look(), HERO_ANIMS)
+		hero.h = HERO_TALL.get(Game.skin, HERO_H)
 		_pop("circle_p", hero.position + Vector2(0, -18), Color(1.0, 0.8, 0.3), 0.3, 1.0, 0.5, 5.0)
 	hero.tick(dt)
 	hero.rush = false

@@ -228,14 +228,15 @@ def monstre(k, fin=False):
 CW, CH, OX, SOL = 92, 76, 36, 66                               # cadre du héros ; pieds en (36, 66)
 # arme : (poignée dans le dessin, angle du dessin, miroir, échelles le long de l'axe devant / derrière, échelle en travers)
 ARMES = {"jian": ((25, 96), -41.3, 1, .20, .20, .27), "baton": ((64, 62), -37.3, 1, .29, .29, .34), "guandao": ((90, 61), 180, -1, .30, .52, .38)}
-def arme(img, main, ang, genre, src, k=6):
-    """Pose l'arme dessinée sous l'angle voulu, réduite d'un coup depuis le grand dessin."""
+def arme(img, main, ang, genre, src, k=6, doigts=None):
+    """Pose l'arme dessinée sous l'angle voulu, réduite d'un coup depuis le grand dessin. doigts : couleurs du poing, qui repassent devant le manche."""
     (gx, gy), a0, mir, ed, er, es = ARMES[genre]; h, w = img.shape[:2]; f = (np.arange(k) + .5) / k; q, q0 = math.radians(ang), math.radians(a0)
     y = (np.arange(h)[:, None] + f).ravel()[:, None] - main[1]; x = (np.arange(w)[:, None] + f).ravel()[None] - main[0]; t, s = x * math.cos(q) + y * math.sin(q), -x * math.sin(q) + y * math.cos(q); t = t / np.where(t > 0, ed, er); s = s / es * mir
     u, v = np.floor(gx + .5 + t * math.cos(q0) - s * math.sin(q0)).astype(int), np.floor(gy + .5 + t * math.sin(q0) + s * math.cos(q0)).astype(int); ok = (u >= 0) & (u < 128) & (v >= 0) & (v < 128)
     p = np.zeros((*u.shape, 4), np.uint8); p[ok] = src[v[ok], u[ok]]; o = centre(p.reshape(h, k, w, k, 4).transpose(0, 2, 1, 3, 4).reshape(h, w, k * k, 4), .38)
     m = o[..., 3] > 0; b = nd.binary_dilation(m) & ~m & (img[..., 3] > 0); o[b] = (*ENCRE, 255); c = img[..., :3].astype(int); yy, xx = np.mgrid[0:h, 0:w]
-    o[(img[..., 3] > 0) & (c[..., 0] > 190) & (c[..., 1] > 110) & (np.hypot(xx + .5 - main[0], yy + .5 - main[1]) < 2.6)] = 0
+    peau = (c[..., 0] > 190) & (c[..., 1] > 110) if doigts is None else np.any([(c == d).all(-1) for d in doigts], 0)
+    o[(img[..., 3] > 0) & peau & (np.hypot(xx + .5 - main[0], yy + .5 - main[1]) < 2.6)] = 0
     return pile(img, o)
 
 

@@ -1,25 +1,63 @@
 """Héros en pixels fins : anime chaque personnage (repos, course, coup, technique) avec les trois armes.
 Un pixel du dessin vaut une unité de jeu. Un personnage = un dessin complet de 128 pixels, art/generes/perso_<nom>.png,
-dans la pose du héros ; il est découpé (tête, buste, bras), jamais redessiné, sauf la main ouverte qui devient un poing.
+découpé puis bougé, jamais redessiné, sauf la main avant qui devient un poing. Une autre pose que celle du voyageur se règle dans R.
 Usage : python3 tools/heros.py [nom...]          python3 tools/heros.py --image nom IMAGE_1024.png (convertit un dessin)"""
 import glob, math, os, sys
 from multiprocessing import Pool
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 import chibi as c, generation as g
 
 CW, CH, OX, SOL, E = 270, 214, 100, 192, 3.                     # cadre ; pieds en (OX, SOL)
-ox, oy = OX - 63, SOL - 112; X, Y = (lambda u: u + ox), (lambda w: w + oy); ramp = c.ramp
+ramp = c.ramp
 c.ARMES = {k: (p, a, m, d / .36, r / .36, s / .42) for k, (p, a, m, d, r, s) in c.ARMES.items()}
-FOND = {"voyage": (62, 44, 48), "bambou": (74, 92, 58), "renard": (120, 66, 40), "jade": (28, 90, 74), "nuit": (96, 72, 130), "braise": (110, 40, 36), "lune": (92, 116, 168), "dragon": (120, 84, 32)}
+FOND = {"voyage": (62, 44, 48), "bambou": (74, 92, 58), "renard": (120, 66, 40), "jade": (28, 90, 74), "nuit": (96, 72, 130), "braise": (110, 40, 36), "lune": (92, 116, 168), "dragon": (120, 84, 32),
+        "pretresse": (112, 44, 40), "kunoichi": (92, 78, 128), "oni": (60, 72, 92), "selene": (52, 70, 124), "long": (96, 48, 44), "duelliste": (120, 110, 116), "solitaire": (110, 82, 60),
+        "marchand": (74, 40, 96), "boxeur": (52, 84, 110), "garde": (84, 64, 120), "general": (84, 88, 104), "espionne": (92, 36, 48), "bretteuse": (136, 104, 60)}
 yy, xx = np.mgrid[0:128, 0:128]
 
 
 def convertit(nom, f):
-    """Image agrandie 8 fois sur fond uni : retrouve les pixels et retire le fond."""
-    a = g.grille(f); d = np.sqrt(((a.astype(int) - np.median(a[0], 0)) ** 2).sum(2)); m = nd.binary_fill_holes(g.detoure(a)) & (d > 34)
-    m |= nd.binary_closing(m, np.ones((3, 3))) & (d > 60); R, V, B = (a[..., i].astype(float) for i in range(3)); vert = np.median(a[0], 0)[1] > np.median(a[0], 0)[2]; m &= ~(vert & (V > 60) & (V > 1.4 * R) & (V > 1.4 * B) & (xx < 44)); o = np.zeros((128, 128, 4), np.uint8); o[m, :3] = a[m]; o[m, 3] = 255; Image.fromarray(o).save(f"{c.GEN}perso_{nom}.png")
+    """Image agrandie 8 fois sur fond uni : retrouve les pixels et retire le fond, même dans les trous fermés."""
+    a = g.grille(f); k = a.astype(int); fond = np.median(np.concatenate([k[0], k[-1], k[:, 0], k[:, -1]]), 0); d = np.sqrt(((k - fond) ** 2).sum(2))
+    l, _ = nd.label(d < 30); vide = np.isin(l, np.setdiff1d(np.concatenate([l[0], l[-1], l[:, 0], l[:, -1]]), 0)); l, _ = nd.label(d < 16); vide |= (l > 0) & (np.bincount(l.ravel())[l] >= 3)
+    l, _ = nd.label(~vide, np.ones((3, 3))); m = ~vide & (np.bincount(l.ravel())[l] >= 40)
+    # restes du fond : la frange devient encre, les points isolés prennent la couleur voisine
+    n = np.maximum(np.linalg.norm(k, axis=2), 1); reste = m & ((k @ fond) / n / np.linalg.norm(fond) > .985) & (n > 25) & (np.ptp(k, 2) > 14); l, _ = nd.label(reste); reste &= np.bincount(l.ravel())[l] < 9
+    bord = reste & nd.binary_dilation(~m); a = a.copy(); q = nd.distance_transform_edt(reste | ~m, return_distances=False, return_indices=True); a[reste] = a[q[0], q[1]][reste]; a[bord] = c.ENCRE
+    o = np.zeros((128, 128, 4), np.uint8); o[m, :3] = a[m]; o[m, 3] = 255; Image.fromarray(o).save(f"{c.GEN}perso_{nom}.png")
+
+
+# Réglages des dessins qui ne sont pas dans la pose du voyageur. pied : milieu des pieds et sol ; cou : au-dessus, la tête reste rigide ;
+# bras : contour du bras avant ; ep, main : épaule et centre du poing ; poignet : la main ouverte commence là ; devant : le bras passe devant le buste ;
+# serre : ampleur des jambes (robe : peu) ; onde : ce qui flotte, à gauche de x0, entre y0 et y1 ; face : centre du portrait
+R = {
+    "pretresse": dict(pied=(71, 110), cou=62, bras=[(80, 63), (110, 62), (110, 75), (100, 75), (100, 87), (90, 86), (80, 81)], ep=(76, 68), main=(104, 69), poignet=98, devant=1, serre=.3, onde=[(58, 30, 112, 1.1)], face=(81, 45)),
+    "kunoichi": dict(pied=(65, 111), cou=61, bras=[(83, 58), (118, 58), (118, 75), (92, 75), (83, 69)], ep=(79, 66), main=(110, 68), poignet=105, onde=[(48, 62, 92, 1.3), (58, 16, 62, .6)], face=(78, 44)),
+    "oni": dict(pied=(62, 116), cou=58, bras=[(81, 70), (90, 64), (106, 63), (106, 82), (85, 82), (82, 78)], ep=(76, 68), main=(97, 74), poignet=91, onde=[(50, 24, 54, .7)], face=(86, 44)),
+    "selene": dict(pied=(68, 120), cou=60, bras=[(82, 67), (100, 66), (118, 63), (118, 79), (106, 81), (105, 99), (99, 99), (92, 88), (82, 84)], ep=(79, 72), main=(106, 72), poignet=100, serre=.3, onde=[(46, 66, 116, .7)], face=(76, 44)),
+    "long": dict(pied=(67, 113), cou=62, bras=[(90, 66), (95, 60), (106, 62), (125, 70), (125, 85), (108, 83), (90, 75)], ep=(88, 66), main=(114, 77), poignet=109, serre=.6, onde=[(34, 48, 108, 1.2)], face=(92, 48)),
+    "duelliste": dict(pied=(65, 114), cou=55, bras=[(76, 56), (104, 56), (119, 48), (119, 67), (103, 73), (92, 73), (76, 70)], ep=(68, 62), main=(108, 60), poignet=103, devant=1, serre=.6, onde=[(50, 42, 84, 1.3)], face=(76, 38)),
+    "solitaire": dict(pied=(63, 112), cou=62, bras=[(79, 66), (86, 66), (109, 67), (109, 81), (90, 80), (79, 78)], ep=(75, 70), main=(101, 75), poignet=96, face=(82, 43)),
+    "marchand": dict(pied=(68, 111), cou=62, bras=[(81, 68), (98, 68), (114, 64), (114, 80), (100, 80), (100, 91), (94, 88), (81, 80)], ep=(78, 73), main=(105, 74), poignet=99, serre=.3, face=(75, 43)),
+    "boxeur": dict(pied=(66, 112), cou=62, bras=[(80, 63), (101, 62), (101, 77), (88, 77), (80, 73)], ep=(77, 68), main=(95, 69), poignet=90, face=(80, 42)),
+    "garde": dict(pied=(68, 113), cou=59, bras=[(85, 59), (95, 62), (113, 65), (113, 80), (90, 80), (85, 72)], ep=(82, 66), main=(104, 74), poignet=98, serre=.8, onde=[(44, 66, 110, .9)], face=(82, 41)),
+    "general": dict(pied=(66, 110), cou=52, bras=[(88, 53), (118, 53), (118, 70), (96, 69), (88, 65)], ep=(84, 60), main=(110, 60), poignet=105, serre=.8, onde=[(34, 60, 112, 1.)], face=(83, 40)),
+    "espionne": dict(pied=(63, 108), cou=58, bras=[(81, 62), (88, 62), (88, 67), (104, 66), (104, 78), (84, 78), (81, 73)], ep=(80, 65), main=(98, 72), poignet=92, face=(78, 40)),
+    "bretteuse": dict(pied=(61, 110), cou=60, bras=[(93, 51), (116, 43), (116, 61), (94, 61)], ep=(87, 58), main=(108, 53), poignet=103, face=(74, 40)),
+}
+
+
+def zone(pts): i = Image.new("1", (128, 128)); ImageDraw.Draw(i).polygon([(x, y) for x, y in pts], fill=1); return np.array(i)
+
+
+def regle(nom):
+    """Corps sans le bras avant (bord recousu à l'encre), bras au poing fermé, couleurs du poing."""
+    q = c.lit(f"{c.GEN}perso_{nom}.png"); r = R[nom]; vis = q[..., 3] > 0; z = zone(r["bras"]) & vis; corps = c.coupe(q, ~z); l, _ = nd.label(corps[..., 3] > 0, np.ones((3, 3))); corps[np.bincount(l.ravel())[l] < 40] = 0; b = nd.binary_dilation(z) & (corps[..., 3] > 0); corps[b, :3] = c.ENCRE
+    marge = zone([(r["ep"][0] - 3, 0), (r["bras"][0][0] + 1, 0), (r["bras"][0][0] + 1, 127), (r["ep"][0] - 3, 127)]) & (abs(yy - r["ep"][1]) < 8) & vis if r.get("devant") else z; bras = c.coupe(q, z | marge); h = z & (xx >= r["poignet"])
+    t = q[h][:, :3].astype(int); t = t[t.max(1) > 90]; t = t[np.argsort(t.sum(1))]; tons = np.array([c.ENCRE, *(t[int((len(t) - 1) * f)] for f in (.08, .5, .92))], np.uint8)
+    bras[h] = 0; po = c.lit(c.GEN + "poing.png"); m = po[..., 3] > 0; po[..., :3] = tons[np.digitize(po[..., :3].max(2), (70, 170, 225))]; x, y = r["main"]; bras[y - 4:y + 4, x - 5:x + 5][m] = po[m]; return corps, bras, [tuple(int(v) for v in k) for k in tons[1:]]
 
 
 def calques(nom):
@@ -29,27 +67,32 @@ def calques(nom):
     return c.coupe(corps, ~(zb & (xx >= 79))), c.coupe(q, haut), bras, q
 
 
-def cadre(p): o = np.zeros((CH, CW, 4), np.uint8); o[oy:oy + 128, ox:ox + 128] = p[:CH - oy]; return o
-
-
 def anime(nom, genre):
-    *q, entier = calques(nom); buste, tete, bras = map(cadre, q); gb = c.agrandi(c.agrandi(bras)); ep, mn0 = (X(74), Y(66)), (X(101), Y(71)); y, x = np.mgrid[0:CH, 0:CW]; src = c.tenue(genre)
-    def pose(p=0., br=0., lame=-50., k=1., bob=0., pen=0., dx=0., leve=(0, 0), bas=0.):
+    r = R.get(nom); px, py = r["pied"] if r else (63, 112); ox, oy = OX - px, SOL - py
+    def cadre(p): o = np.zeros((CH, CW, 4), np.uint8); o[oy:oy + 128, ox:ox + 128] = p[:CH - oy]; return o
+    X, Y = (lambda u: u + OX - 63), (lambda w: w + SOL - 112)              # repères du voyageur, pieds confondus
+    if r: buste, bras, doigts = regle(nom); tete = np.zeros_like(buste); entier = c.lit(f"{c.GEN}perso_{nom}.png"); ep, mn0 = ((a[0] + ox, a[1] + oy) for a in (r["ep"], r["main"])); cou = r["cou"] + oy
+    else: buste, tete, bras, entier = calques(nom); doigts = None; ep, mn0, cou = (X(74), Y(66)), (X(101), Y(71)), 0
+    buste, tete, bras = map(cadre, (buste, tete, bras)); r = r or {}; ondes = r.get("onde", [] if r else [(54, -99, 999, 1.1)]); serre = r.get("serre", 1.); gb = c.agrandi(c.agrandi(bras)); y, x = np.mgrid[0:CH, 0:CW]; src = c.tenue(genre)
+    ecart = math.degrees(math.atan2(5, 27) - math.atan2(mn0[1] - ep[1], mn0[0] - ep[0]))   # l'épaule de chaque dessin a son angle de repos
+    def pose(p=0., br=0., lame=-50., k=1., bob=0., pen=0., dx=0., leve=(0, 0), bas=0., repos=False):
         """k : écart des jambes ; pen : buste penché ; dx : tout le haut avance ; bas : flexion."""
-        kk = 1 - (1 - k) * ramp(y, Y(78), Y(104)); up = np.where(x < OX, leve[0], leve[1]) * .6 * E * ramp(y, Y(88), Y(100)); bd = np.rint((bob + bas) * .5 * E * (1 - ramp(y, Y(84), Y(108))))
-        vague = lambda x0, n, l: np.rint(n * ramp(x0 - x, 0, 30) * (np.sin(p + (x0 - x) * l) - np.sin((x0 - x) * l))); av = lambda w: pen * .5 * E * ramp(Y(100) - w, 0, 66) + dx * .5 * E * ramp(Y(106) - w, 0, 21)
+        k = 1 - (1 - k) * serre; br = br if repos else br + ecart; kk = 1 - (1 - k) * ramp(y, Y(78), Y(104)); up = np.where(x < OX, leve[0], leve[1]) * serre * .6 * E * ramp(y, Y(88), Y(100)); bd = np.rint((bob + bas) * .5 * E * (1 - ramp(y, Y(84), Y(108))))
+        av = lambda w: pen * .5 * E * ramp(Y(100) - np.maximum(w, cou), 0, 66) + dx * .5 * E * ramp(Y(106) - np.maximum(w, cou), 0, 21); on = 0. * x
+        for x0, y0, y1, n in ondes: x0 += ox; on = on + np.rint(n * E * ramp(x0 - x, 0, 30) * (np.sin(p + (x0 - x) * .11) - np.sin((x0 - x) * .11)) * ramp(y - y0 - oy, 0, 8) * ramp(y1 + oy - y, 0, 8)) * (1 if r else y < Y(92))
         def bouge(a, sx, sy): sx, sy = np.rint(sx).astype(int), np.rint(sy).astype(int); ok = (sx >= 0) & (sx < CW) & (sy >= 0) & (sy < CH); o = np.zeros_like(a); o[ok] = a[sy[ok], sx[ok]]; return o
-        o = bouge(buste, OX + (x - np.rint(av(y)) - OX) / kk, y - bd + up - vague(X(54), 1.1 * E, .11) * (y < Y(92))); bb = round((bob + bas) * .5 * E); t = (round(float(av(ep[1]))), bb); av0 = round(float(av(Y(50))))
-        h = np.roll(tete, (bb, av0), (0, 1)); b = np.roll(c.tourne(bras, br, ep, gb), (t[1], t[0]), (0, 1)); r = math.radians(br); ux, uy = mn0[0] - ep[0], mn0[1] - ep[1]
-        m = (ep[0] + t[0] + ux * math.cos(r) - uy * math.sin(r), ep[1] + t[1] + ux * math.sin(r) + uy * math.cos(r)); return c.arme(c.pile(h, o, b), (m[0] + .5, m[1] + .5), lame, genre, src)
+        o = bouge(buste, OX + (x - np.rint(av(y)) - OX) / kk, y - bd + up - on); bb = round((bob + bas) * .5 * E); t = (round(float(av(ep[1]))), bb); av0 = round(float(av(Y(50))))
+        h = np.roll(tete, (bb, av0), (0, 1)); b = np.roll(c.tourne(bras, br, ep, gb), (t[1], t[0]), (0, 1)); q = math.radians(br); ux, uy = mn0[0] - ep[0], mn0[1] - ep[1]
+        m = (ep[0] + t[0] + ux * math.cos(q) - uy * math.sin(q) + .5, ep[1] + t[1] + ux * math.sin(q) + uy * math.cos(q) + .5)
+        return c.arme(c.pile(h, o, b), m, lame, genre, src, doigts=doigts) if not r or r.get("devant") else c.pile(c.arme(b, m, lame, genre, src, doigts=doigts), o)
     P, T = pose, c.T; g0 = -52 if genre == "jian" else -38
-    out = {"idle": [P(p, br=2 * math.sin(p), lame=g0 + 2 * math.sin(p), bob=.7 * (1 - math.cos(p))) for p in c.PH],
+    out = {"idle": [P(p, repos=True, br=2 * math.sin(p), lame=g0 + 2 * math.sin(p), bob=.7 * (1 - math.cos(p))) for p in c.PH],
            "run": [P(p, br=22, lame=18 if genre == "jian" else 10, k=(1.1, .72, .36, .7)[i % 4], bob=(1, 0, -2, -1)[i % 4], pen=6, leve=((0, 0), (2, 0), (3, 0), (0, 2), (0, 0), (0, 2), (0, 3), (2, 0))[i]) for i, p in enumerate(c.PH)],
            "attack": [P(.5, br=-105, lame=-150, pen=-3, dx=-2, k=.85), P(1.4, br=-70, lame=-70, pen=2, dx=3), P(2.4, br=-4, lame=4, pen=7, dx=6, k=1.15, bas=2), P(3.2, br=16, lame=30, pen=7, dx=6, k=1.15, bas=3), P(4.2, br=34, lame=50, pen=4, dx=4, k=1.1, bas=2), P(5.2, br=10, lame=-20, pen=1, dx=1)],
            "cast": [P(T * i / 6, br=-60 - 6 * min(i, 3), lame=-88, bob=-min(i, 2), pen=-2, k=.8) for i in range(6)]}
     s = genre + ("" if nom == "voyage" else "_" + nom)
     for n, L in out.items(): Image.fromarray(np.concatenate(L, 1)).save(f"{c.SPR}hero_{s}_{n}.png")
-    p = Image.new("RGBA", (42, 42), (*FOND.get(nom, (60, 60, 90)), 255)); p.alpha_composite(Image.fromarray(entier).crop((50, 22, 92, 64))); p.save(os.path.join(c.ICI, "assets", "ui", f"portrait_{s}.png"))
+    p = Image.new("RGBA", (42, 42), (*FOND.get(nom, (60, 60, 90)), 255)); p.alpha_composite(Image.fromarray(entier).crop((*(v - 21 for v in r.get("face", (71, 43))), *(v + 21 for v in r.get("face", (71, 43)))))); p.save(os.path.join(c.ICI, "assets", "ui", f"portrait_{s}.png"))
 
 
 if __name__ == "__main__":

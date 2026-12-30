@@ -502,17 +502,17 @@ func _heros() -> void:
 		_add(Style.card(r, "carte_or" if id == Game.weapon else "carte"))
 
 
-## Huit tenues en grille, puis celle qu'on regarde : le héros animé, son effet, sa condition.
+## Les personnages en grille, puis celle qu'on regarde : le héros animé, son effet, sa condition.
 func _tenues() -> void:
 	if look == "":
 		look = Game.skin
 	var g := GridContainer.new()
-	g.columns = 8 if ui.landscape else 4
+	g.columns = 8 if ui.landscape else 7
 	g.size_flags_horizontal = SIZE_SHRINK_CENTER
-	g.add_theme_constant_override("h_separation", 12 if not ui.landscape else 2)
+	g.add_theme_constant_override("h_separation", 2)
 	for id: String in Data.SKINS:
 		var own := Game.skins.has(id)
-		var b := Style.touch(Vector2(76 if not ui.landscape else 44, 62), func() -> void:
+		var b := Style.touch(Vector2(48 if not ui.landscape else 44, 62), func() -> void:
 			look = id
 			rebuild())
 		var t := Style.tile("portrait_" + _worn_look(id), 44)
