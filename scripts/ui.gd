@@ -4,7 +4,7 @@ extends Control
 ## rubans, butin, bulle et flèche de la petite lanterne qui guide.
 
 const NAV := ["entrainement", "techniques", "equipement", "percee", "royaume", "quetes", "invocation"]
-const NAMES := {"entrainement": "Entraîner", "techniques": "Techniques", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Héros", "tenues": "Persos", "presence": "Présence", "carte": "Carte"}
+const NAMES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "presence": "Présence", "carte": "Carte", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître"}
 const SLOT := 42.0
 
 var battle: Battle
@@ -23,7 +23,9 @@ var auto: Button
 var left_btn: Button
 var right_btn: Button
 var boss_btn: Button
-var slots := {}
+var slots: Array[Control] = []       ## les six pouvoirs équipés
+var own: Button                      ## pouvoir propre au personnage
+var cut := {"id": "", "t": 9.0}      ## bandeau du pouvoir propre
 var dots := {}
 var flee_btn: Button
 var shade := ColorRect.new()         ## assombrit le combat derrière un panneau
@@ -45,8 +47,10 @@ var tex := {}
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	for n: String in ["or", "jade", "tome", "or_p", "jade_p", "tome_p", "pt_crane", "filet", "fleche", "horloge", "fermer", "auto", "anneau", "voile", "onde", "point", "sceau", "queue", "ruban_rouge", "pt_deplacer", "pt_repeter", "pt_avancer", "pt_menu"]:
+	for n: String in ["or", "jade", "tome", "or_p", "jade_p", "tome_p", "pt_crane", "filet", "fleche", "horloge", "fermer", "auto", "anneau", "voile", "onde", "point", "sceau", "queue", "ruban_rouge", "pt_deplacer", "pt_repeter", "pt_avancer", "pt_menu", "case", "braise_p"]:
 		tex[n] = load("res://assets/ui/%s.png" % n)
+	for id: String in Data.SPELLS:
+		tex["spell_" + id] = load("res://assets/ui/spell_%s.png" % id)
 	tex.lanterne = load("res://assets/sprites/lanterne_bulle_idle.png")
 	tex.rayons = load("res://assets/fx/rayons.png")
 	shade.color = Color(0.02, 0.01, 0.03, 0.0)
@@ -82,22 +86,38 @@ func _ready() -> void:
 	Game.lettered.connect(func() -> void:
 		Son.joue("lettre")
 		_show("annonce", Big.text(floorf(Game.best_hit / 3.0) * 3.0), "Tes coups gagnent une lettre !", "obj_arme_5", 2.4))
-	battle.boss_started.connect(func() -> void: _show("encre", "GARDIEN", Data.ENEMIES[battle.boss.kind].name, "", 1.5))
+	battle.boss_started.connect(func() -> void:
+		if Game.trial == "tour":
+			if shows.is_empty():
+				_show("encre", "ÉTAGE %d" % Game.trial_level.tour, Data.ENEMIES[battle.boss.kind].name, "", 0.9)
+		else:
+			_show("encre", "GARDIEN", Data.ENEMIES[battle.boss.kind].name, "", 1.5))
+	battle.floor_cleared.connect(func(f: int, g: Array) -> void:
+		_loot("jade", "Jade +%d" % g[0])
+		if g[1] > 0:
+			shows.clear()
+			Son.joue("victoire")
+			_loot("braise", "Braises +%d" % g[1])
+			_show("or", "Étage %d" % f, "+%d jade, +%d braises" % g, "", 1.8))
+	battle.signed.connect(func(id: String) -> void: cut = {"id": id, "t": 0.0})
 	battle.boss_ended.connect(func(won: bool) -> void:
 		if won:
 			Son.joue("victoire")
 			_show("or", "Étape réussie", "Chapitre %d, étape %d" % [Data.chapter_of(Game.stage - 1) + 1, Game.stage - 1], "", 2.0)
-			_loot("jade", "Jade +10")
+			if Game.fresh:
+				_loot("jade", "Jade +10")
 			for id: String in Data.UPGRADES:
-				if Game.stage == Game.best and Data.UPGRADES[id].stage == Game.stage:
+				if Game.fresh and Data.UPGRADES[id].stage == Game.stage:
 					_show("annonce", Data.UPGRADES[id].name, "Entraînement débloqué", "obj_" + Data.UPGRADES[id].icon, 2.6)
 			for id: String in Data.SPELLS:
-				if Game.stage == Game.best and Data.SPELLS[id].stage == Game.stage:
-					_show("annonce", Data.SPELLS[id].name, "Technique débloquée", "spell_" + id, 2.6)
+				if Game.fresh and Data.SPELLS[id].stage == Game.stage:
+					_show("annonce", Data.SPELLS[id].name, "Pouvoir débloqué", "spell_" + id, 2.6)
 		else:
 			announce("Le gardien t'échappe", "Renforce-toi, puis défie-le de nouveau"))
 	battle.trial_ended.connect(func(won: bool, r: String) -> void:
-		if won:
+		if battle.trial_kind == "tour":
+			announce("Étage %d" % Game.trial_level.tour, "La tour t'attendra ici")
+		elif won:
 			reward("Épreuve réussie", battle.trial_kind, "%s %s" % [r, battle.trial_kind], 3.0)
 		else:
 			announce("Épreuve manquée", "Reviens plus fort"))
@@ -192,6 +212,8 @@ func _draw_banner() -> void:
 	banner.draw_style_box(Style.box("p_panneau"), Rect2(2, 4, 334, 68 if b else 56))
 	if b:
 		var d := Data.ENEMIES[b.kind].name as String
+		if Game.trial == "tour":
+			d = "Étage %d, %s" % [Game.trial_level.tour, d]
 		Style.write(banner, Vector2(48, 23), d, "moyen", Color("ffb48a"), HORIZONTAL_ALIGNMENT_CENTER, 278.0)
 		Style.bar(banner, Rect2(48, 30, 278, 17), b.hp / b.hp_max, Color("e8383a"), 10)
 		Style.write(banner, Vector2(48, 42), "%s / %s" % [Big.text(b.unit + Big.of(maxf(0.0, b.hp))) if b.hp > 0.0 else "0", Big.text(b.unit + Big.of(b.hp_max))], "cerne", Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, 278.0)
@@ -230,9 +252,9 @@ func _emblem(id: String, w: float, n: String) -> Button:
 
 func _build_side() -> void:
 	var i := 0
-	for id: String in ["presence", "heros", "tenues"]:
+	for id: String in ["presence", "missions", "talents", "heros", "tenues"]:
 		var b := _emblem(id, 50, "cerne")
-		b.position = Vector2(0, i * 56)
+		b.position = Vector2(0, i * 54)
 		side.add_child(b)
 		i += 1
 
@@ -261,19 +283,23 @@ func _build_low() -> void:
 		Style.write(quest, Vector2(48, 28), "Toucher pour recevoir" if done else q.text, "gras", Style.VERT if done else Style.PALE)
 		Style.bar(quest, Rect2(48, 33, 194, 7), float(Game.quest_progress()) / q.n, Color("4fc35a") if done else Color("4a8ae0")))
 	low.add_child(quest)
-	var i := 0
-	for id: String in Data.SPELLS:
+	for i in Data.SLOTS:
 		var s := Style.touch(Vector2(SLOT, SLOT), func() -> void:
-			if Game.spell_unlocked(id) and not Game.auto:
-				battle.cast_by_hand(id)
+			if Game.spell_unlocked(Game.loadout[i]) and not Game.auto:
+				battle.cast_by_hand(Game.loadout[i])
 			else:
-				sheet.open("techniques"))
+				sheet.aim(i))
 		s.position = Vector2(i * (SLOT + 5), 0)
-		var icon: Texture2D = load("res://assets/ui/spell_%s.png" % id)
-		s.draw.connect(func() -> void: _draw_slot(s, id, icon))
-		slots[id] = s
+		s.draw.connect(func() -> void: _draw_slot(s, Game.loadout[i]))
+		slots.append(s)
 		low.add_child(s)
-		i += 1
+	own = Style.touch(Vector2(48, 48), func() -> void:
+		if Game.auto:
+			sheet.open("tenues")
+		else:
+			battle.cast_by_hand(Battle.SIGN))
+	own.draw.connect(_draw_own)
+	low.add_child(own)
 	auto = Style.touch(Vector2(50, 50), func() -> void:
 		Game.auto = not Game.auto
 		dirty = true)
@@ -284,21 +310,42 @@ func _build_low() -> void:
 	low.add_child(auto)
 
 
-func _draw_slot(s: Control, id: String, icon: Texture2D) -> void:
-	var d: Dictionary = Data.SPELLS[id]
+func _draw_slot(s: Control, id: String) -> void:
 	var r := Rect2(0, 0, SLOT, SLOT)
 	if not Game.spell_unlocked(id):
 		s.draw_style_box(Style.box("p_verrou"), r)
-		Style.write(s, Vector2(0, 25), "Ét. %d" % d.stage, "texte", Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, SLOT)
+		Style.write(s, Vector2(0, 25), "Vide" if id == "" else "Ét. %d" % Data.SPELLS[id].stage, "texte", Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, SLOT)
 		return
 	s.draw_style_box(Style.box("case"), r)
-	s.draw_texture(icon, Vector2(2, 2))
+	s.draw_texture(tex["spell_" + id], Vector2(2, 2))
 	var cd: float = battle.cooldowns[id]
+	var c := Data.tint(id)
 	if cd > 0.0:
-		Style.frame(s, tex.voile, 25, ceili(24.0 * cd / d.cd), Vector2(2, 2))
+		Style.frame(s, tex.voile, 25, ceili(24.0 * cd / Game.cooldown(id)), Vector2(2, 2))
 		Style.write(s, Vector2(0, 26), ("%.1f" % cd).replace(".", ","), "moyen", Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, SLOT)
 	elif not Game.auto and fmod(battle.clock, 0.6) < 0.4:
-		s.draw_rect(Rect2(1.5, 1.5, SLOT - 3, SLOT - 3), d.color, false, 1.0)
+		s.draw_rect(Rect2(1.5, 1.5, SLOT - 3, SLOT - 3), c, false, 1.0)
+	# un trait par pouvoir de la même classe, dès que le bonus est actif
+	var n: int = battle.classes.get(Data.SPELLS[id].cl, 0)
+	if n > 1:
+		for k in mini(n, 3):
+			s.draw_rect(Rect2(SLOT / 2.0 - mini(n, 3) * 5.0 + k * 10.0 + 1.0, SLOT + 2.0, 8, 3), c)
+
+
+## Pouvoir propre : le portrait se remplit pendant la recharge, puis scintille.
+func _draw_own() -> void:
+	var c: Color = Data.SIGNATURES[Game.skin].color
+	var k := battle.sign_cd / Game.signature_cd()
+	own.draw_style_box(Style.box("cadre_4" if k <= 0.0 else "cadre_0", Vector2.ZERO, 6), Rect2(0, 0, 48, 48))
+	own.draw_texture(face.texture, Vector2(3, 3), Color.WHITE if k <= 0.0 else Color(0.62, 0.58, 0.7))
+	if k > 0.0:
+		var h := roundf(42.0 * k)
+		own.draw_rect(Rect2(3, 3, 42, h), Color(Style.NUIT, 0.62))
+		own.draw_rect(Rect2(3, 3.0 + h, 42, 1), c)
+		Style.write(own, Vector2(0, 30), str(ceili(battle.sign_cd)), "moyen", Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, 48.0)
+	else:
+		for i in 4:
+			_twinkle(own, Vector2(6 + 36 * (i % 2), 6 + 36 * (i / 2)), i, c.lightened(0.5))
 
 
 func _tap_quest() -> void:
@@ -316,9 +363,9 @@ func _tap_quest() -> void:
 
 # ---------------------------------------------------------------- vie de l'écran
 func _process(dt: float) -> void:
-	for c: CanvasItem in [banner, quest, auto, left_btn, right_btn, portrait]:
+	for c: CanvasItem in [banner, quest, auto, own, left_btn, right_btn, portrait]:
 		c.queue_redraw()
-	for s: Control in slots.values():
+	for s: Control in slots:
 		s.queue_redraw()
 	front.queue_redraw()
 	low.queue_redraw()
@@ -332,6 +379,7 @@ func _process(dt: float) -> void:
 		g.t += dt
 	rings = rings.filter(func(g: Dictionary) -> bool: return g.t < 0.4)
 	note.t += dt
+	cut.t += dt
 	gain.t += dt
 	talk -= dt
 	if not shows.is_empty():
@@ -368,7 +416,8 @@ func _process(dt: float) -> void:
 	for s: String in Game.worn:
 		forge = forge or Game.best_gear(s) != Game.worn[s]
 	dots = {"entrainement": Game.can_pay(Game.cost_l("atk")), "techniques": skill, "equipement": forge, "percee": Game.can_rank(), "royaume": Game.tries["or"] + Game.tries.jade > 0,
-		"quetes": Game.quest_done(), "invocation": Game.jade >= Data.DRAW_COST * 10, "presence": not Game.day_taken,
+		"quetes": Game.quest_done(), "invocation": Game.jade >= Data.DRAW_COST * 10, "presence": not Game.day_taken, "missions": Game.gifts(),
+		"talents": Game.talent_points() > 0, "renaissance": Data.PERKS.keys().any(func(k: String) -> bool: return Game.braises >= Game.perk_cost(k)),
 		"tenues": Data.SKINS.keys().any(Game.skin_ready)}
 	for b in nav.get_children() + side.get_children():
 		b.queue_redraw()
@@ -446,6 +495,8 @@ func _draw_front() -> void:
 		if talk > 0.0 and low.visible and shows.is_empty() and Game.quest_def().has("dit") and not Game.quest_done():
 			_draw_talk()
 		_draw_guide()
+	if cut.t < 1.1 and low.visible:
+		_draw_cut()
 	if gain.t < 1.4:
 		var a := 1.0 - smoothstep(1.0, 1.4, gain.t)
 		var y: float = (sheet.position.y - 40.0) if sheet.current != "" and not landscape else low.position.y - 40.0
@@ -456,6 +507,28 @@ func _draw_front() -> void:
 		_plate(note.s, cx, y - 14.0, Style.PALE, a, "gras")
 	for g in rings:
 		Style.frame(front, tex.onde, 7, int(g.t / 0.4 * 7.0), g.p - Vector2(32, 32))
+
+
+## Le personnage entre par la gauche avec le nom de son pouvoir.
+func _draw_cut() -> void:
+	var c: Color = Data.SIGNATURES[cut.id].color
+	var a := 1.0 - smoothstep(0.85, 1.1, cut.t)
+	var n: String = Data.SIGNATURES[cut.id].name
+	var w := Style.width(n, "moyen_or") + 78.0
+	var x := roundf(low.position.x - 240.0 * pow(1.0 - minf(1.0, cut.t / 0.16), 3.0))
+	var y := roundf(low.position.y + quest.position.y - (98.0 if gain.t < 1.4 else 62.0))
+	for i in 5:                              # traînées de vitesse
+		var l := 60.0 + 34.0 * ((i * 7) % 4)
+		front.draw_rect(Rect2(x + w - 6.0 + 26.0 * ((i * 3) % 4), y + 6.0 + i * 8.0, l * (1.0 - minf(1.0, cut.t / 0.5)), 2), Color(c, a))
+	var b := Style.box("p_panneau")
+	b.modulate_color.a = a
+	front.draw_style_box(b, Rect2(x, y + 4, w, 40))
+	front.draw_rect(Rect2(x + 4, y + 40, w - 8, 2), Color(c, a))
+	var f := Style.box("cadre_4", Vector2.ZERO, 6)
+	f.modulate_color.a = a
+	front.draw_style_box(f, Rect2(x + 4, y, 48, 48))
+	front.draw_texture(face.texture, Vector2(x + 7, y + 3), Color(1, 1, 1, a))
+	Style.write(front, Vector2(x + 62, y + 29), n, "moyen_or", Color(1, 1, 1, a))
 
 
 ## Message court sur une plaque à sa mesure, centrée sur cx.
@@ -650,10 +723,11 @@ func layout(s: Vector2, ins: Rect2) -> Rect2:
 	low.size = Vector2(lw, 104)
 	low.position = Vector2(roundf((w - lw) / 2.0), nav.position.y - 106.0)
 	quest.position = Vector2(6 * (SLOT + 5) / 2 - 125 - 3, 0)
-	for c: Control in slots.values():
+	own.position = Vector2(lw - 49, -1)
+	for c: Control in slots:
 		c.position.y = 54
 	auto.position = Vector2(lw - 50, 50)
-	side.position = Vector2(s.x - ins.size.x - 54, banner.position.y + 84.0)
+	side.position = Vector2(s.x - ins.size.x - 54, banner.position.y + (64.0 if landscape else 84.0))
 	toast.position = Vector2(0, banner.position.y + 80.0)
 	toast.size = Vector2(w, 40)
 	toast_sub.position = toast.position + Vector2(0, 30)

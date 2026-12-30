@@ -10,52 +10,65 @@ func _ready() -> void:
 	Game.best = 14
 	Game.farming = false
 	Game.level = 24
-	Game.quest = 11
+	Game.quest = 16
+	Game.peak = 62
+	Game.peak_level = 90
+	Game.loadout = ["feu", "foudre", "lune", "", "", ""]
+	Game.trial_level.tour = 9
 	Game.levels = {"atk": 66, "hp": 90, "spd": 14, "crit": 14, "rec": 10}
 	seed(5)
 	var m: Control = load("res://scenes/main.tscn").instantiate()
 	add_child(m)
-	await _wait(4.5)
-	m.ui.sheet.open("invocation")
-	await _wait(0.8)
-	m.ui.sheet._roll("gear", 30)
-	await _wait(2.2)
-	m.ui.sheet.won.queue_free()
-	m.ui.sheet.open("equipement")
-	await _wait(0.6)
-	for s: String in Data.GEAR:
-		Game.wear(s, Game.best_gear(s))
-	m.ui.sheet.rebuild()
-	await _wait(1.0)
-	Game.skins.dragon = 1
-	m.ui.sheet.open("tenues")
-	await _wait(0.7)
-	Game.wear_skin("dragon")
-	m.ui.sheet.look = "dragon"
-	m.ui.sheet.rebuild()
-	await _wait(1.6)
-	m.ui.sheet.open("entrainement")
-	for i in 5:
-		await _wait(0.25)
-		Game.buy("atk", 1)
-	m.ui.sheet.close()
-	Game.equip("guandao")
-	Game.skins.braise = 1
-	Game.skin = "braise"
-	Game.stage = 16
-	Game.best = 16
-	Game.travelled.emit()
-	await _wait(4.0)
-	Game.equip("baton")
-	Game.skins.lune = 1
-	Game.skin = "lune"
-	Game.stage = 22
-	Game.best = 22
-	Game.levels.atk = 104
-	Game.travelled.emit()
-	await _wait(3.0)
-	Game.kills = Data.KILLS_PER_STAGE
+	var ui: Ui = m.ui
+	Game.auto = true
 	await _wait(5.0)
+	for id: String in ["tornade", "pilier", "soleil"]:          # trois du feu et des astres : deux bonus
+		ui.sheet.spell = id
+		ui.sheet.place = 3 + ["tornade", "pilier", "soleil"].find(id)
+		ui.sheet.open("techniques")
+		await _wait(0.7)
+		Game.equip_spell(id, ui.sheet.place)
+		ui.sheet.rebuild()
+		await _wait(0.8)
+	ui.sheet.close()
+	await _wait(5.0)
+	ui.sheet.open("talents")
+	for id: String in ["0_0", "0_0", "0_0", "0_1", "0_1", "0_1", "0_2", "1_0", "1_0", "1_0", "1_1"]:
+		ui.sheet.node = id
+		Game.learn(id)
+		ui.sheet.rebuild()
+		await _wait(0.25)
+	await _wait(0.7)
+	ui.sheet.close()
+	for l: Array in [["duelliste", "jian"], ["long", "guandao"], ["pretresse", "baton"], ["selene", "jian"]]:
+		Game.skins[l[0]] = 1
+		Game.skin = l[0]
+		Game.equip(l[1])
+		ui.battle.sign_cd = 0.8
+		await _wait(3.6)
+	Game.kills = 0
+	Game.today.kill = 500
+	ui.sheet.open("missions")
+	await _wait(1.8)
+	ui.sheet.open("royaume")
+	await _wait(1.0)
+	ui.battle.start_trial("tour")
+	ui.sheet.close()
+	await _wait(8.0)
+	ui.battle.hero.hp = 0.001
+	Game.levels.hp = 0
+	while Game.trial != "" or ui.battle.boss != null:
+		await _wait(0.1)
+	Game.best = 62
+	Game.braises = 0
+	await _wait(1.5)
+	ui.sheet.open("renaissance")
+	await _wait(1.8)
+	var n := Game.be_reborn()
+	ui.sheet.close()
+	ui.battle.celebrate()
+	ui.reward("Renaissance", "braise", "%d braises" % n)
+	await _wait(2.5)
 	get_tree().quit()
 
 

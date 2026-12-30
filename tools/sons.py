@@ -272,6 +272,14 @@ def bruits():
     r["porter"] = melange((metal(.35, 1250, .08), .02, .5), (coup(.12, 300, 120, .035), 0, .8), (souffle(.12, 900, 2600), 0, .4))
     r["invocation"] = echo(melange((souffle(.7, 350, 4200, .7, 1.), 0, .5), *notes("guzheng", (62, 64, 66, 69, 71, 74, 76, 78, 81, 83, 86), .045, .5), (frappe("cloche"), .5, .3)), .8)
     r["rare"] = echo(melange((metal(1.2, 1175, .5, ((1, 1), (2, .4), (3.01, .3), (4.2, .15))), 0, .5), *notes("dizi", (81, 86, 90), .09, .4, .15), (gong(1.8, 146), 0, .4)), .9)
+    # pouvoirs ajoutés et pouvoirs propres
+    t = temps(1.5); vent = bruit(len(t), 260, 1500, 11) * (.55 + .45 * np.sin(TAU * 2.6 * t)) + .5 * bruit(len(t), 1200, 4200, 12) * (.5 + .5 * np.sin(TAU * 2.6 * t + 1.2))
+    r["vent"] = melange((bords(vent, .2, .6), 0, 1.), (souffle(1.0, 300, 1500, .4, 1.1), 0, .5))
+    r["vague"] = echo(melange((bords(bruit(int(1.3 * SR), 180, 2600, 13) * np.linspace(0, 1, int(1.3 * SR)) ** 1.5, .1, .5), 0, .8), (explose(.8, 4200, .3, 14), .75, .9), (coup(.6, 120, 45, .2), .75, .6)), .6)
+    r["seisme"] = melange((explose(1.1, 1300, .4, 15), 0, .8), (coup(1.0, 110, 30, .34), 0, 1.), (explose(.4, 3000, .1, 16), .22, .35), (explose(.4, 2500, .1, 17), .4, .25))
+    r["signature"] = echo(melange((souffle(.5, 260, 3800, .7, 1.1), 0, .6), (gong(1.8, 123), .3, .6), (frappe("grand"), .3, .9), *[(INSTR["pipa"](m, .4), .3 + .035 * i, .45) for i, m in enumerate((62, 69, 74, 81))]), .7)
+    r["soin"] = echo(melange(*notes("guzheng", (69, 73, 76, 81, 85), .07, .55), *notes("xiao", (81,), .1, .35, .6)), .9)
+    r["tictac"] = echo(melange(*[(frappe("bois"), .16 * i, .5 + .1 * (i % 2)) for i in range(4)], (metal(1.0, 1318, .4, ((1, 1), (2.76, .4), (5.4, .2))), .64, .7)), .6)
     return r
 
 

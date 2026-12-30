@@ -17,8 +17,12 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 | Contrôler les règles | `godot --headless --path . res://tests/sim.tscn -- regles` |
 | Mesurer le rythme (aussi `baton`, `guandao`) | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- jian 700` |
 | Vérifier la progression sans fin | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- infini 2000` |
+| Mesurer la progression avec renaissances | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- infini 500 renaissance` |
+| Mesurer les dégâts des pouvoirs | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- pouvoirs equipes` (ou `propres`) |
+| Contrôler l'interface au doigt | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- ecran` |
 | Jouer la défaite | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- jian 90 30` |
 | Captures d'écran | `godot --path . --fixed-fps 60 --resolution 1170x2532 res://tests/capture.tscn -- DOSSIER ÉTAPE SECONDES` |
+| Photographier chaque pouvoir | la même, suivie de `pouvoirs` ou `propres` et, au besoin, des noms voulus |
 | Ramener une image générée à ses vrais pixels | `python3 tools/generation.py image.png art/generes/nom.png` |
 | Refaire les personnages | `python3 tools/heros.py [nom...]` |
 | Ajouter un personnage depuis une image 1024 | `python3 tools/heros.py --image nom image.png` |
@@ -30,6 +34,7 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 | Refaire musiques et bruitages | `python3 tools/sons.py [musique\|bruits] [nom...]` (demande `ffmpeg`) |
 | Refaire les polices | `python3 tools/police.py` |
 | Refaire l'interface (cadres, boutons, rubans, icônes) | `node tools/icones.js && python3 tools/interface.py` |
+| Refaire les icônes des pouvoirs, classes, tour, braises | `python3 tools/icones.py` |
 | Refaire effets et paysages en pixels | `PIXELFX=/chemin/pixelfx python3 tools/effets.py` |
 | Repeindre les modèles lisses dans `art/lisse/` | `python3 tools/decor.py`, `tools/coups.py`, `tools/peinture.py` |
 | Voir tous les personnages sur une planche | `python3 tools/planche.py planche.png` |
@@ -49,7 +54,7 @@ L'interface est dessinée dans une petite image (390 unités de large en portrai
 
 ## Dessins
 
-- `art/generes/` : dessins créés avec le modèle Anima et un LoRA pixel art, ramenés à leurs vrais pixels par `tools/generation.py` : héros, armes tenues, monstres, boss, équipement, techniques, menus.
+- `art/generes/` : dessins créés avec le modèle Anima et un LoRA pixel art, ramenés à leurs vrais pixels par `tools/generation.py` : héros, armes tenues, monstres, boss, équipement, premiers pouvoirs, menus.
 - `tools/chibi.py` réduit chaque dessin à une trentaine de pixels (grosse tête, corps court), l'anime à cette taille, puis ajoute un contour. Les gardiens géants ont leurs planches (`_g`). Après un changement, reporter `origin` et `geant`, affichés par l'outil, dans `scripts/data.gd`.
 - `tools/heros.py` anime les personnages jouables en pixels fins, avec les trois armes, à partir d'un dessin complet `art/generes/perso_<nom>.png` (128x128, profil droit, bras avant tendu). Une pose différente de celle du voyageur se décrit dans la table `R` : pieds, cou, contour du bras avant, épaule, main, parties qui flottent.
 - Ajouter un personnage : `--image nom image.png`, une ligne dans `R`, une dans `SKINS` (`scripts/data.gd`), puis `python3 tools/heros.py nom`.
@@ -66,6 +71,18 @@ L'interface est dessinée dans une petite image (390 unités de large en portrai
 ## Crédits
 
 Personnages, équipement et icônes générés avec Anima à partir de descriptions originales, puis réduits, retouchés et animés pour ce jeu. Décors et interface dessinés pour ce jeu. Une partie des effets et les capitales des polices viennent de [pixelfx](https://github.com/patch-gg/pixelfx), de Patch et Hugo Duprez (MIT, voir `LICENCES.md`).
+
+## Pouvoirs et progression
+
+Tout se règle dans `scripts/data.gd` :
+
+- `SPELLS` : 21 pouvoirs, trois par classe, ouverts par l'étape la plus haute atteinte ; six se portent à la fois. Leur geste est dans `scripts/pouvoirs.gd` (`lance`), les six premiers dans `scripts/battle.gd`.
+- `CLASSES` : bonus à deux puis trois pouvoirs de la même classe. `HARMONIE` : bonus pour six classes différentes.
+- `SIGNATURES` : un pouvoir propre par personnage de `SKINS`, geste dans `Pouvoirs.signature`.
+- `TALENTS` : trois branches, un point par niveau ; la dernière case de chaque branche n'a pas de limite.
+- `REBIRTH`, `PERKS` : étape minimale et bonus permanents de la renaissance. Objets, pouvoirs, talents, personnages et jade restent.
+- `TOWER`, `FLOOR_JADE`, `FLOOR_BIG` : difficulté et gains de la tour, gros lot tous les dix étages.
+- `MISSIONS`, `FEATS` : missions du jour et succès, payés en jade.
 
 ## Progression sans fin
 

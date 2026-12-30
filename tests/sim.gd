@@ -10,7 +10,7 @@ func _fresh() -> void:
 	Game.save_enabled = false
 	Game.offline = {}
 	for k: String in Game.KEYS:
-		Game.set(k, _start[k].duplicate(true) if _start[k] is Dictionary else _start[k])
+		Game.set(k, _start[k].duplicate(true) if _start[k] is Dictionary or _start[k] is Array else _start[k])
 	Game.trial = ""
 
 
@@ -33,7 +33,11 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 	if a[0] == "infini":
-		_endless(int(a[1]))
+		_endless(int(a[1]), float(a[3]) if a.size() > 3 else 600.0 if a.has("renaissance") else 0.0)
+		get_tree().quit()
+		return
+	if a[0] == "pouvoirs":
+		await _powers(a)
 		get_tree().quit()
 		return
 	if a[0] == "ecran":
@@ -102,11 +106,65 @@ func _play(b: Battle, t: float) -> void:
 			Game.forge(k)
 		for k: String in Game.skills:
 			Game.train_skill(k)
+	for i in 3:
+		while Game.learn("%d_%d" % [i, clampi(range(5).filter(func(k: int) -> bool: return Game.can_learn("%d_%d" % [i, k])).max() if range(5).any(func(k: int) -> bool: return Game.can_learn("%d_%d" % [i, k])) else 0, 0, 4)]):
+			pass
+	for m: String in Game.missions() + ["all"]:
+		Game.claim_mission(m)
+	for m: String in Data.FEATS:
+		Game.claim_feat(m)
 	if fmod(t, 40.0) < 0.5:
 		for id: String in Data.TRIALS:
 			b.start_trial(id)
 	if Game.farming and fmod(t, 20.0) < 0.5:
 		b.retry_boss()
+
+
+## Chaque pouvoir lancé une fois sur douze monstres, puis sur un gardien : dégâts en multiples de l'attaque.
+func _powers(a: Array) -> void:
+	Game.options.chiffres = false
+	Game.auto = false
+	Game.peak = 100
+	Game.loadout = ["", "", "", "", "", ""]
+	add_child(load("res://scenes/main.tscn").instantiate())
+	var b: Battle = get_child(0).battle
+	var ids: Array = Data.SPELLS.keys() if a.has("equipes") else Data.SKINS.keys()
+	var out := {}
+	for id: String in ids:
+		out[id] = []
+		for solo: bool in [false, true]:
+			for e in b.enemies:
+				e.dead = true
+			b.boss = null
+			b.hero.position = Vector2(0, 560)
+			var l: Array[Actor] = []
+			for i in 1 if solo else 12:
+				var e := b._place("taureau" if solo else "loup", b.hero.position + Vector2.from_angle(TAU * i / 12.0 * 5.0) * (60.0 + 10.0 * i), 1.0, 1e7)
+				l.append(e)
+			if solo:
+				b.boss = l[0]
+				b.boss.boss = true
+			b.boss_time = 99.0
+			b.pause = 99.0
+			b.buff.atk = 0.0
+			if a.has("equipes"):
+				b._release(id)
+			else:
+				Game.skins[id] = 1
+				Game.skin = id
+				b.pouvoirs.signature(id, 1.0)
+			for f in 200:
+				b.busy = 1.0
+				b.pause = 99.0
+				b.hero.hp = b.hero.hp_max
+				await get_tree().process_frame
+			var sum := 0.0
+			for e in l:
+				sum += (1e7 - e.hp) * Big.val(e.unit - 1.0)
+			out[id].append(sum / 1.1)
+	for id: String in ids:
+		var cd: float = Data.SPELLS[id].cd if a.has("equipes") else Data.SIGNATURE_CD
+		print("%-10s foule %6.1f (%5.1f/s)   gardien %5.1f (%4.1f/s)" % [id, out[id][0], out[id][0] / cd, out[id][1], out[id][1] / cd])
 
 
 ## Fichiers, réglages et enchaînement des musiques.
@@ -220,6 +278,7 @@ func _rules() -> void:
 	# tenues : condition, prix, effet
 	check(not Game.take_skin("braise") and not Game.take_skin("renard"), "tenue refusée sans la condition")
 	Game.rank = 4
+	Game.peak_rank = 4
 	Game.jade = 650.0
 	atk = Game.attack_l()
 	check(Game.take_skin("braise") and is_equal_approx(Game.attack_l() - atk, Big.of(1.6)) and Game.jade == 650.0, "tenue gagnée : attaque x1,6")
@@ -240,15 +299,132 @@ func _rules() -> void:
 	check(Game.claim_quest() == 30 and Game.quest == 1, "quête payée une fois")
 	Game.travel(99)
 	check(Game.stage == Game.best, "pas de voyage au-delà de l'étape atteinte")
+	_rules_new()
+
+
+## Pouvoirs, classes, talents, renaissance, tour, missions, succès.
+func _rules_new() -> void:
+	_fresh()
+	var cl := {}
+	for id: String in Data.SPELLS:
+		cl[Data.SPELLS[id].cl] = cl.get(Data.SPELLS[id].cl, 0) + 1
+	check(Data.SPELLS.size() == 21 and cl.size() == 7 and cl.values().all(func(n: int) -> bool: return n == 3), "21 pouvoirs, trois par classe")
+	check(Data.SIGNATURES.keys() == Data.SKINS.keys(), "un pouvoir propre par personnage")
+	check(not Game.equip_spell("soleil", 0) and Game.loadout[0] == "feu", "pouvoir verrouillé refusé")
+	Game.peak = 100
+	var a := Game.attack_l()
+	check(Game.harmony() and is_equal_approx(Game.boost("atk"), 0.2), "harmonie : six classes, +20 %")
+	Game.equip_spell("tornade", 1)
+	check(Game.class_count("feu") == 2 and is_equal_approx(Game.attack_l() - a, Big.of(1.25 / 1.2)), "deux pouvoirs de feu : attaque +25 %")
+	Game.equip_spell("feu", 3)
+	check(Game.loadout == ["eau", "tornade", "lune", "feu", "lames", "ombre"], "pouvoir déjà équipé : les cases s'échangent")
+	Game.equip_spell("soleil", 0)
+	Game.equip_spell("etoiles", 4)
+	check(Game.class_count("astre") == 3 and is_equal_approx(Game.cooldown("feu"), 6.0 * 0.8), "trois pouvoirs des astres : recharge -20 %")
+	Game.drop_spell("feu")
+	check(Game.loadout[3] == "" and Game.class_count("feu") == 1, "pouvoir retiré, case vide")
+	# talents
+	_fresh()
+	check(not Game.learn("0_0"), "pas de talent sans point")
+	Game.peak_level = 30
+	a = Game.attack_l()
+	check(not Game.learn("0_1") and Game.learn("0_0") and is_equal_approx(Game.attack_l() - a, Big.of(1.05)), "talent : ordre respecté, attaque +5 %")
+	for i in 20:
+		Game.learn("0_0")
+	check(Game.talent("0_0") == 10 and Game.talent_points() == 19 and Game.learn("0_1"), "talent plein à 10, suivant ouvert")
+	Game.forget_talents()
+	check(Game.talent_points() == 29, "points rendus")
+	# renaissance
+	Game.stage = 60
+	Game.best = 60
+	Game.peak = 60
+	Game.rank = 5
+	Game.peak_rank = 5
+	Game.levels.atk = 200
+	Game.gold = 1e6
+	Game.jade = 77.0
+	Game.gear = {"arme_2": {"l": 3, "n": 1}}
+	var b := Game.be_reborn()
+	check(b == Game.braises_for(60) and Game.stage == 1 and Game.best == 1 and Game.levels.atk == 0 and Game.rank == 0 and Game.purse == Big.ZERO, "renaissance : %d braises, tout repart" % b)
+	check(Game.jade == 77.0 and Game.gear.arme_2.l == 3 and Game.spell_unlocked("soleil") and Game.trained("rec"), "objets, jade et pouvoirs gardés")
+	check(Game.be_reborn() == 0, "pas deux renaissances de suite")
+	a = Game.attack_l()
+	check(Game.buy_perk("atk") and is_equal_approx(Game.attack_l() - a, Big.of(1.5)) and Game.braises == b - 1, "braise dépensée : attaque x1,5")
+	Game.braises = 100
+	Game.buy_perk("elan")
+	Game.buy_perk("elan")
+	check(Game.start_stage() == 11, "élan : départ à l'étape 11")
+	Game.best = 1
+	Game.stage = 1
+	var j := Game.jade
+	Game.next_stage()
+	check(not Game.fresh and Game.jade == j, "pas de jade pour une étape déjà connue")
+	# tour
+	Game.trial = "tour"
+	Game.trial_level.tour = 10
+	check(Game.fight_stage() == 10 + Data.TOWER and Game.can_enter("tour"), "tour : étage 10")
+	var br := Game.braises
+	check(Game.climb() == [105, 2] and Game.trial_level.tour == 11 and Game.braises == br + 2, "étage 10 : 105 jade et 2 braises")
+	Game.trial = ""
+	# missions et succès
+	_fresh()
+	Game.new_day()
+	var l := Game.missions()
+	check(l.size() == 5 and l == Game.missions(), "cinq missions, stables dans la journée")
+	check(Game.claim_mission(l[0]) == 0, "mission inachevée non payée")
+	for k: String in l:
+		Game.count(k, Data.MISSIONS[k].n)
+	var won := 0
+	for k: String in l:
+		won += Game.claim_mission(k) + Game.claim_mission(k)
+	won += Game.claim_mission("all") + Game.claim_mission("all")
+	check(won == 5 * Data.MISSION_JADE + Data.MISSIONS_ALL, "missions payées une fois : %d jade" % won)
+	Game.day = "2000-01-01"
+	Game.new_day()
+	check(Game.today.values().max() == 0 and not Game.today_done.all, "missions remises à zéro le lendemain")
+	Game.stats.kill = 1200
+	check(Game.claim_feat("kill") == 50 and Game.claim_feat("kill") == 100 and Game.claim_feat("kill") == 0, "succès : deux paliers, puis attente")
+	Game.feats.kill = 6
+	check(Game.feat_goal("kill") == 200000, "succès sans fin : le dernier palier double")
+	Game.feats.skin = 5
+	check(Game.feat_goal("skin") == 0 and not Game.feat_ready("skin"), "succès fini")
+	# sauvegarde des nouveautés
+	var had := FileAccess.get_file_as_string(Game.SAVE) if FileAccess.file_exists(Game.SAVE) else ""
+	Game.save_enabled = true
+	Game.peak = 80
+	Game.peak_level = 40
+	Game.braises = 12
+	Game.perks.or = 3
+	Game.talents = {"1_0": 4}
+	Game.loadout = ["soleil", "", "feu", "eau", "lune", "ombre"]
+	Game.trial_level.tour = 23
+	Game.save_game()
+	_fresh()
+	Game.load_game()
+	check(Game.peak == 80 and Game.braises == 12 and Game.perks.or == 3 and Game.talents == {"1_0": 4} and Game.loadout == ["soleil", "", "feu", "eau", "lune", "ombre"] and Game.trial_level.tour == 23 and Game.feats.kill == 6 and typeof(Game.braises) == TYPE_INT, "nouveautés relues")
+	var f := FileAccess.open(Game.SAVE, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"v": 3, "purse": 9.0, "stage": 30, "best": 30, "level": 25, "rank": 3, "quest": 14, "loadout": ["feu", "feu", "zzz", 4, null], "talents": {"9_9": 4, "x": 1, "0_1": 99}, "feats": {"zzz": 1}, "perks": {"atk": -4}, "time": Game.now()}))
+	f.close()
+	_fresh()
+	Game.load_game()
+	check(Game.quest == 16 and Game.peak == 30 and Game.peak_level == 25 and Game.loadout == ["feu", "", "", "", "", ""] and Game.perks.atk == 0 and Game.feats.is_empty(), "sauvegarde de la version 3 : quête décalée, valeurs folles écartées")
+	Game.save_enabled = false
+	DirAccess.remove_absolute(Game.SAVE)
+	if had != "":
+		f = FileAccess.open(Game.SAVE, FileAccess.WRITE)
+		f.store_string(had)
+		f.close()
+	_fresh()
 
 
 ## Des milliers d'étapes, sans affichage : même joueur, sans équipement ni jade. Mesure le rythme et cherche les murs.
-func _endless(goal: int) -> void:
+## again : renaît quand une étape résiste plus de tant de secondes ; 0 pour jamais.
+func _endless(goal: int, again: float) -> void:
 	var t := 0.0
 	var worst := 0.0
 	var since := 0.0
 	var ranks := ""
-	while Game.stage < goal and since < 24.0 * 3600.0:
+	while Game.peak < goal and since < 24.0 * 3600.0:
 		# achats : toujours le moins cher
 		for i in 400:
 			var c := "atk" if Game.levels.atk <= Game.levels.hp else "hp"
@@ -259,6 +435,19 @@ func _endless(goal: int) -> void:
 				break
 		while Game.rank_up():
 			pass
+		for i in 3:
+			for k in [4, 3, 2, 1, 0]:
+				while Game.learn("%d_%d" % [i, k]):
+					pass
+		# renaître quand l'étape résiste, si cela rapporte assez
+		if again > 0.0 and since > again and Game.can_be_reborn() and Game.braises_for(Game.best) * 2 > Game.braises_spent():
+			Game.be_reborn()
+			since = 0.0
+			while true:
+				var l := ["elan", "xp", "or", "hp", "atk"]
+				l.sort_custom(func(x: String, y: String) -> bool: return Game.perk_cost(x) < Game.perk_cost(y))
+				if not Game.buy_perk(l[0]):
+					break
 		var hit := Game.attack_l() + Big.of(1.0 + Game.crit_chance() * (Game.crit_power() - 1.0))
 		var dps := Big.val(minf(9.0, hit - Game.foe_hp_l())) * (Game.attack_speed() + 2.2)
 		var rate := minf(2.2, dps * 2.0)
@@ -274,15 +463,17 @@ func _endless(goal: int) -> void:
 			Game.add_xp(Game.foe_xp() * 10.0)
 			Game.stage += 1
 			Game.best = Game.stage
+			var record := Game.best > Game.peak
+			Game.peak = maxi(Game.peak, Game.best)
 			worst = maxf(worst, since + dt)
 			since = 0.0
-			if Game.stage in [10, 20, 30, 50, 75, 100, 200, 300, 500, 1000, 2000, 5000, 10000]:
-				ranks += "\n  étape %d : %.1f h, niveau %d, rang %d, coup %s, plus longue attente %.0f min" % [Game.stage, (t + dt) / 3600.0, Game.level, Game.rank, Big.text(hit), worst / 60.0]
+			if record and Game.stage in [10, 20, 30, 50, 60, 75, 100, 150, 200, 300, 500, 1000, 2000, 5000, 10000]:
+				ranks += "\n  étape %d : %.1f h, niveau %d, rang %d, coup %s, plus longue attente %.0f min, %d renaissances" % [Game.stage, (t + dt) / 3600.0, Game.level, Game.rank, Big.text(hit), worst / 60.0, Game.births]
 				worst = 0.0
 		else:
 			since += dt
 		t += dt
-	check(Game.stage >= goal and is_finite(Game.purse) and is_finite(Game.attack_l()), "infini : étape %d%s" % [Game.stage, ranks])
+	check(Game.peak >= goal and is_finite(Game.purse) and is_finite(Game.attack_l()), "infini : étape %d%s" % [Game.peak, ranks])
 
 
 ## Vrais appuis à l'écran, en portrait puis en paysage.
@@ -318,6 +509,7 @@ func _screen() -> void:
 			for b: Control in ui.sheet.find_children("*", "Button", true, false):
 				out += int(b.is_visible_in_tree() and b.get_global_rect().end.x > ui.size.x + 0.5)
 		check(out == 0, "fiches des personnages dans l'écran")
+		await _new_panels(ui)
 		ui.sheet.close()
 		await _frames(4)
 		var auto := Game.auto
@@ -338,6 +530,97 @@ func _screen() -> void:
 		await _tap(ui.top.get_node("Menu"))
 		check(ui.sheet.current == "reglages", "ouverture des réglages")
 		ui.sheet.close()
+
+
+func _button(ui: Ui, t: String) -> Button:
+	for b: Button in ui.sheet.body.find_children("*", "Button", true, false):     # sans les onglets
+		if b.is_visible_in_tree() and b.text.begins_with(t):
+			return b
+	return null
+
+
+## Pouvoirs, talents, renaissance, missions, tour, pouvoir propre : au doigt, dans les deux sens de l'écran.
+func _new_panels(ui: Ui) -> void:
+	Game.peak = 80
+	Game.peak_level = 90
+	Game.talents = {}
+	Game.loadout = ["", "", "", "", "", ""]
+	var out := 0
+	for id: String in Data.SPELLS:
+		ui.sheet.spell = id
+		ui.sheet.open("techniques")
+		await _frames(3)
+		for b: Control in ui.sheet.find_children("*", "Button", true, false):
+			out += int(b.is_visible_in_tree() and (b.get_global_rect().position.x < 0.0 or b.get_global_rect().end.x > ui.size.x + 0.5))
+	check(out == 0, "fiches des pouvoirs dans l'écran")
+	ui.sheet.spell = "tornade"
+	ui.sheet.rebuild()
+	await _frames(3)
+	await _tap(_button(ui, "Équiper"))
+	check(Game.loadout.has("tornade"), "pouvoir équipé au toucher")
+	await _tap(_button(ui, "Retirer"))
+	check(not Game.loadout.has("tornade"), "pouvoir retiré au toucher")
+	Game.equip_spell("feu", 0)
+	for id: String in ["talents", "renaissance", "missions", "royaume"]:
+		ui.sheet.open(id)
+		await _frames(4)
+		for b: Control in ui.sheet.find_children("*", "Button", true, false):
+			out += int(b.is_visible_in_tree() and (b.get_global_rect().position.x < 0.0 or b.get_global_rect().end.x > ui.size.x + 0.5))
+	check(out == 0, "talents, renaissance, missions, royaume dans l'écran")
+	ui.sheet.node = "0_0"
+	ui.sheet.open("talents")
+	await _frames(4)
+	await _tap(_button(ui, "Apprendre"))
+	check(Game.talent("0_0") == 1, "talent appris au toucher")
+	var j := Game.jade
+	Game.today[Game.missions()[0]] = 99999
+	Game.today_done[Game.missions()[0]] = false
+	ui.sheet.open("missions")
+	await _frames(4)
+	await _tap(_button(ui, "%d jade" % Data.MISSION_JADE))
+	check(Game.jade == j + Data.MISSION_JADE, "mission encaissée au toucher")
+	ui.sheet.open("royaume")
+	await _frames(4)
+	await _tap(_button(ui, "Monter"))
+	await _frames(4)
+	check(Game.trial == "tour" and ui.battle.boss != null and not ui.sheet.visible, "entrée dans la tour")
+	ui.battle.hero.hp = 1.0
+	var f: int = Game.trial_level.tour
+	ui.battle.sign_cd = 0.0
+	var au := Game.auto
+	Game.auto = false
+	await _tap(ui.own)
+	check(ui.battle.sign_cd > 1.0, "pouvoir propre au toucher")
+	Game.auto = au
+	ui.battle.boss.hp = -1e9 if ui.battle.boss.hp < 0.0 else 0.0
+	Game.levels.atk = 3000
+	for i in 400:
+		await _frames(1)
+		if Game.trial_level.tour > f:
+			break
+	check(Game.trial_level.tour > f, "étage gagné : %d" % Game.trial_level.tour)
+	Game.levels.hp = 0
+	Game.levels.atk = 1
+	for i in 6000:
+		await _frames(1)
+		if Game.trial == "":
+			break
+	check(Game.trial == "", "sortie de la tour")
+	Game.best = 80
+	Game.stage = 80
+	Game.perks = {"atk": 0, "hp": 0, "or": 0, "xp": 0, "elan": 0}
+	await _frames(30)
+	ui.sheet.open("renaissance")
+	await _frames(4)
+	var n := Game.births
+	await _tap(_button(ui, "Renaître"))
+	check(Game.births == n and Game.best == 80, "la renaissance demande une confirmation")
+	await _tap(_button(ui, "Toucher encore"))
+	check(Game.births == n + 1 and Game.best < 80 and Game.braises > 0, "renaissance au toucher : étape %d, %d braises" % [Game.stage, Game.braises])
+	Game.gold = 1000.0
+	await _tap(ui.popup)
+	await _frames(10)
+	check(ui.popup == null, "annonce fermée au toucher")
 
 
 func _frames(n: int) -> void:

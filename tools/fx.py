@@ -43,7 +43,7 @@ def han(ch, S, size):
 
 
 FONT = os.environ.get("BRUSH_FONT", os.path.join(os.path.dirname(os.path.abspath(__file__)), "MaShanZheng-Regular.ttf"))
-GLYPHS = {"feu": "火", "eau": "水", "foudre": "雷", "ombre": "冥", "lune": "月", "lames": "劍"}
+GLYPHS = {"feu": "火", "eau": "水", "foudre": "雷", "ombre": "冥", "lune": "月", "lames": "劍", "bois": "木"}
 
 
 def glyphs():

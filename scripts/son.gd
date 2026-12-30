@@ -12,6 +12,7 @@ const BRUITS := {
 	"niveau": [-14, 3000, 0.0], "lettre": [-11, 500, 0.0], "percee": [-7, 500, 0.0], "recompense": [-10, 200, 0.0],
 	"achat": [-14, 50, 0.03], "toucher": [-19, 40, 0.03], "ouvrir": [-19, 60, 0.0], "fermer": [-19, 60, 0.0],
 	"porter": [-13, 80, 0.03], "invocation": [-10, 300, 0.0], "rare": [-9, 300, 0.0],
+	"vent": [-14, 700, 0.04], "vague": [-12, 500, 0.03], "seisme": [-11, 160, 0.06], "signature": [-8, 800, 0.0], "soin": [-14, 500, 0.0], "tictac": [-10, 800, 0.0],
 }
 const VOLUMES := [-80.0, -13.0, -6.0, 0.0]      ## Non, Faible, Moyen, Fort
 const VOIX := 16

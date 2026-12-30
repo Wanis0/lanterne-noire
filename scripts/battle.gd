@@ -5,6 +5,8 @@ extends Node2D
 signal boss_started
 signal boss_ended(won: bool)
 signal trial_ended(won: bool, reward: String)
+signal floor_cleared(floor: int, reward: Array)
+signal signed(id: String)            ## le personnage lance son pouvoir propre
 signal loot(icon: String, text: String)
 
 const HERO_ORIGIN := Vector2(100, 192)
@@ -13,6 +15,7 @@ const HERO_H := 94.0
 const HERO_TALL := {"oni": 106.0, "selene": 110.0}
 const PX := Actor.PX
 const HERO_ANIMS := {"idle": 8, "run": 8, "attack": 6, "cast": 6}
+const SIGN := "signature"          ## pouvoir propre au personnage
 const NORTH := 40.0              ## limite du terrain, au pied de l'horizon
 const SOUTH := 1100.0
 
@@ -51,11 +54,18 @@ var glow_mat := ShaderMaterial.new()
 var tex := {}
 var trial_kind := ""                ## dernière épreuve tentée
 var pet := Sprite2D.new()            ## la petite lanterne qui accompagne le héros
+var pouvoirs := Pouvoirs.new(self)
+var sign_cd := 9.0                   ## recharge du pouvoir propre
+var busy := 0.0                      ## le héros est tout à son pouvoir
+var pause := 0.0                     ## répit entre deux étages de la tour
+var buff := {"atk": 0.0, "vitesse": 0.0, "bouclier": 0.0, "or": 0.0}     ## secondes restantes
+var classes := {}                    ## pouvoirs équipés par classe, relu à chaque image
+var arc_t := 0.0
 var land := {}                       ## chapitre dont on voit le paysage
 
 
 func _ready() -> void:
-	for f: String in ["arc", "lame", "touffe", "glow", "spark", "piece", "circle", "circle_p", "talisman", "glyph_feu", "glyph_eau", "glyph_foudre", "glyph_ombre", "glyph_lune", "glyph_lames"]:
+	for f: String in ["arc", "lame", "touffe", "glow", "spark", "piece", "circle", "circle_p", "talisman", "glyph_feu", "glyph_eau", "glyph_foudre", "glyph_ombre", "glyph_lune", "glyph_lames", "glyph_bois", "arc_b", "lame_b"]:
 		tex[f] = load("res://assets/fx/%s.png" % f)
 	for f: String in Planches.T:
 		tex[f] = load("res://assets/fx/%s.png" % f)
@@ -103,7 +113,9 @@ func _look() -> String: return "hero_" + Game.weapon + ("" if Game.skin == "voya
 
 
 func _load_ground() -> void:
-	var g: String = Data.TRIALS[Game.trial].ground if Game.trial != "" else Data.chapter(Game.stage).ground
+	var g: String = Data.chapter(Game.trial_level.tour if Game.trial == "tour" else Game.stage).ground
+	if Data.TRIALS.has(Game.trial):
+		g = Data.TRIALS[Game.trial].ground
 	tex.ground = load("res://assets/decor/sol_%s.png" % g)
 	tex.horizon = load("res://assets/decor/horizon_%s.png" % g)
 	for c: Dictionary in Data.CHAPTERS:
@@ -153,6 +165,11 @@ func _process(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	clock += dt
 	budget = 4
+	arc_t -= dt
+	for c: String in Data.CLASSES:
+		classes[c] = Game.class_count(c)
+	for k: String in buff:
+		buff[k] = maxf(0.0, buff[k] - dt)
 	for p in pending:
 		p.t -= dt
 	var ready := pending.filter(func(p: Dictionary) -> bool: return p.t <= 0.0)
@@ -162,6 +179,7 @@ func _process(dt: float) -> void:
 	_update_spawns(dt)
 	_update_hero(dt)
 	_update_enemies(dt)
+	pouvoirs.suit(dt)
 	_update_seals(dt)
 	_update_coins(dt)
 	_update_camera(dt)
@@ -188,6 +206,9 @@ func _update_spawns(dt: float) -> void:
 		boss_time -= dt
 		if boss_time <= 0.0 and not boss.dead:
 			_boss_failed()
+		return
+	if pause > 0.0:
+		pause -= dt
 		return
 	if Game.trial != "" or (not Game.farming and Game.kills >= Data.KILLS_PER_STAGE):
 		_start_boss()
@@ -266,7 +287,7 @@ func restyle() -> void:
 func _start_boss() -> void:
 	for e in alive():
 		_kill(e, false)
-	var k: String = Data.TRIALS[Game.trial].boss if Game.trial != "" else Data.guardian(Game.stage)
+	var k: String = Data.TRIALS[Game.trial].boss if Data.TRIALS.has(Game.trial) else Data.guardian(Game.trial_level.tour if Game.trial == "tour" else Game.stage)
 	var big: bool = Data.ENEMIES[k].hp > 9.0
 	# le combat se joue au pied de l'horizon
 	hero.position.y = minf(hero.position.y, NORTH + 330.0)
@@ -292,7 +313,8 @@ func _boss_failed() -> void:
 		b.dead = true
 		_smoke(b.position + Vector2(0, -50), 1.6)
 	if Game.trial != "":
-		Game.tries[Game.trial] -= 1
+		if Game.trial != "tour":
+			Game.tries[Game.trial] -= 1
 		Game.trial = ""
 		_load_ground()
 		Game.changed.emit()
@@ -316,7 +338,7 @@ func celebrate() -> void:
 
 
 func start_trial(id: String) -> void:
-	if boss or respawn > 0.0 or Game.tries[id] < 1:
+	if boss or respawn > 0.0 or not Game.can_enter(id):
 		return
 	for e in alive():
 		_kill(e, false)
@@ -379,6 +401,10 @@ func _update_hero(dt: float) -> void:
 	hero.hp = minf(hero.hp_max, hero.hp + hero.hp_max * Game.recovery() * dt)
 	for id: String in cooldowns:
 		cooldowns[id] = maxf(0.0, cooldowns[id] - dt)
+	sign_cd = maxf(0.0, sign_cd - dt)
+	if busy > 0.0:
+		busy -= dt
+		return
 	var target := _nearest()
 	if casting != "":
 		if hero.time * hero.fps >= 2.0 and not hero.hit_done:
@@ -397,10 +423,13 @@ func _update_hero(dt: float) -> void:
 		hero.play("idle", 8.0)
 		return
 	var v := target.position - hero.position
+	if v.length() < 270.0 and Game.auto and sign_cd <= 0.0 and (boss or alive().size() > 4):
+		_cast(SIGN)
+		return
 	if v.length() < 270.0 and Game.auto:
 		# la technique prête depuis le plus longtemps passe d'abord
 		var next := ""
-		for id: String in Data.SPELLS:
+		for id: String in Game.loadout:
 			if Game.spell_unlocked(id) and cooldowns[id] <= 0.0 and (next == "" or last_cast.get(id, -9.0) < last_cast.get(next, -9.0)):
 				next = id
 		if next != "":
@@ -417,8 +446,9 @@ func _update_hero(dt: float) -> void:
 			_ghost()
 			_tuft(hero.position, 1)
 	elif hero.cool <= 0.0:
-		hero.cool = 1.0 / Game.attack_speed()
-		hero.play("attack", maxf(15.0, 6.5 * Game.attack_speed()), false, true)
+		var speed := Game.attack_speed() * (2.0 if buff.vitesse > 0.0 else 1.0)
+		hero.cool = 1.0 / speed
+		hero.play("attack", maxf(15.0, 6.5 * speed), false, true)
 	else:
 		hero.play("idle", 8.0)
 
@@ -474,24 +504,37 @@ func _tuft(p: Vector2, n: int) -> void:
 
 
 # ---------------------------------------------------------------- sorts
+func can_cast() -> bool: return casting == "" and busy <= 0.0 and respawn <= 0.0 and not alive().is_empty()
+
+
 func cast_by_hand(id: String) -> void:
-	if Game.spell_unlocked(id) and cooldowns[id] <= 0.0 and casting == "" and respawn <= 0.0 and not alive().is_empty():
+	if can_cast() and (sign_cd <= 0.0 if id == SIGN else Game.spell_unlocked(id) and cooldowns[id] <= 0.0):
 		_cast(id)
 
 
 func _cast(id: String) -> void:
 	casting = id
-	cooldowns[id] = Data.SPELLS[id].cd
-	last_cast[id] = clock
-	Son.joue("incantation")
+	var own := id == SIGN
+	if own:
+		sign_cd = Game.signature_cd()
+		Game.count("sign")
+		Son.joue("signature")
+		Son.vibre(60, 0.5)
+		signed.emit(Game.skin)
+	else:
+		cooldowns[id] = Game.cooldown(id)
+		last_cast[id] = clock
+		Game.count("cast")
+		Son.joue("incantation")
 	hero.play("cast", 14.0, false, true)
-	var c: Color = Data.SPELLS[id].color
+	var c: Color = Data.SIGNATURES[Game.skin].color if own else Data.tint(id)
 	var head := hero.position + Vector2(0, -80)
-	var g := _pop("glyph_" + id, head, c.lerp(Color.WHITE, 0.55), 0.4, 1.0, 0.95, 0.0, false)
-	g.hold = 0.55
-	g.rise = 6.0
-	_pop("circle", hero.position, c, 0.2, 1.0, 0.9, 3.0).reparent(under)
-	_pop("glow", head, Color(c, 0.8), 0.3, 1.2, 0.8)
+	if not own:
+		var g := _pop("glyph_" + Data.CLASSES[Data.SPELLS[id].cl].glyph, head, c.lerp(Color.WHITE, 0.55), 0.4, 1.0, 0.95, 0.0, false)
+		g.hold = 0.55
+		g.rise = 6.0
+	_pop("circle", hero.position, c, 0.2, 1.4 if own else 1.0, 0.9, 3.0).reparent(under)
+	_pop("glow", head, Color(c, 0.8), 0.3, 2.0 if own else 1.2, 0.8)
 
 
 func _targets(n: int) -> Array[Vector2]:
@@ -507,16 +550,21 @@ func _targets(n: int) -> Array[Vector2]:
 	return l
 
 
-func _area(p: Vector2, r: float, power: float, c: Color, push := 0.0, freeze := 0.0) -> void:
+func _area(p: Vector2, r: float, power: float, c: Color, push := 0.0, freeze := 0.0, tient := 0.0) -> void:
 	for e in alive():
 		var d := e.position - p
 		if d.length() < r + (30.0 if e.boss else 0.0):
 			if freeze > 0.0 and not e.boss:
-				e.frozen = freeze
-			hurt(e, power, c, d.normalized() * push)
+				e.frozen = maxf(e.frozen, freeze)
+			if tient > 0.0 and not e.boss:
+				e.tenu = maxf(e.tenu, tient)
+			hurt(e, power, c, d.normalized() * push, true)
 
 
 func _release(id: String) -> void:
+	if id == SIGN:
+		pouvoirs.signature(Game.skin, Game.signature_mult())
+		return
 	var s := Data.SPELLS[id].duplicate() as Dictionary
 	s.power *= Game.skill_mult(id)
 	match id:
@@ -556,20 +604,23 @@ func _release(id: String) -> void:
 			for i in ps.size():
 				var big := i == ps.size() - 1
 				after(i * 0.10, func() -> void: _seal(ps[i], 120.0 if big else 62.0))
+		_:
+			pouvoirs.lance(id, s.power)
 
 
 ## Croissant de lumière qui file et tranche tout sur son passage.
-func _moon(d: Vector2, power: float, k: float) -> void:
+func _moon(d: Vector2, power: float, k: float, t := "arc", tint := Color.WHITE) -> void:
 	Son.joue("lune")
 	var m := Fx.Sheet.new()
-	m.texture = tex.arc
+	m.texture = tex[t]
+	m.modulate = tint
 	m.position = hero.position + Vector2(0, -18)
 	m.rotation = d.angle()
 	m.scale = Vector2.ONE * k * PX
 	m.vel = d * 430.0
 	m.loop = true
 	m.life = 0.75
-	m.material = add_mat
+	m.material = add_mat if t == "arc" else null     # teinté : couleur pleine
 	over.add_child(m)
 	m.create_tween().tween_property(m, "scale", Vector2(1.2, 1.65) * k * PX, 0.7)
 	m.create_tween().tween_property(m, "modulate:a", 0.0, 0.25).set_delay(0.5)
@@ -582,13 +633,15 @@ func _moon(d: Vector2, power: float, k: float) -> void:
 				var v := e.position - c
 				if not hit.has(e) and absf(v.dot(d)) < 46.0 and absf(v.dot(d.orthogonal())) < 125.0 * k + (40.0 if e.boss else 0.0):
 					hit[e] = true
-					hurt(e, power, Color("ffd76a"), d * 120.0)
+					hurt(e, power, Color("ffd76a") if t == "arc" else tint, d * 120.0, true)
 					_spark(e.position + Vector2(0, -20), Color(1.0, 0.85, 0.4), 1.6))
 
 
-func _blade(p: Vector2, power: float) -> void:
+func _blade(p: Vector2, power: float, tint := Color.WHITE) -> void:
+	var own := tint != Color.WHITE
 	var b := Fx.Sheet.new()
-	b.texture = tex.lame
+	b.texture = tex.lame_b if own else tex.lame
+	b.modulate = tint
 	b.scale = Vector2.ONE * PX
 	b.position = p + Vector2(95, -235)
 	b.vel = Vector2(-95, 235) / 0.22
@@ -599,7 +652,8 @@ func _blade(p: Vector2, power: float) -> void:
 	after(0.10, Son.joue.bind("lame"))          # le tintement tombe avec la lame
 	after(0.20, func() -> void:
 		var s := Sprite2D.new()
-		s.texture = tex.lame
+		s.texture = tex.lame_b if own else tex.lame
+		s.modulate = tint
 		s.scale = Vector2.ONE * PX
 		s.position = p + Vector2(12, -34)
 		s.material = add_mat
@@ -607,10 +661,10 @@ func _blade(p: Vector2, power: float) -> void:
 		var t := s.create_tween()
 		t.tween_property(s, "modulate:a", 0.0, 0.55).set_delay(0.12)
 		t.tween_callback(s.queue_free)
-		_pop("glow", p, Color(0.25, 0.55, 1.0), 0.3, 1.0, 0.35)
+		_pop("glow", p, tint if own else Color(0.25, 0.55, 1.0), 0.3, 1.0, 0.35)
 		_spark(p + Vector2(0, -4), Color(0.75, 0.9, 1.0), 1.3)
 		shake = maxf(shake, 2.0)
-		_area(p, 34.0, power, Color("9ccaff"), 30.0))
+		_area(p, 34.0, power, tint if own else Color("9ccaff"), 30.0))
 
 
 ## Le météore tombe d'en haut ; il touche le sol à la sixième image de sa planche.
@@ -643,7 +697,7 @@ func _glace(power: float) -> void:
 				var d := (e.position - o).length()
 				if (d >= ring * 62.0 and d < (ring + 1) * 66.0) or (e.boss and ring == 1):
 					e.frozen = 0.0 if e.boss else 1.7
-					hurt(e, power, Color("a6ecff"), Vector2.ZERO)
+					hurt(e, power, Color("a6ecff"), Vector2.ZERO, true)
 					_sheet("flocons", e.position + Vector2(0, 40), 20.0))
 
 
@@ -689,14 +743,29 @@ func _update_seals(dt: float) -> void:
 
 
 # ---------------------------------------------------------------- monstres
-func hurt(e: Actor, power: float, c: Color, push: Vector2) -> void:
+## art : le coup vient d'un pouvoir, les effets de classe s'y ajoutent.
+func hurt(e: Actor, power: float, c: Color, push: Vector2, art := false) -> void:
 	if e.dead:
 		return
 	var crit := randf() < Game.crit_chance()
-	var v := Game.attack_l() + Big.of(power * randf_range(0.9, 1.1) * (Game.crit_power() if crit else 1.0))
+	power *= randf_range(0.9, 1.1) * (Game.crit_power() if crit else 1.0) * (1.5 if buff.atk > 0.0 else 1.0)
+	if e.boss:
+		power *= 1.0 + Game.boost("boss")
+	if e.frozen > 0.0 and classes.givre > 2:
+		power *= 1.5
+	var v := Game.attack_l() + Big.of(power)
 	Game.record(v)
 	e.hp -= Big.val(minf(v - e.unit, 300.0))
 	e.hit_flash()
+	if art and classes.feu > 2:
+		e.brule = 3.0
+	if art and classes.givre > 2 and not e.boss and randf() < 0.25:
+		e.frozen = maxf(e.frozen, 1.0)
+	if classes.ombre > 2 and not e.boss and e.hp > 0.0 and e.hp < e.hp_max * 0.2:
+		e.hp = 0.0
+		_pop("glow", e.position + Vector2(0, -e.h * 0.5), Color(0.7, 0.2, 1.0), 0.3, 1.2, 0.3)
+	if crit and classes.foudre > 2 and arc_t <= 0.0:
+		_chain(e)
 	if not e.boss:
 		e.knock += push
 	var at := e.position + Vector2(randf_range(-0.22, 0.22) * e.h, -e.h * randf_range(0.35, 0.6))
@@ -714,6 +783,22 @@ func hurt(e: Actor, power: float, c: Color, push: Vector2) -> void:
 		_kill(e, true)
 
 
+## Foudre x3 : un critique saute sur l'ennemi le plus proche.
+func _chain(e: Actor) -> void:
+	arc_t = 0.16
+	var o: Actor = null
+	for a in alive():
+		if a != e and a.position.distance_to(e.position) < (o.position.distance_to(e.position) if o else 170.0):
+			o = a
+	if o == null:
+		return
+	var l := Fx.Bolt.new()
+	l.a = e.position + Vector2(0, -e.h * 0.5)
+	l.b = o.position + Vector2(0, -o.h * 0.5)
+	over.add_child(l)
+	hurt(o, 1.2, Color("ffe14a"), Vector2.ZERO)
+
+
 ## Les petits montants s'arrondissent au-dessus : jamais de « 0 ».
 func _amount(l: float) -> String: return Big.text(l if l > 3.0 else Big.of(ceilf(Big.val(l))))
 
@@ -726,7 +811,7 @@ func _kill(e: Actor, reward: bool) -> void:
 	if not reward:
 		return
 	Son.joue("mort")
-	var g := Big.ZERO if Game.trial != "" else Game.foe_gold_l() + (Big.of(12.0) if e.boss else 0.0)
+	var g := Big.ZERO if Game.trial != "" else Game.foe_gold_l() + (Big.of(12.0) if e.boss else 0.0) + (Big.of(3.0) if buff.or > 0.0 else 0.0)
 	var n := 18 if e.boss else 3
 	for i in n:
 		coins.append({"p": e.position, "from": e.position, "z": 12.0, "v": Vector2.from_angle(randf() * TAU) * randf_range(20, 90 if e.boss else 55), "vz": randf_range(70, 130), "t": 0.0, "g": g - Big.of(n)})
@@ -741,8 +826,15 @@ func _kill(e: Actor, reward: bool) -> void:
 				var p := mid + Vector2(randf_range(-60, 60), randf_range(-45, 45))
 				_sheet("burst_ombre" if i % 4 == 1 else "burst_feu", p + Vector2(0, 40), 20.0)
 				_spark(p, Color(1, 0.9, 0.6), 2.0))
-		Game.stats.boss += 1
+		Game.count("boss")
 		Game.add_xp(Game.foe_xp() * 10.0)
+		if Game.trial == "tour":
+			var f: int = Game.trial_level.tour
+			floor_cleared.emit(f, Game.climb())
+			hero.hp = hero.hp_max
+			pause = 0.9
+			_load_ground()
+			return
 		if Game.trial != "":
 			var r := Game.win_trial()
 			_load_ground()
@@ -752,7 +844,7 @@ func _kill(e: Actor, reward: bool) -> void:
 		_load_ground()
 		boss_ended.emit(true)
 		return
-	Game.stats.kill += 1
+	Game.count("kill")
 	Game.quest_kills += 1
 	Game.add_xp(Game.foe_xp())
 	loot.emit("or", "Or +%s" % _amount(g))
@@ -771,7 +863,18 @@ func _update_enemies(dt: float) -> void:
 			continue
 		e.position += e.knock * dt * 5.0
 		e.knock *= exp(-9.0 * dt)
+		if e.brule > 0.0:
+			var k := int(e.brule * 2.0)
+			e.brule -= dt
+			if int(e.brule * 2.0) != k:
+				_spark(e.position + Vector2(randf_range(-12, 12), -e.h * randf_range(0.2, 0.7)), Color(1.0, 0.6, 0.2))
+				hurt(e, 0.35, Color("ff9a4a"), Vector2.ZERO)
+				if e.dead:
+					continue
 		if e.frozen > 0.0:
+			continue
+		if e.tenu > 0.0:
+			e.tenu -= dt
 			continue
 		e.cool -= dt
 		var v := hero.position - e.position
@@ -817,7 +920,7 @@ func _enemy_hit(e: Actor, v: Vector2) -> void:
 	var s := _sheet("griffes", hero.position + Vector2(-26.0 * signf(v.x), 6), 26.0, 2.0 if e.boss else 1.0)
 	s.flip_h = v.x < 0.0
 	Son.joue("griffe")
-	var dmg := Game.foe_atk_l() + Big.of((3.0 if e.boss else 1.0) * randf_range(0.9, 1.1))
+	var dmg := Game.foe_atk_l() + Big.of((3.0 if e.boss else 1.0) * (0.3 if buff.bouclier > 0.0 else 1.0) * randf_range(0.9, 1.1))
 	hero.hp -= Big.val(minf(dmg - hero.unit, 3.0))
 	hero.hit_flash()
 	numbers.add(hero.position + Vector2(0, -90), _amount(dmg), Color("ff5a48"), false)
@@ -831,6 +934,7 @@ func _hero_down() -> void:
 	Son.joue("chute")
 	Son.vibre(400, 0.8)
 	casting = ""
+	busy = 0.0
 	respawn = 2.0
 	shake = 6.0
 	_wash(Color("c01030"), 0.6)

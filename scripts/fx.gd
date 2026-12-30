@@ -82,6 +82,32 @@ class Ghost extends Sprite2D:
 			queue_free()
 
 
+class Bolt extends Node2D:
+	## Arc électrique brisé entre deux points, en gros pixels.
+	var a := Vector2.ZERO
+	var b := Vector2.ZERO
+	var t := 0.0
+	var pts: Array[Vector2] = []
+
+	func _process(dt: float) -> void:
+		if int(t * 30.0) % 2 == 0 or pts.is_empty():
+			pts = [a]
+			var n := maxi(3, int(a.distance_to(b) / 16.0))
+			var o := (b - a).orthogonal().normalized()
+			for i in range(1, n):
+				pts.append(a.lerp(b, i / float(n)) + o * randf_range(-10, 10))
+			pts.append(b)
+		t += dt
+		queue_redraw()
+		if t > 0.18:
+			queue_free()
+
+	func _draw() -> void:
+		for w: Array in [[6.0, Color(0.35, 0.45, 1.0, 0.5)], [2.0, Color("fffbe0")]]:
+			for i in pts.size() - 1:
+				draw_line((pts[i] / 2.0).round() * 2.0, (pts[i + 1] / 2.0).round() * 2.0, w[1], w[0])
+
+
 class Leaf extends Sprite2D:
 	## Brin projeté, qui retombe en tournant.
 	var t := 0.0

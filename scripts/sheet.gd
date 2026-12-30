@@ -2,9 +2,9 @@ class_name Drawer
 extends PanelContainer
 ## Panneau en pixels, onglets en haut : entraînement, techniques, équipement, percée, royaume, registre, invocation...
 
-const GROUPS := [["entrainement", "techniques", "percee", "heros"], ["equipement", "tenues", "invocation"], ["quetes", "royaume", "presence", "carte"]]
+const GROUPS := [["entrainement", "techniques", "talents", "percee", "renaissance"], ["equipement", "tenues", "heros", "invocation"], ["quetes", "missions", "royaume", "presence", "carte"]]
 const HEAD := 36.0
-const TITLES := {"entrainement": "Entraîner", "techniques": "Techniques", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invocation", "heros": "Héros", "tenues": "Persos", "presence": "Présence", "carte": "Carte", "reglages": "Réglages", "absence": "Pendant ton absence"}
+const TITLES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invocation", "heros": "Armes", "tenues": "Persos", "presence": "Présence", "carte": "Carte", "reglages": "Réglages", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "absence": "Pendant ton absence"}
 
 var ui: Ui
 var current := ""
@@ -19,6 +19,9 @@ var slot := "arme"
 var pick := 0
 var look := ""                       ## tenue regardée
 var won: Control
+var place := 0                       ## case de pouvoir choisie
+var spell := "feu"                   ## pouvoir regardé
+var node := "0_0"                    ## talent regardé
 var wiping := false
 
 
@@ -111,6 +114,10 @@ func rebuild() -> void:
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		b.custom_minimum_size.y = 28
 		b.clip_text = true
+		b.draw.connect(func() -> void:
+			if id != current and ui.dots.get(id, false):
+				b.draw_texture(ui.tex.point, Vector2(b.size.x - 11, -2)))
+		live.append(b.queue_redraw)
 		tabs.add_child(b)
 	call("_" + current)
 	extra.visible = extra.get_child_count() > 0
@@ -213,39 +220,198 @@ func _count(id: String) -> int:
 	return mini(buy_n, Game.room(id)) if buy_n > 0 else maxi(1, Game.affordable(id))
 
 
-# ---------------------------------------------------------------- techniques
+# ---------------------------------------------------------------- pouvoirs
+## Ouvre le choix des pouvoirs sur une case précise.
+func aim(i: int) -> void:
+	place = i
+	if Game.loadout[i] != "":
+		spell = Game.loadout[i]
+	open("techniques")
+
+
 func _techniques() -> void:
-	for id: String in Data.SPELLS:
-		var s: Dictionary = Data.SPELLS[id]
+	var top := Style.row(6)
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	for i in Data.SLOTS:
+		var id: String = Game.loadout[i]
+		var b := Style.touch(Vector2(50, 46), func() -> void:
+			place = i
+			if Game.loadout[i] != "":
+				spell = Game.loadout[i]
+			rebuild())
+		b.draw.connect(func() -> void:
+			b.draw_style_box(Style.box("cadre_4" if place == i else "case", Vector2.ZERO, 6 if place == i else 5), Rect2(3, 1, 44, 44))
+			if Game.spell_unlocked(id):
+				b.draw_texture(ui.tex["spell_" + id], Vector2(6, 4))
+			else:
+				Style.write(b, Vector2(0, 27), "Vide" if id == "" else "Ét. %d" % Data.SPELLS[id].stage, "texte", Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, 50.0))
+		top.add_child(b)
+	_add(top)
+	var on := PackedStringArray()
+	for c: String in Data.CLASSES:
+		if Game.class_count(c) > 1:
+			on.append("%s x%d : %s" % [Data.CLASSES[c].name, mini(3, Game.class_count(c)), Data.CLASSES[c].deux + (", " + Data.CLASSES[c].trois if Game.class_count(c) > 2 else "")])
+	if Game.harmony():
+		on.append(Data.HARMONIE_TEXT)
+	_add(_text("\n".join(on) if on.size() else "Deux pouvoirs d'une même classe donnent un bonus.", Style.VERT if on.size() else Style.GRIS))
+	var g := Style.row(2)
+	g.alignment = BoxContainer.ALIGNMENT_CENTER
+	for c: String in Data.CLASSES:
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 2)
+		var h := Control.new()
+		h.custom_minimum_size = Vector2(50, 22)
+		var ci: Texture2D = load("res://assets/ui/cl_%s.png" % c)
+		h.draw.connect(func() -> void:
+			var n := Game.class_count(c)
+			h.draw_texture(ci, Vector2(2, 0))
+			Style.write(h, Vector2(26, 15), "%d/3" % mini(3, n), "texte", Data.CLASSES[c].color if n > 1 else Style.DIM))
+		v.add_child(h)
+		for id: String in Data.SPELLS:
+			if Data.SPELLS[id].cl == c:
+				v.add_child(_spell_cell(id))
+		g.add_child(v)
+	_add(g)
+	_add(_spell_card(spell))
+
+
+func _spell_cell(id: String) -> Button:
+	var b := Style.touch(Vector2(50, 46), func() -> void:
+		spell = id
+		rebuild())
+	b.draw.connect(func() -> void:
+		var r := Rect2(3, 1, 44, 44)
 		if not Game.spell_unlocked(id):
-			_locked(s.name, "spell_" + id, s.stage)
-			continue
-		var r := Style.row(8)
-		r.add_child(Style.tile("spell_" + id, 42))
-		var c := Style.column(3)
-		var t := Style.row(4)
-		var a := Style.label(s.name, "gras", Style.BRUN)
-		a.size_flags_horizontal = SIZE_EXPAND_FILL
-		var lv := Style.label("", "texte", Style.OCRE)
-		t.add_child(a)
-		t.add_child(lv)
-		c.add_child(t)
-		c.add_child(_text(s.desc))
-		var d := Style.pill()
-		c.add_child(d)
-		r.add_child(c)
-		var b := Style.button("", func() -> void:
+			b.draw_style_box(Style.box("p_verrou"), r)
+			Style.write(b, Vector2(0, 27), "Ét. %d" % Data.SPELLS[id].stage, "texte", Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, 50.0)
+		else:
+			var worn: bool = Game.loadout.has(id)
+			b.draw_style_box(Style.box("cadre_4" if worn else "case", Vector2.ZERO, 6 if worn else 5), r)
+			b.draw_texture(ui.tex["spell_" + id], Vector2(6, 4), Color.WHITE if worn else Color(0.72, 0.7, 0.78))
+			if Game.skills.has(id) and Game.skills[id].n >= Game.skill_need(id):
+				b.draw_texture(ui.tex.point, Vector2(36, 0))
+		if spell == id:
+			b.draw_rect(Rect2(1.5, -0.5, 47, 47), Color.WHITE, false, 1.0))
+	return b
+
+
+func _spell_card(id: String) -> Control:
+	var s: Dictionary = Data.SPELLS[id]
+	var cl: Dictionary = Data.CLASSES[s.cl]
+	var r := Style.row(8)
+	var c := Style.column(3)
+	c.add_child(Style.label("%s   %s" % [s.name, "Niv. %d" % Game.skill_level(id) if Game.spell_unlocked(id) else ""], "gras", Style.BRUN))
+	c.add_child(_text(s.desc))
+	if not Game.spell_unlocked(id):
+		c.add_child(_text("Terminer l'étape %d" % (s.stage - 1), Style.OCRE))
+	else:
+		c.add_child(_text("Puissance %d %%, recharge %s s" % [roundi(Game.skill_mult(id) * 100.0), ("%.1f" % Game.cooldown(id)).replace(".", ",")], Style.OCRE))
+	var n := Game.class_count(s.cl)
+	c.add_child(_text("%s x2 : %s" % [cl.name, cl.deux], Style.VERT if n > 1 else Style.GRIS))
+	c.add_child(_text("%s x3 : %s" % [cl.name, cl.trois], Style.VERT if n > 2 else Style.GRIS))
+	r.add_child(c)
+	if Game.spell_unlocked(id):
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 5)
+		var worn := Game.loadout.has(id)
+		var e := Style.button("Retirer" if worn else "Équiper", func() -> void:
+			if worn:
+				Game.drop_spell(id)
+			else:
+				Game.equip_spell(id, place)
+				place = maxi(0, Game.loadout.find("")) if Game.loadout.has("") else place
+			Son.joue("porter")
+			rebuild(), "sombre" if worn else "vert")
+		e.custom_minimum_size = Vector2(88, 34)
+		v.add_child(e)
+		if not worn:
+			hint = e
+		var have: int = Game.skills[id].n if Game.skills.has(id) else 0
+		var u := Style.button("Améliorer\n%d/%d" % [have, Game.skill_need(id)], func() -> void:
 			if Game.train_skill(id):
-				Son.joue("porter"), "vert", "cerne")
-		b.custom_minimum_size = Vector2(84, 42)
-		r.add_child(b)
-		live.append(func() -> void:
-			var n: int = Game.skills[id].n if Game.skills.has(id) else 0
-			lv.text = "Niv. %d" % Game.skill_level(id)
-			d.text = "Puissance %d %%, %s s" % [roundi(Game.skill_mult(id) * 100.0), str(s.cd).replace(".", ",")]
-			b.text = "Améliorer\n%d/%d" % [n, Game.skill_need(id)]
-			b.disabled = n < Game.skill_need(id))
-		_add(Style.card(r))
+				Son.joue("porter")
+				rebuild(), "or", "cerne")
+		u.custom_minimum_size = Vector2(88, 38)
+		u.disabled = have < Game.skill_need(id)
+		v.add_child(u)
+		r.add_child(v)
+	return Style.card(r)
+
+
+# ---------------------------------------------------------------- talents
+func _talents() -> void:
+	var h := Style.row(8)
+	var l := Style.label("", "gras", Style.OCRE)
+	l.size_flags_horizontal = SIZE_EXPAND_FILL
+	h.add_child(l)
+	live.append(func() -> void: l.text = "%d point%s à placer" % [Game.talent_points(), "s" if Game.talent_points() > 1 else ""] if Game.talent_points() > 0 else "Un point par niveau de personnage")
+	var f := Style.button("Tout reprendre", func() -> void:
+		Game.forget_talents()
+		Son.joue("fermer")
+		rebuild(), "sombre", "cerne")
+	f.custom_minimum_size = Vector2(104, 24)
+	f.disabled = Game.talents_spent() == 0
+	h.add_child(f)
+	_add(h)
+	for i in Data.TALENTS.size():
+		var t: Dictionary = Data.TALENTS[i]
+		var p := Control.new()
+		p.custom_minimum_size = Vector2(340, 68)
+		p.mouse_filter = MOUSE_FILTER_PASS
+		p.draw.connect(func() -> void:
+			var step := p.size.x / 5.0
+			Style.write(p, Vector2(4, 8), t.name, "cerne", t.color)
+			for k in 4:                      # le lien s'allume quand la case suivante est ouverte
+				var on := Game.talent_open("%d_%d" % [i, k + 1])
+				var x := roundf(step * (k + 0.5)) + 22.0
+				p.draw_rect(Rect2(x, 30, roundf(step) - 44.0, 6), Style.NUIT)
+				p.draw_rect(Rect2(x, 31, roundf(step) - 44.0, 4), t.color if on else Color("4a4262")))
+		for k in 5:
+			var id := "%d_%d" % [i, k]
+			var d: Dictionary = t.nodes[k]
+			var ic: Texture2D = load("res://assets/ui/%s.png" % d.icon)
+			var b := Style.touch(Vector2(50, 58), func() -> void:
+				if node == id and Game.can_learn(id):
+					Game.learn(id)
+					Son.joue("achat")
+				node = id
+				rebuild())
+			b.draw.connect(func() -> void:
+				var n := Game.talent(id)
+				var open_ := Game.talent_open(id)
+				b.draw_style_box(Style.box("cadre_4" if n > 0 else "case", Vector2.ZERO, 6 if n > 0 else 5) if open_ else Style.box("p_verrou"), Rect2(3, 0, 44, 44))
+				Style.put(b, ic, Vector2(25, 22), Color.WHITE if n > 0 else Color(0.7, 0.68, 0.76) if open_ else Color(0.36, 0.34, 0.44))
+				if node == id:
+					b.draw_rect(Rect2(1.5, -1.5, 47, 47), Color.WHITE, false, 1.0)
+				Style.write(b, Vector2(-10, 55), "%d/%d" % [n, d.max] if d.max > 0 else str(n), "cerne", Style.VERT if n > 0 and n == d.max else Style.PALE if n > 0 else Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, 70.0))
+			p.resized.connect(func() -> void: b.position = Vector2(roundf(p.size.x / 5.0 * (k + 0.5)) - 25.0, 11))
+			p.add_child(b)
+		_add(p)
+	var d := Game.talent_node(node)
+	var r := Style.row(8)
+	var c := Style.column(3)
+	c.add_child(Style.label(d.name, "gras", Style.BRUN))
+	var n := Game.talent(node)
+	c.add_child(_text("%s %s   puis %s" % [Data.BOOSTS[d.k], _gain(d, n), _gain(d, n + 1)] if d.max == 0 or n < d.max else "%s %s" % [Data.BOOSTS[d.k], _gain(d, n)], Style.OCRE))
+	if not Game.talent_open(node):
+		var before: String = Data.TALENTS[int(node[0])].nodes[int(node[2]) - 1].name
+		c.add_child(_text("Placer %d points dans %s" % [Data.TALENT_STEP, before]))
+	r.add_child(c)
+	var b := Style.button("Apprendre", func() -> void:
+		if Game.learn(node):
+			Son.joue("achat")
+		rebuild())
+	b.custom_minimum_size = Vector2(96, 38)
+	hint = b
+	live.append(func() -> void: b.disabled = not Game.can_learn(node))
+	r.add_child(b)
+	_add(Style.card(r))
+
+
+## Effet d'un talent pour n points, écrit avec son signe.
+func _gain(d: Dictionary, n: int) -> String:
+	var v: float = d.v * n * 100.0
+	return ("%s%s %%" % ["-" if d.k == "cd" else "+", str(roundi(v)) if absf(v - roundf(v)) < 0.01 else "%.1f" % v]).replace(".", ",")
 
 
 # ---------------------------------------------------------------- équipement
@@ -358,8 +524,81 @@ func _percee() -> void:
 	_add(b)
 
 
+# ---------------------------------------------------------------- renaissance
+func _renaissance() -> void:
+	var h := Style.row(8)
+	h.add_child(Style.tile("ic_renaissance"))
+	var c := Style.column(4)
+	c.add_child(_text("Repartir de l'étape %d. Or, entraînement, niveau et rang reviennent à zéro. Objets, pouvoirs, talents, personnages et jade restent." % Game.start_stage()))
+	var g := Style.label("", "gras", Style.OCRE)
+	c.add_child(g)
+	h.add_child(c)
+	_add(Style.card(h, "carte_or"))
+	var b := Style.button("Toucher encore pour renaître" if wiping else "Renaître", func() -> void:
+		if not wiping:
+			wiping = true
+			rebuild()
+			return
+		wiping = false
+		var n := Game.be_reborn()
+		if n > 0:
+			close()
+			ui.battle.celebrate()
+			ui.reward("Renaissance", "braise", "%d braises" % n))
+	b.custom_minimum_size.y = 38
+	hint = b
+	live.append(func() -> void:
+		var ok := Game.can_be_reborn()
+		b.disabled = not ok or ui.battle.boss != null or Game.trial != ""
+		g.text = "Gain : %d braises, plus si tu vas plus loin" % Game.braises_for(Game.best) if ok else "À partir de l'étape %d (tu en es à %d)" % [Data.REBIRTH, Game.best])
+	_add(b)
+	var m := Style.row(5)
+	m.alignment = BoxContainer.ALIGNMENT_CENTER
+	m.add_child(Style.image("braise", 22))
+	var have := Style.label("", "moyen_or")
+	m.add_child(have)
+	live.append(func() -> void: have.text = "%d braises" % Game.braises)
+	_add(m)
+	for id: String in Data.PERKS:
+		var p: Dictionary = Data.PERKS[id]
+		var r := Style.row(8)
+		r.add_child(Style.tile(p.icon, 42))
+		var v := Style.column(4)
+		var n: int = Game.perks[id]
+		v.add_child(Style.label("%s   Niv. %d" % [p.name, n], "gras", Style.BRUN))
+		var now := "" if n == 0 else ("   (x%s)" % Big.text(Game.perk_l(id)) if id in ["atk", "hp", "or"] else "   (+%d %%)" % (30 * n) if id == "xp" else "   (étape %d)" % Game.start_stage())
+		v.add_child(_text("%s par niveau%s" % [p.desc, now], Style.OCRE))
+		r.add_child(v)
+		var u := Style.button("%d braises" % Game.perk_cost(id) if Game.perk_cost(id) > 1 else "1 braise", func() -> void:
+			if Game.buy_perk(id):
+				Son.joue("achat")
+				rebuild(), "or", "cerne")
+		u.custom_minimum_size = Vector2(90, 34)
+		live.append(func() -> void: u.disabled = Game.braises < Game.perk_cost(id))
+		r.add_child(u)
+		_add(Style.card(r))
+
+
 # ---------------------------------------------------------------- royaume secret
 func _royaume() -> void:
+	var f: int = Game.trial_level.tour
+	var tr := Style.row(9)
+	tr.add_child(Style.tile("tour_g"))
+	var tc := Style.column(4)
+	tc.add_child(Style.label("Tour sans fin   Étage %d" % f, "gras", Style.BRUN))
+	tc.add_child(_text("Un gardien par étage, sans limite d'essais. Tu montes jusqu'à la défaite."))
+	var big := ceili(f / 10.0) * 10
+	tc.add_child(Style.label("Étage %d : %d jade et %d braises" % [big, Game.floor_reward(big)[0], Game.floor_reward(big)[1]], "texte", Style.OCRE))
+	tr.add_child(tc)
+	var go := Style.button("Monter", func() -> void:
+		ui.battle.start_trial("tour")
+		close())
+	go.custom_minimum_size = Vector2(78, 40)
+	go.disabled = ui.battle.boss != null or Game.trial != ""
+	tr.add_child(go)
+	if Game.quest_def().kind == "floor":
+		hint = go
+	_add(Style.card(tr, "carte_or"))
 	_add(_text("Un gardien, trente secondes. Trois essais par jour dans chaque lieu."))
 	for id: String in Data.TRIALS:
 		var t: Dictionary = Data.TRIALS[id]
@@ -405,13 +644,55 @@ func _quetes() -> void:
 		_add(Style.card(r, "carte_or" if i == Game.quest else "carte"))
 	_add(Style.label("Chronique", "moyen_or"))
 	var l := _text("", Style.BRUN)
-	live.append(func() -> void: l.text = "Puissance : %s\nPlus gros coup : %s\nÉtape la plus haute : %d\nEnnemis vaincus : %s\nGardiens vaincus : %d\nÉpreuves réussies : %d" % [Big.text(Game.might_l()), Big.text(Game.best_hit), Game.best, Game.fmt(Game.stats.kill), Game.stats.boss, Game.stats.trial])
+	live.append(func() -> void: l.text = "Puissance : %s\nPlus gros coup : %s\nÉtape la plus haute : %d\nÉtages de la tour : %d\nRenaissances : %d\nEnnemis vaincus : %s\nGardiens vaincus : %d\nÉpreuves réussies : %d" % [Big.text(Game.might_l()), Big.text(Game.best_hit), Game.peak, Game.trial_level.tour - 1, Game.births, Game.fmt(Game.stats.kill), Game.stats.boss, Game.stats.trial])
 	_add(Style.card(l))
+
+
+# ---------------------------------------------------------------- missions du jour et succès
+func _missions() -> void:
+	_add(Style.label("Missions du jour", "moyen_or"))
+	for id: String in Game.missions():
+		var m: Dictionary = Data.MISSIONS[id]
+		_goal(m.icon, m.text % m.n, Game.today[id], m.n, Data.MISSION_JADE, Game.mission_ready(id), Game.today_done[id], func() -> int: return Game.claim_mission(id))
+	var done := Game.missions().filter(func(k: String) -> bool: return Game.today_done[k]).size()
+	_goal("jade", "Toutes les missions du jour", done, Data.MISSIONS_DAY, Data.MISSIONS_ALL, Game.mission_ready("all"), Game.today_done.all, func() -> int: return Game.claim_mission("all"))
+	_add(Style.label("Succès", "moyen_or"))
+	var l := Data.FEATS.keys()
+	l.sort_custom(func(a: String, b: String) -> bool: return int(Game.feat_ready(a)) > int(Game.feat_ready(b)))
+	for id: String in l:
+		var g := Game.feat_goal(id)
+		_goal(Data.FEATS[id].icon, Data.FEATS[id].text % Game.fmt(g if g > 0 else Data.FEATS[id].goals[-1]), Game.feat_value(id), g, Game.feat_jade(id), Game.feat_ready(id), g == 0, func() -> int: return Game.claim_feat(id))
+
+
+## Une ligne d'objectif : icône, barre, récompense.
+func _goal(icon: String, t: String, have: int, want: int, jade: int, ready_: bool, over: bool, claim: Callable) -> void:
+	var r := Style.row(8)
+	r.add_child(Style.tile(icon, 38))
+	var c := Style.column(4)
+	c.add_child(Style.label(t, "gras", Style.GRIS if over else Style.BRUN))
+	var b := Control.new()
+	b.custom_minimum_size = Vector2(60, 13)
+	b.draw.connect(func() -> void:
+		Style.bar(b, Rect2(0, 0, b.size.x, 13), 1.0 if over else minf(1.0, float(have) / want), Color("4fc35a") if ready_ or over else Color("4a8ae0"))
+		Style.write(b, Vector2(0, 10), "Terminé" if over else "%s / %s" % [Game.fmt(mini(have, want)), Game.fmt(want)], "cerne", Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, b.size.x))
+	c.add_child(b)
+	r.add_child(c)
+	var u := Style.button("Reçu" if over else "%d jade" % jade, func() -> void:
+		var j: int = claim.call()
+		if j > 0:
+			Son.joue("recompense")
+			ui._loot("jade", "Jade +%d" % j)
+			ui.band("+%d jade" % j)
+			rebuild(), "or", "cerne")
+	u.custom_minimum_size = Vector2(78, 34)
+	u.disabled = not ready_
+	r.add_child(u)
+	_add(Style.card(r, "carte_or" if ready_ else "carte"))
 
 
 # ---------------------------------------------------------------- invocation
 func _invocation() -> void:
-	for k: Array in [["gear", "Équipement", "equipement"], ["skill", "Techniques", "techniques"]]:
+	for k: Array in [["gear", "Équipement", "equipement"], ["skill", "Pouvoirs", "techniques"]]:
 		var kind: String = k[0]
 		var r := Style.row(9)
 		r.add_child(Style.tile("ic_" + k[2], 46))
@@ -441,9 +722,9 @@ func _invocation() -> void:
 					t.append("%s %s %%" % [Data.RARITY[i], ("%.2f" % (o[i] * 100.0)).replace(".", ",")])
 				d.text = ", ".join(t)
 			else:
-				d.text = "Une des six techniques, au hasard. Les doubles servent à l'améliorer.")
+				d.text = "Un des pouvoirs que tu connais (%d sur %d). Les doubles servent à l'améliorer." % [Game.known().size(), Data.SPELLS.size()] + "")
 		_add(Style.card(r))
-	_add(_text("Le jade se gagne en jouant : quêtes, présence, étapes et Source de jade."))
+	_add(_text("Le jade se gagne en jouant : missions, succès, présence, étapes, tour et Source de jade."))
 
 
 func _roll(kind: String, n: int) -> void:
@@ -567,6 +848,8 @@ func _tenues() -> void:
 		c.add_child(_text("Niveau %d" % Game.skins[look]))
 	for k: String in s.boost:
 		c.add_child(_text("%s +%d %%" % [Data.BOOSTS[k], roundi(Game.skin_value(look, k) * 100.0)], Style.OCRE))
+	c.add_child(Style.label(Data.SIGNATURES[look].name, "gras", (Data.SIGNATURES[look].color as Color).lightened(0.2)))
+	c.add_child(_text(Data.SIGNATURES[look].desc))
 	if not own:
 		var p := Game.skin_progress(look)
 		c.add_child(_text("%s (%s)" % [Data.NEEDS[s.need[0]] % s.need[1], Game.fmt(mini(p[0], p[1]))]))

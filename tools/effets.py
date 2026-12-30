@@ -6,6 +6,7 @@
 Usage : PIXELFX=/chemin/du/clone python3 tools/effets.py
 """
 import glob, json, os, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from PIL import Image
 
@@ -42,21 +43,47 @@ PLANCHES = {
     "griffes": ("melee/claw-swipe", range(1, 16), {}),
     "smoke": ("spawn/poof", range(2, 34, 2), {}),
     "colonne": ("ui/level-up", range(8, 48, 2), {"text": " ", "title": " "}),
+    # pouvoirs ajoutés : feu, givre, foudre, astres, acier, bois, ombre
+    "tornade": ("fire/fire-tornado", range(0, 60, 3), {"height": 62}),
+    "pilier": ("fire/flame-pillar", range(14, 92, 3), {"height": 92}),
+    "souffle": ("fire/fire-breath", range(0, 45, 2), {}),
+    "follet": ("fire/spirit-flame", range(0, 90, 5), {}),
+    "blizzard": ("ice/blizzard-vortex", range(0, 60, 3), {**GLACE, "height": 64}),
+    "vague": ("water/wave-crash", range(12, 72, 3), {}),
+    "nuage": ("lightning/storm-cloud", range(0, 90, 6), {}),
+    "boule": ("arcane/arcane-orb", range(0, 72, 4), {"palette": ["#0c1430", "#1a2a70", "#2c58d8", "#4a9cff", "#8ad4ff", "#d8f4ff", "#ffffff"]}),
+    "soleil": ("holy/sunburst", range(0, 120, 8), {}),
+    "jugement": ("holy/smite", range(10, 60, 2), {}),
+    "clair": ("holy/holy-pillar", range(6, 86, 4), {"palette": ["#14183c", "#2a3478", "#4a62c0", "#7a9cf0", "#b0ccff", "#dceaff", "#ffffff"]}),
+    "etoiles": ("arcane/star-fall", range(6, 62, 3), {"palette": ["#3a1c08", "#7a4410", "#c8821c", "#f5b92c", "#ffde5e", "#fff4bc", "#ffffff"]}),
+    "faux": ("melee/scythe-reap", range(8, 48, 2), {}),
+    "dague": ("melee/dagger-flurry", range(0, 28, 2), {}),
+    "feuilles": ("nature/leaf-storm", range(0, 72, 4), {}),
+    "ronces": ("nature/thorns", range(0, 70, 3), {"palette": ["#0c1c10", "#14361a", "#1e5a28", "#2f7f36", "#4ca848", "#84cc5c", "#c0ec84", "#f4ffd0"]}),
+    "lotus": ("nature/healing-bloom", range(4, 94, 4), {}),
+    "mains": ("shadow/grasping-hands", range(4, 86, 4), {}),
+    "cranes": ("shadow/necro-skulls", range(0, 90, 5), {}),
+    "eclipse": ("shadow/eclipse", range(0, 120, 8), {}),
+    "seisme": ("impacts/ground-slam", range(14, 74, 3), {}),
+    "pointe": ("nature/earth-spike", range(8, 68, 3), {}),
+    "bouclier": ("holy/divine-shield", range(0, 72, 4), {}),
+    "temps": ("arcane/time-stop", range(0, 104, 4), {}),
+    "fleurs": ("explosions/firework-burst", range(2, 62, 3), {}),
 }
 
 
 def pixelfx():
     """Coupe chaque planche au plus juste, sans halo, et note le point d'appui dans scripts/planches.gd."""
     racine = os.environ["PIXELFX"]; tmp = tempfile.mkdtemp(); T = {}
-    P = [subprocess.Popen(["node", "tools/render.mjs", e, "--sheet", "--no-actor", "--fps", "30", "--out", f"{tmp}/{n}", "--opts", json.dumps(o)], cwd=racine, stdout=subprocess.DEVNULL) for n, (e, _, o) in PLANCHES.items()]
-    assert not any(p.wait() for p in P)
+    rendre = lambda n: subprocess.run(["node", "tools/render.mjs", PLANCHES[n][0], "--sheet", "--no-actor", "--fps", "30", "--out", f"{tmp}/{n}", "--opts", json.dumps(PLANCHES[n][2])], cwd=racine, stdout=subprocess.DEVNULL, check=True)
+    with ThreadPoolExecutor(4) as x: list(x.map(rendre, PLANCHES))
     for n, (e, fr, _) in PLANCHES.items():
         b = f"{tmp}/{n}/{e}/{e.split('/')[1]}"; m = json.load(open(b + ".json"))["meta"]["pixelfx"]; s = np.asarray(Image.open(b + ".png").convert("RGBA")).copy()
         (w, h), c, (px, py) = m["frameSize"], m["columns"], m["pivot"]; B = np.tile(B4, (h // 4 + 1, w // 4 + 1))[:h, :w] * 60
         F = [s[i // c * h:i // c * h + h, i % c * w:i % c * w + w].copy() for i in fr if i < m["frames"]]
         for f in F:
             if n == "eclair": f[(f[..., 3] < 200) & (f[..., :3].max(-1) < 60)] = 0      # sans le voile noir
-            v = f[..., 3] > 110 + B; f[~v] = 0; f[v, 3] = 255           # transparences tramées, les lueurs sont refaites par le jeu
+            v = f[..., 3] > (30 if n == "blizzard" else 110) + B; f[~v] = 0; f[v, 3] = 255           # transparences tramées, les lueurs sont refaites par le jeu
         u = np.max([f[..., 3] for f in F], 0) > 0; ys, xs = np.nonzero(u); x0, y0, x1, y1 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
         L, H = x1 - x0, y1 - y0; C = min(len(F), max(1, 2048 // L)); R = -(-len(F) // C); o = np.zeros((R * H, C * L, 4), np.uint8)
         for i, f in enumerate(F): o[i // C * H:i // C * H + H, i % C * L:i % C * L + L] = f[y0:y1, x0:x1]
@@ -93,7 +120,7 @@ def planche(nom, k, n, col, sortie=None, rot=0, **o):
 
 def dessins():
     planche("arc", .26, 1, 9); planche("lame", .27, 1, 8, rot=-np.degrees(1.95)); planche("talisman", .5, 1, 8)
-    for k in ("eau", "feu", "foudre", "ombre", "lune", "lames"): planche("glyph_" + k, .24, 1, 2, bas=.45, haut=.45)
+    for k in ("eau", "feu", "foudre", "ombre", "lune", "lames", "bois"): planche("glyph_" + k, .24, 1, 2, bas=.45, haut=.45)
     # brins, étincelle, pièce, lueur, rayons
     F = ["..#|.#.|#..", "#..|.#.|.#.", "...|##.|..#", ".#.|.#.|..#"]
     a = np.concatenate([np.array([[c == "#" for c in r] for r in f.split("|")]) for f in F], 1); Image.fromarray(np.dstack([np.full((*a.shape, 3), 255), a * 255]).astype(np.uint8)).save(OUT + "fx/touffe.png")
@@ -106,6 +133,12 @@ def dessins():
     yy, xx = np.mgrid[0:64, 0:64] - 31.5; v = np.clip(1 - np.hypot(xx, yy) / 32, 0, 1) ** 1.6; Image.fromarray(np.dstack([np.full((64, 64, 3), 255), v * 255]).astype(np.uint8)).save(OUT + "fx/glow.png")
     n = 192; yy, xx = np.mgrid[0:n, 0:n] - (n - 1) / 2; R = np.hypot(xx, yy); A = np.arctan2(yy, xx); s = np.sin(A * 9 + .4) + .35 * np.sin(A * 21); v = np.clip(1 - R / 96, 0, 1); m = (s > .25) & (v * 1.5 > np.tile(B4, (n // 4, n // 4))); o = np.zeros((n, n, 4), np.uint8); o[m] = (*hx("f5b92c"), 150); o[m & (R < 62)] = (*hx("ffde5e"), 170); o[m & (R < 40)] = (*hx("fff4bc"), 200)
     Image.fromarray(o).save(OUT + "fx/rayons.png")
+
+
+def neutres():
+    """Croissant et lame en gris, que le jeu teinte selon le pouvoir."""
+    for n in ("arc", "lame"):
+        a = np.asarray(Image.open(f"{OUT}fx/{n}.png").convert("RGBA")).copy(); a[..., :3] = a[..., :3].max(-1, keepdims=True); Image.fromarray(a).save(f"{OUT}fx/{n}_b.png")
 
 
 def cercles():
@@ -129,4 +162,4 @@ def paysages():
 
 
 if __name__ == "__main__":
-    for f in sys.argv[1:] or ("pixelfx", "dessins", "cercles", "paysages"): globals()[f]()
+    for f in sys.argv[1:] or ("pixelfx", "dessins", "neutres", "cercles", "paysages"): globals()[f]()

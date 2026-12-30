@@ -2,6 +2,7 @@ extends Node
 ## Lance le vrai jeu, joue tout seul et prend des captures.
 ## godot --path . --resolution 1170x2532 res://tests/capture.tscn -- dossier étape secondes... [boss] [héros] [panneau]
 ## [rang] : un monstre derrière le héros et un devant ; [ruban] [gardien] [nouveau] [cadeau] [niveau] [bulle] [absence] : montre cette annonce dès le départ
+## [pouvoirs] ou [propres] : chaque pouvoir lancé au milieu d'une foule, photographié aux secondes données après le lancer
 
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -11,6 +12,15 @@ func _ready() -> void:
 	Game.jade = 640.0
 	Game.stage = int(a[1])
 	Game.best = Game.stage
+	Game.peak = maxi(Game.stage, 90 if a.has("tout") else 1)
+	Game.peak_level = Game.stage * 2
+	Game.braises = 14 if a.has("tout") else 0
+	Game.stats.kill = 1300
+	Game.today.kill = 420
+	if a.has("tout"):
+		Game.talents = {"0_0": 10, "0_1": 4, "1_0": 5, "2_0": 1}
+		Game.loadout = ["feu", "tornade", "pilier", "lune", "soleil", "ombre"]
+		Game.trial_level.tour = 27
 	Game.farming = false
 	Game.level = 3 + Game.stage * 2
 	Game.quest = mini(Game.stage, Data.QUESTS.size())
@@ -75,6 +85,10 @@ func _ready() -> void:
 	# Pas de dessin entre deux captures (rendu logiciel lent). À lancer avec --fixed-fps ;
 	# à retirer si le jeu utilise un jour des particules GPU.
 	RenderingServer.render_loop_enabled = false
+	if a.has("pouvoirs") or a.has("propres"):
+		await _powers(m.battle, a)
+		get_tree().quit()
+		return
 	var t := 0.0
 	for s in a.slice(2):
 		if not s.is_valid_float():
@@ -88,3 +102,52 @@ func _ready() -> void:
 		get_viewport().get_texture().get_image().save_png("%s/%s_%s%s_%s.png" % [a[0], get_window().size.x, a[1], name_, s])
 		RenderingServer.render_loop_enabled = false
 	get_tree().quit()
+
+
+func _powers(b: Battle, a: Array) -> void:
+	Game.auto = false
+	b.numbers.visible = false
+	var wanted := a.filter(func(k: String) -> bool: return Data.SPELLS.has(k) or Data.SKINS.has(k)) as Array
+	var own := a.has("propres")
+	for id: String in Data.SKINS.keys() if own else Data.SPELLS.keys():
+		if not wanted.is_empty() and not wanted.has(id):
+			continue
+		for e in b.enemies:
+			e.queue_free()
+		b.enemies.clear()
+		b.hero.position = Vector2(0, 560)
+		b.cam = b.hero.position
+		b.busy = 0.0
+		b.sign_cd = 9.0
+		if own:
+			Game.skins[id] = 1
+			Game.skin = id
+			Game.changed.emit()
+		for i in 6:
+			b._place(b._pick(), b.hero.position + Vector2.from_angle(TAU * i / 6.0 + 0.4) * (110.0 + 12.0 * i), 1.0, 1e6)
+		for i in 20:
+			b.spawn_t = 9.0
+			await get_tree().process_frame
+		if own:
+			b._cast(Battle.SIGN)
+		else:
+			b._release(id)
+		var t := 0.0
+		var k := 0
+		for s: String in a.slice(2):
+			if not s.is_valid_float():
+				continue
+			while t < float(s):
+				b.spawn_t = 9.0
+				await get_tree().process_frame
+				t += get_process_delta_time()
+			RenderingServer.render_loop_enabled = true
+			for i in 3:
+				await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/pv_%s_%d.png" % [a[0], id, k])
+			RenderingServer.render_loop_enabled = false
+			k += 1
+		for i in 160:
+			b.spawn_t = 9.0
+			b.hero.hp = 1.0
+			await get_tree().process_frame

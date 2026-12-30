@@ -32,14 +32,106 @@ const UPGRADES := {
 	"rec": {"name": "Récupération", "icon": "pendentif_1", "cost": 30.0, "growth": 1.18, "stage": 4, "max": 60},
 }
 
-## power : multiple de l'attaque par impact ; stage : étape de déblocage.
+## Sept familles de pouvoirs. Deux pouvoirs équipés d'une même classe donnent « deux », trois ajoutent « trois ».
+## boost : même clés que BOOSTS ; les effets sans boost (brûlure, gel, arc, exécution) sont joués par battle.gd.
+const CLASSES := {
+	"feu": {"name": "Feu", "color": Color("ff7a1c"), "glyph": "feu", "deux": "Attaque +25 %", "trois": "Tes pouvoirs enflamment : brûlure de 3 s", "boost2": {"atk": 0.25}, "boost3": {}},
+	"givre": {"name": "Givre", "color": Color("3cc8ff"), "glyph": "eau", "deux": "Vie +40 %", "trois": "Tes pouvoirs gèlent une fois sur quatre, dégâts x1,5 aux ennemis gelés", "boost2": {"hp": 0.40}, "boost3": {}},
+	"foudre": {"name": "Foudre", "color": Color("ffe14a"), "glyph": "foudre", "deux": "Vitesse d'attaque +15 %", "trois": "Tes critiques lancent un arc sur l'ennemi voisin", "boost2": {"spd": 0.15}, "boost3": {}},
+	"astre": {"name": "Astres", "color": Color("ffc23c"), "glyph": "lune", "deux": "Dégâts des pouvoirs +30 %", "trois": "Recharge des pouvoirs -20 %", "boost2": {"tech": 0.30}, "boost3": {"cd": 0.20}},
+	"acier": {"name": "Acier", "color": Color("5aa8ff"), "glyph": "lames", "deux": "Chance de critique +8 %", "trois": "Dégâts critiques +80 %", "boost2": {"crit": 0.08}, "boost3": {"critp": 0.80}},
+	"bois": {"name": "Bois", "color": Color("84dc5c"), "glyph": "bois", "deux": "Récupération +2 % de la vie par seconde", "trois": "Or +60 %", "boost2": {"rec": 0.02}, "boost3": {"or": 0.60}},
+	"ombre": {"name": "Ombre", "color": Color("d23cff"), "glyph": "ombre", "deux": "Dégâts aux gardiens +25 %", "trois": "Achève les ennemis sous 20 % de vie", "boost2": {"boss": 0.25}, "boost3": {}},
+}
+## Six pouvoirs de six classes différentes.
+const HARMONIE := {"atk": 0.20, "hp": 0.20}
+const HARMONIE_TEXT := "Harmonie : six classes, Attaque et Vie +20 %"
+const SLOTS := 6
+
+## Pouvoirs. power : multiple de l'attaque par impact ; stage : étape de déblocage ; cl : classe.
 const SPELLS := {
-	"feu": {"name": "Pluie de braises", "desc": "Des météores s'abattent sur les ennemis.", "cd": 6.0, "power": 1.9, "stage": 1, "color": Color("ff7a1c")},
-	"foudre": {"name": "Arc de foudre", "desc": "Six éclairs frappent au hasard.", "cd": 4.5, "power": 2.3, "stage": 2, "color": Color("ffe14a")},
-	"lune": {"name": "Lune tranchante", "desc": "Un croissant géant traverse la mêlée.", "cd": 6.5, "power": 3.1, "stage": 3, "color": Color("ffc23c")},
-	"eau": {"name": "Givre dressé", "desc": "Des cristaux jaillissent et gèlent.", "cd": 8.0, "power": 2.2, "stage": 5, "color": Color("3cc8ff")},
-	"lames": {"name": "Pluie de lames", "desc": "Des épées de lumière tombent du ciel.", "cd": 7.0, "power": 1.6, "stage": 7, "color": Color("5aa8ff")},
-	"ombre": {"name": "Sceau des ombres", "desc": "Un cercle attire et consume.", "cd": 9.5, "power": 0.65, "stage": 9, "color": Color("d23cff")},
+	"feu": {"name": "Pluie de braises", "desc": "Des météores s'abattent sur les ennemis.", "cd": 6.0, "power": 1.9, "stage": 1, "cl": "feu"},
+	"tornade": {"name": "Tornade ardente", "desc": "Une colonne de feu poursuit les ennemis.", "cd": 9.0, "power": 1.4, "stage": 13, "cl": "feu"},
+	"pilier": {"name": "Colonnes de flammes", "desc": "Le sol crache cinq piliers de feu.", "cd": 9.0, "power": 8.0, "stage": 36, "cl": "feu"},
+	"eau": {"name": "Givre dressé", "desc": "Des cristaux jaillissent et gèlent.", "cd": 8.0, "power": 2.2, "stage": 5, "cl": "givre"},
+	"vague": {"name": "Grande vague", "desc": "Deux vagues partent du héros et emportent tout.", "cd": 7.5, "power": 5.8, "stage": 19, "cl": "givre"},
+	"blizzard": {"name": "Blizzard", "desc": "Une tempête de neige tourne autour du héros.", "cd": 10.0, "power": 1.0, "stage": 45, "cl": "givre"},
+	"foudre": {"name": "Arc de foudre", "desc": "Six éclairs frappent au hasard.", "cd": 4.5, "power": 2.3, "stage": 2, "cl": "foudre"},
+	"boule": {"name": "Perles d'orage", "desc": "Trois orbes chargés rebondissent d'ennemi en ennemi.", "cd": 7.5, "power": 0.7, "stage": 16, "cl": "foudre"},
+	"orage": {"name": "Nuée d'orage", "desc": "Un nuage noir foudroie tout ce qui passe dessous.", "cd": 10.0, "power": 3.3, "stage": 40, "cl": "foudre"},
+	"lune": {"name": "Lune tranchante", "desc": "Un croissant géant traverse la mêlée.", "cd": 6.5, "power": 3.1, "stage": 3, "cl": "astre"},
+	"etoiles": {"name": "Chute d'étoiles", "desc": "Des étoiles filantes criblent le terrain.", "cd": 8.0, "power": 2.0, "stage": 22, "cl": "astre"},
+	"soleil": {"name": "Soleil levant", "desc": "Un soleil s'ouvre et brûle en trois vagues.", "cd": 9.5, "power": 4.0, "stage": 50, "cl": "astre"},
+	"lames": {"name": "Pluie de lames", "desc": "Des épées de lumière tombent du ciel.", "cd": 7.0, "power": 1.6, "stage": 7, "cl": "acier"},
+	"dagues": {"name": "Danse des dagues", "desc": "Le héros bondit d'ennemi en ennemi.", "cd": 7.5, "power": 3.5, "stage": 28, "cl": "acier"},
+	"faux": {"name": "Grande faucheuse", "desc": "Deux coups de faux balaient tout autour.", "cd": 7.0, "power": 4.2, "stage": 62, "cl": "acier"},
+	"feuilles": {"name": "Danse des feuilles", "desc": "Trois tourbillons de feuilles coupantes.", "cd": 7.5, "power": 0.5, "stage": 11, "cl": "bois"},
+	"ronces": {"name": "Ronces vives", "desc": "Des épines percent le sol et retiennent.", "cd": 8.0, "power": 7.0, "stage": 32, "cl": "bois"},
+	"lotus": {"name": "Lotus de vie", "desc": "Une fleur soigne le héros et repousse les ennemis.", "cd": 12.0, "power": 6.5, "stage": 70, "cl": "bois"},
+	"ombre": {"name": "Sceau des ombres", "desc": "Un cercle attire et consume.", "cd": 9.5, "power": 0.65, "stage": 9, "cl": "ombre"},
+	"mains": {"name": "Mains du puits", "desc": "Des bras sortent du sol et broient.", "cd": 8.5, "power": 1.8, "stage": 25, "cl": "ombre"},
+	"cranes": {"name": "Crânes errants", "desc": "Un feu follet et ses crânes hantent la mêlée.", "cd": 9.0, "power": 0.65, "stage": 56, "cl": "ombre"},
+}
+
+## Pouvoir propre à chaque personnage : il se charge tout seul, en plus des six équipés. Joué par pouvoirs.gd.
+## force : mise à niveau d'un personnage à l'autre, mesurée par tests/sim.gd (« pouvoirs »).
+const SIGNATURE_CD := 20.0
+const SIGNATURES := {
+	"voyage": {"name": "Éveil de la lanterne", "desc": "La lanterne éclate en soleil et repousse la nuit.", "force": 0.75, "color": Color("ffc23c")},
+	"bambou": {"name": "Forêt soudaine", "desc": "Une bambouseraie de pointes jaillit tout autour.", "force": 1.75, "color": Color("84dc5c")},
+	"boxeur": {"name": "Mille poings", "desc": "Vingt coups de poing pleuvent sur la mêlée.", "force": 1.3, "color": Color("ff9a5a")},
+	"jade": {"name": "Écaille de jade", "desc": "Soigne la moitié de la vie et protège six secondes.", "force": 1.1, "color": Color("5af0b4")},
+	"solitaire": {"name": "Meute fantôme", "desc": "Une meute invisible lacère tous les ennemis.", "force": 0.73, "color": Color("b4c8ff")},
+	"renard": {"name": "Flammes de renard", "desc": "Sept feux follets partent en chasse.", "force": 0.38, "color": Color("5af0e6")},
+	"duelliste": {"name": "Rose écarlate", "desc": "Huit croissants rouges s'ouvrent comme une fleur.", "force": 0.9, "color": Color("ff4a5a")},
+	"nuit": {"name": "Pas de l'ombre", "desc": "Disparaît et frappe huit fois dans le dos.", "force": 1.4, "color": Color("9a6aff")},
+	"pretresse": {"name": "Neuf queues", "desc": "Neuf queues de feu fouettent dans toutes les directions.", "force": 0.95, "color": Color("ffb45a")},
+	"braise": {"name": "Éruption", "desc": "Un anneau de piliers de feu s'ouvre autour du héros.", "force": 1.7, "color": Color("ff6a1c")},
+	"bretteuse": {"name": "Coupe noire", "desc": "Une seule coupe, immense, de chaque côté.", "force": 0.8, "color": Color("c8a0ff")},
+	"kunoichi": {"name": "Averse violette", "desc": "Trente lames violettes tombent d'un coup.", "force": 1.15, "color": Color("c86aff")},
+	"lune": {"name": "Clair de lune", "desc": "Des rayons de lune soignent et transpercent.", "force": 1.8, "color": Color("a0c8ff")},
+	"garde": {"name": "Rempart impérial", "desc": "Le sol tremble. Bouclier et attaque x1,5.", "force": 0.95, "color": Color("ffd25a")},
+	"espionne": {"name": "Minuit pile", "desc": "Le temps s'arrête : tout gèle, puis tout tombe.", "force": 1.15, "color": Color("e07aff")},
+	"marchand": {"name": "Pluie de lingots", "desc": "L'or tombe du ciel. Gains x3 pendant huit secondes.", "force": 1.1, "color": Color("ffd23a")},
+	"dragon": {"name": "Météores d'or", "desc": "Douze météores et un feu d'artifice.", "force": 0.87, "color": Color("ffc83c")},
+	"general": {"name": "Marche des armées", "desc": "La terre se soulève en lignes de lances.", "force": 1.9, "color": Color("e0a050")},
+	"oni": {"name": "Massue de l'enfer", "desc": "Trois séismes, puis la rage : frappe deux fois plus vite.", "force": 0.54, "color": Color("ff3a2a")},
+	"selene": {"name": "Éclipse", "desc": "La lune noire attire tout, puis se rouvre.", "force": 0.86, "color": Color("d08aff")},
+	"long": {"name": "Souffle du dragon", "desc": "Un torrent de feu balaie tout le cercle.", "force": 0.53, "color": Color("ff8a2a")},
+}
+
+## Arbre de talents : un point par niveau de personnage. Chaque branche se descend ; la dernière case n'a pas de fin.
+## v : gain par point ; k : clé de BOOSTS.
+const TALENTS := [
+	{"name": "Lame", "color": Color("ff8a5a"), "nodes": [
+		{"name": "Tranchant", "icon": "obj_arme_0", "k": "atk", "v": 0.05, "max": 10},
+		{"name": "Coup sûr", "icon": "obj_arme_5", "k": "crit", "v": 0.01, "max": 8},
+		{"name": "Main leste", "icon": "obj_arme_2", "k": "spd", "v": 0.03, "max": 8},
+		{"name": "Point vital", "icon": "obj_arme_3", "k": "critp", "v": 0.10, "max": 10},
+		{"name": "Maître d'armes", "icon": "obj_arme_4", "k": "atk", "v": 0.10, "max": 0}]},
+	{"name": "Esprit", "color": Color("7ab4ff"), "nodes": [
+		{"name": "Souffle long", "icon": "ic_techniques", "k": "tech", "v": 0.05, "max": 10},
+		{"name": "Peau de jade", "icon": "obj_habit_1", "k": "hp", "v": 0.06, "max": 10},
+		{"name": "Esprit vif", "icon": "horloge", "k": "cd", "v": 0.02, "max": 8},
+		{"name": "Vraie nature", "icon": "ic_tenues", "k": "sign", "v": 0.10, "max": 10},
+		{"name": "Maître des arts", "icon": "ic_invocation", "k": "tech", "v": 0.10, "max": 0}]},
+	{"name": "Fortune", "color": Color("ffd25a"), "nodes": [
+		{"name": "Main d'or", "icon": "or", "k": "or", "v": 0.08, "max": 10},
+		{"name": "Sagesse", "icon": "tome", "k": "xp", "v": 0.05, "max": 10},
+		{"name": "Vigueur", "icon": "obj_pendentif_1", "k": "rec", "v": 0.003, "max": 8},
+		{"name": "Chasseur de rois", "icon": "pt_crane", "k": "boss", "v": 0.06, "max": 10},
+		{"name": "Bonne étoile", "icon": "obj_pendentif_4", "k": "or", "v": 0.12, "max": 0}]},
+]
+const TALENT_STEP := 3               ## points à placer dans une case pour ouvrir la suivante
+
+## Renaissance : on repart de l'étape 1 avec des braises, qui achètent des bonus définitifs. mul : effet par niveau (voir Game.perk_l).
+const REBIRTH := 60
+const PERKS := {
+	"atk": {"name": "Ardeur", "desc": "Attaque x1,5", "icon": "obj_arme_4", "mul": 1.5, "cost": 1, "step": 1, "max": 0},
+	"hp": {"name": "Endurance", "desc": "Vie x1,5", "icon": "obj_habit_5", "mul": 1.5, "cost": 1, "step": 1, "max": 0},
+	"or": {"name": "Prospérité", "desc": "Or x1,6", "icon": "or", "mul": 1.6, "cost": 1, "step": 1, "max": 0},
+	"xp": {"name": "Mémoire", "desc": "Expérience +30 %", "icon": "tome", "mul": 0.3, "cost": 2, "step": 1, "max": 0},
+	"elan": {"name": "Élan", "desc": "Départ 5 étapes plus loin", "icon": "pt_avancer", "mul": 5.0, "cost": 3, "step": 2, "max": 0},
 }
 
 ## Trois héros, un par arme. speed et power se compensent ; spin : frappe tout autour à chaque coup.
@@ -117,7 +209,7 @@ const SKINS := {
 	"long": {"name": "Roi-dragon", "boost": {"atk": 1.50, "hp": 1.50, "or": 1.0}, "need": ["stage", 201]},
 }
 const SKIN_MAX := 30
-const BOOSTS := {"atk": "Attaque", "hp": "Vie", "or": "Or", "xp": "Expérience", "spd": "Vitesse d'attaque", "crit": "Chance de critique", "critp": "Dégâts critiques", "tech": "Dégâts des techniques"}
+const BOOSTS := {"atk": "Attaque", "hp": "Vie", "or": "Or", "xp": "Expérience", "spd": "Vitesse d'attaque", "crit": "Chance de critique", "critp": "Dégâts critiques", "tech": "Dégâts des pouvoirs", "cd": "Recharge des pouvoirs", "sign": "Pouvoir propre", "rec": "Récupération", "boss": "Dégâts aux gardiens"}
 const NEEDS := {"stage": "Atteindre l'étape %d", "rank": "Réussir %d percées", "boss": "Vaincre %d gardiens", "day": "Prendre %d cadeaux du jour", "jade": "Échanger %d jade"}
 
 ## Quêtes guides, dans l'ordre. dit : phrase de la petite lanterne ; panel : écran ouvert quand on touche une quête inachevée.
@@ -129,18 +221,24 @@ const QUESTS := [
 	{"text": "Porter une arme", "dit": "Une arme dans le sac ne coupe rien. Ouvre Équipement.", "kind": "worn", "n": 1, "jade": 30, "panel": "equipement"},
 	{"text": "Vie au niveau 10", "dit": "Les bêtes mordent plus fort par là-haut. Endurcis-toi.", "kind": "hp", "n": 10, "jade": 40, "panel": "entrainement"},
 	{"text": "Terminer l'étape 3", "kind": "stage", "n": 4, "jade": 60, "panel": ""},
-	{"text": "Invoquer 5 techniques", "dit": "Tes techniques gagnent à être répétées.", "kind": "draw_skill", "n": 5, "jade": 60, "panel": "invocation"},
+	{"text": "Invoquer 5 pouvoirs", "dit": "Tes pouvoirs gagnent à être répétées.", "kind": "draw_skill", "n": 5, "jade": 60, "panel": "invocation"},
 	{"text": "Réussir une épreuve", "dit": "Un royaume caché s'ouvre trois fois par jour.", "kind": "trial", "n": 1, "jade": 60, "panel": "royaume"},
 	{"text": "Atteindre le chapitre 2", "kind": "stage", "n": 6, "jade": 100, "panel": ""},
 	{"text": "Réussir une percée", "dit": "Tu es prêt pour le rang suivant. Touche Percée.", "kind": "rank", "n": 1, "jade": 100, "panel": "percee"},
+	{"text": "Placer 5 talents", "dit": "Chaque niveau donne un point. Trois branches : Lame, Esprit, Fortune.", "kind": "talent", "n": 5, "jade": 60, "panel": "talents"},
 	{"text": "Attaque au niveau 50", "kind": "atk", "n": 50, "jade": 80, "panel": "entrainement"},
 	{"text": "Atteindre le chapitre 3", "kind": "stage", "n": 11, "jade": 150, "panel": ""},
 	{"text": "Posséder deux personnages", "dit": "Chaque personnage a son pouvoir. Va voir l'onglet Persos.", "kind": "skin", "n": 2, "jade": 100, "panel": "tenues"},
+	{"text": "Équiper deux pouvoirs d'une classe", "dit": "Deux pouvoirs de la même classe s'entraident. Trois, encore plus.", "kind": "classe", "n": 2, "jade": 100, "panel": "techniques"},
 	{"text": "Atteindre l'étape 25", "kind": "stage", "n": 25, "jade": 200, "panel": ""},
 	{"text": "Réussir cinq percées", "kind": "rank", "n": 5, "jade": 200, "panel": "percee"},
 	{"text": "Posséder quatre personnages", "kind": "skin", "n": 4, "jade": 250, "panel": "tenues"},
 	{"text": "Posséder dix personnages", "kind": "skin", "n": 10, "jade": 600, "panel": "tenues"},
 	{"text": "Atteindre l'étape 50", "kind": "stage", "n": 50, "jade": 300, "panel": ""},
+	{"text": "Gravir 10 étages de la tour", "dit": "La tour n'a pas de toit. Monte tant que tu tiens.", "kind": "floor", "n": 10, "jade": 200, "panel": "royaume"},
+	{"text": "Renaître une fois", "dit": "Revenir au début n'est pas perdre : les braises restent.", "kind": "birth", "n": 1, "jade": 400, "panel": "renaissance"},
+	{"text": "Atteindre l'étape 100", "kind": "stage", "n": 100, "jade": 500, "panel": ""},
+	{"text": "Gravir 50 étages de la tour", "kind": "floor", "n": 50, "jade": 500, "panel": "royaume"},
 ]
 const REPEAT := {"text": "Vaincre 200 ennemis", "kind": "kill", "n": 200, "jade": 40, "panel": ""}
 
@@ -150,6 +248,42 @@ const TRIALS := {
 	"jade": {"name": "Source de jade", "boss": "dragon_jade", "ground": "temple", "desc": "L'eau y charrie des anneaux."},
 }
 const TRIES := 3
+## Tour sans fin : un gardien par étage, sans limite d'essais ; l'étage f vaut l'étape f + TOWER.
+const TOWER := 4
+const FLOOR_JADE := 5
+const FLOOR_BIG := 100               ## tous les dix étages, avec des braises
+
+## Missions du jour : cinq tirées au sort parmi celles-ci. Les clés sont celles de Game.today.
+const MISSIONS := {
+	"kill": {"text": "Vaincre %d ennemis", "n": 400, "icon": "obj_arme_0"},
+	"boss": {"text": "Vaincre %d gardiens", "n": 10, "icon": "pt_crane"},
+	"cast": {"text": "Lancer %d pouvoirs", "n": 60, "icon": "ic_techniques"},
+	"sign": {"text": "Lancer %d fois ton pouvoir propre", "n": 8, "icon": "ic_tenues"},
+	"buy": {"text": "Acheter %d niveaux d'entraînement", "n": 60, "icon": "ic_entrainement"},
+	"draw": {"text": "Faire %d invocations", "n": 20, "icon": "ic_invocation"},
+	"trial": {"text": "Réussir %d épreuves", "n": 3, "icon": "ic_royaume"},
+	"floor": {"text": "Gravir %d étages de la tour", "n": 5, "icon": "ic_tour"},
+}
+const MISSIONS_DAY := 5
+const MISSION_JADE := 40
+const MISSIONS_ALL := 150
+
+## Succès : une suite d'objectifs, puis le dernier double sans fin (sauf « fin »).
+const FEATS := {
+	"kill": {"text": "Vaincre %s ennemis", "goals": [100, 1000, 5000, 20000, 50000], "icon": "obj_arme_0"},
+	"boss": {"text": "Vaincre %s gardiens", "goals": [10, 50, 150, 400], "icon": "pt_crane"},
+	"stage": {"text": "Atteindre l'étape %s", "goals": [10, 25, 50, 100, 200], "icon": "ic_carte"},
+	"level": {"text": "Atteindre le niveau %s", "goals": [10, 25, 50, 100], "icon": "tome"},
+	"rank": {"text": "Réussir %s percées", "goals": [1, 3, 6, 10, 15], "icon": "ic_percee"},
+	"floor": {"text": "Gravir %s étages de la tour", "goals": [5, 20, 50, 100], "icon": "ic_tour"},
+	"birth": {"text": "Renaître %s fois", "goals": [1, 3, 10, 25], "icon": "ic_renaissance"},
+	"cast": {"text": "Lancer %s pouvoirs", "goals": [50, 500, 2500, 10000], "icon": "ic_techniques"},
+	"sign": {"text": "Lancer %s fois un pouvoir propre", "goals": [10, 100, 500], "icon": "ic_tenues"},
+	"draw": {"text": "Faire %s invocations", "goals": [50, 200, 1000], "icon": "ic_invocation"},
+	"spell": {"text": "Connaître %s pouvoirs", "goals": [6, 10, 15, 21], "icon": "tome", "fin": true},
+	"skin": {"text": "Posséder %s personnages", "goals": [3, 6, 10, 15, 21], "icon": "ic_heros", "fin": true},
+}
+const FEAT_JADE := 50
 
 const BLESSINGS := {
 	"b_atk": {"name": "Fureur", "desc": "Attaque x1,5"},
@@ -169,3 +303,4 @@ static func guardian(stage: int) -> String:
 
 static func chapter_of(stage: int) -> int: return (stage - 1) / STAGES_PER_CHAPTER
 static func chapter(stage: int) -> Dictionary: return CHAPTERS[chapter_of(stage) % CHAPTERS.size()]
+static func tint(spell: String) -> Color: return CLASSES[SPELLS[spell].cl].color
