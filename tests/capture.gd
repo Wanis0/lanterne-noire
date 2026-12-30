@@ -22,9 +22,12 @@ func _ready() -> void:
 		Game.loadout = ["feu", "tornade", "pilier", "lune", "soleil", "ombre"]
 		Game.trial_level.tour = 27
 		Game.births = 1
+		Game.pseudo = "Brume Pâle"
+		Game.played = 47000.0
+		Game.best_hit = 13.4
 		Game.skins = {"voyage": 1, "renard": 2, "jade": 3, "bambou": 4, "oni": 1, "nuit": 2}
 		Game.runes = {"echo": {"l": 4, "n": 3}, "sang": {"l": 3, "n": 9}, "orage": {"l": 2, "n": 1}, "geant": {"l": 1, "n": 0}, "meteore": {"l": 5, "n": 2}, "miroir": {"l": 1, "n": 1}}
-		Game.socket = ["echo", "sang", "orage", "geant", "", ""]
+		Game.socket = ["echo", "sang", "orage", "geant", "meteore", "miroir"]
 		Game.expe = [{"d": "ruines", "s": "renard", "t": Game.now() + 4100.0}, {"d": "source", "s": "jade", "t": Game.now() - 5.0}]
 		Game.colosse = {"week": Game.week(), "bars": 7, "record": 12}
 		Game.defis.muet = 2
@@ -59,6 +62,12 @@ func _ready() -> void:
 		if a.has(p):
 			m.ui.sheet.open(p)
 			name_ = p
+	if a.has("saisie"):
+		m.ui.ask_name()
+		name_ = "saisie"
+	if a.has("bas"):
+		name_ += "_bas"
+		get_tree().create_timer(0.6).timeout.connect(func() -> void: m.ui.sheet.scroll.scroll_vertical = 9999)
 	if a.has("tirage"):
 		Game.jade = 900.0
 		m.ui.sheet.open("invocation")

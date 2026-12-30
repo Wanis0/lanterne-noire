@@ -91,6 +91,10 @@ Tout se règle dans `scripts/data.gd` :
 - `DEFIS` : renaissances sous contrainte, bonus permanents.
 - Équipes : `Game.teams`, trois jeux de six pouvoirs. `Game.team_boss` désigne celle qui affronte les gardiens.
 
+## Pseudo et profil
+
+Le portrait ouvre le profil (`_profil` dans `scripts/sheet.gd`) : puissance, statistiques, équipement porté, parcours. Le pseudo reste sur l'appareil, dans la sauvegarde. `Game.clean_name` écarte les lettres que les polices du jeu ne savent pas écrire.
+
 ## Copie de la partie
 
 Réglages, « Copier le code » : la sauvegarde entière, compressée, avec un contrôle qui refuse un code abîmé (`Game.to_code`, `Game.from_code`). Coller un code demande une confirmation, et la partie remplacée reste récupérable.

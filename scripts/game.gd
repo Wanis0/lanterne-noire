@@ -50,6 +50,9 @@ var peak := 1                        ## plus haute étape, renaissances comprise
 var peak_level := 1
 var peak_rank := 0
 var fresh := false                   ## la dernière étape gagnée est un record
+var pseudo := ""                     ## nom choisi par le joueur, "" : pas encore
+var played := 0.0                    ## secondes de jeu, comptées depuis « since »
+var since := ""
 var braises := 0
 var births := 0
 var perks := {"atk": 0, "hp": 0, "or": 0, "xp": 0, "elan": 0}
@@ -84,6 +87,7 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
+	played += dt
 	if _t > 10.0:
 		_t = 0.0
 		new_day()
@@ -118,7 +122,8 @@ func gold_l() -> float: return Big.of((1.0 + gear_bonus("pendentif")) * (1.0 + b
 func foe_hp_l() -> float: return Big.of(28.0) + (fight_stage() - 1) * Big.of(Data.FOE_HP)
 func foe_atk_l() -> float: return Big.of(3.0) + (fight_stage() - 1) * Big.of(Data.FOE_ATK)
 func foe_gold_l() -> float: return Big.of(6.0) + gold_l() + (fight_stage() - 1) * Big.of(Data.FOE_GOLD)
-func foe_xp() -> float: return (1.0 + 0.2 * fight_stage()) * (1.0 + boost("xp")) * (1.0 + Data.PERKS.xp.mul * int(perks.xp)) * Big.val(defi_l("xp")) * (2.0 if blessed("b_xp") else 1.0)
+func foe_xp() -> float: return (1.0 + 0.2 * fight_stage()) * xp_mult()
+func xp_mult() -> float: return (1.0 + boost("xp")) * (1.0 + Data.PERKS.xp.mul * int(perks.xp)) * Big.val(defi_l("xp")) * (2.0 if blessed("b_xp") else 1.0)
 func skill_level(id: String) -> int: return skills[id].l if skills.has(id) else 1
 func skill_mult(id: String) -> float: return Big.val(defi_l("tech")) * (1.0 + 0.15 * (skill_level(id) - 1)) * (1.0 + boost("tech"))
 func might_l() -> float: return Big.add(attack_l() + Big.of(8.0 * attack_speed()), hp_l())
@@ -485,6 +490,33 @@ func gear_bonus(slot: String) -> float:
 	return b
 
 
+## Pseudo réduit aux lettres que les polices du jeu savent écrire, douze au plus.
+func clean_name(t: String) -> String:
+	var s := ""
+	for c in t.strip_edges(true, false):
+		if s.length() < Data.NAME_MAX and Style.font("cerne").has_char(c.unicode_at(0)) and Style.font("moyen_or").has_char(c.unicode_at(0)) and not (c == " " and s.ends_with(" ")) and c.unicode_at(0) >= 32:
+			s += c
+	return s
+
+
+func random_name() -> String:
+	while true:
+		var s := "%s %s" % [Data.NAME_A.pick_random(), Data.NAME_B.pick_random()]
+		if s.length() <= Data.NAME_MAX and s != pseudo:
+			return s
+	return ""
+
+
+func rename(t: String) -> bool:
+	var s := clean_name(t).strip_edges()
+	if s == "":
+		return false
+	pseudo = s
+	changed.emit()
+	save_game()
+	return true
+
+
 func stat_text(id: String) -> String:
 	match id:
 		"atk": return Big.text(attack_l())
@@ -794,6 +826,8 @@ func claim_quest() -> int:
 
 
 func new_day() -> void:
+	if since == "":
+		since = Time.get_date_string_from_system()
 	var d := Time.get_date_string_from_system()
 	if int(colosse.week) != week():
 		colosse.week = week()
@@ -977,7 +1011,7 @@ func apply_options() -> void:
 
 
 # --- sauvegarde : fichier temporaire puis renommage, pour survivre à une coupure ---
-const KEYS := ["purse", "best_hit", "skins", "skin", "jade", "stage", "best", "farming", "weapon", "levels", "level", "xp", "rank", "gear", "worn", "skills", "auto", "quest", "quest_kills", "stats", "blessings", "day", "day_index", "day_taken", "tries", "trial_level", "options", "teams", "team", "team_boss", "runes", "socket", "expe", "colosse", "defi", "defis", "peak", "peak_level", "peak_rank", "braises", "births", "perks", "talents", "today", "today_done", "feats"]
+const KEYS := ["pseudo", "played", "since", "purse", "best_hit", "skins", "skin", "jade", "stage", "best", "farming", "weapon", "levels", "level", "xp", "rank", "gear", "worn", "skills", "auto", "quest", "quest_kills", "stats", "blessings", "day", "day_index", "day_taken", "tries", "trial_level", "options", "teams", "team", "team_boss", "runes", "socket", "expe", "colosse", "defi", "defis", "peak", "peak_level", "peak_rank", "braises", "births", "perks", "talents", "today", "today_done", "feats"]
 
 
 func save_game() -> void:
@@ -1127,6 +1161,8 @@ func restore(d: Dictionary) -> void:
 		skin = "voyage"
 	for k: String in ["musique", "bruits"]:
 		options[k] = clampi(int(options[k]), 0, 3)
+	pseudo = clean_name(pseudo)
+	played = maxf(0.0, played)
 	jade = maxf(0.0, jade)
 	stage = maxi(1, stage)
 	best = maxi(best, stage)

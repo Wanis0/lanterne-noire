@@ -4,7 +4,7 @@ extends PanelContainer
 
 const GROUPS := [["entrainement", "techniques", "talents", "percee", "renaissance"], ["equipement", "runes", "tenues", "heros", "invocation"], ["quetes", "missions", "presence", "carte"], ["royaume", "expeditions", "colosse", "defis"]]
 const HEAD := 36.0
-const TITLES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équiper", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "presence": "Présence", "carte": "Carte", "reglages": "Réglages", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis", "absence": "Pendant ton absence"}
+const TITLES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équiper", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "presence": "Présence", "carte": "Carte", "reglages": "Réglages", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis", "profil": "Mon profil", "absence": "Pendant ton absence"}
 
 var ui: Ui
 var current := ""
@@ -95,7 +95,7 @@ func layout(s: Vector2) -> Rect2:
 		size = Vector2(384, clampf(body.get_combined_minimum_size().y + (98.0 if extra.visible else 58.0), 180.0, s.y - 24))
 		position = Vector2(s.x - ui.inset.size.x - 396, 12)
 		return Rect2(0, 30, s.x - (396 if current != "" else 0), s.y - 90)
-	var h := clampf(body.get_combined_minimum_size().y + (98.0 if extra.visible else 58.0), 150.0, minf(424.0 if current in ["techniques", "runes", "expeditions"] else 384.0, s.y * (0.52 if current in ["techniques", "runes", "expeditions"] else 0.47)))
+	var h := clampf(body.get_combined_minimum_size().y + (98.0 if extra.visible else 58.0), 150.0, minf(424.0 if current in ["techniques", "runes", "expeditions", "profil"] else 384.0, s.y * (0.52 if current in ["techniques", "runes", "expeditions", "profil"] else 0.47)))
 	size = Vector2(s.x - 8, h)
 	position = Vector2(4, ui.nav.position.y - h - 2)
 	return Rect2(0, t, s.x, position.y - t) if current != "" else Rect2(0, 0, s.x, s.y - 60.0)
@@ -924,10 +924,101 @@ func _quetes() -> void:
 				b.disabled = not Game.quest_done())
 			r.add_child(b)
 		_add(Style.card(r, "carte_or" if i == Game.quest else "carte"))
-	_add(Style.label("Chronique", "moyen_or"))
-	var l := _text("", Style.BRUN)
-	live.append(func() -> void: l.text = "Puissance : %s\nPlus gros coup : %s\nÉtape la plus haute : %d\nÉtages de la tour : %d\nRenaissances : %d\nEnnemis vaincus : %s\nGardiens vaincus : %d\nÉpreuves réussies : %d" % [Big.text(Game.might_l()), Big.text(Game.best_hit), Game.peak, Game.trial_level.tour - 1, Game.births, Game.fmt(Game.stats.kill), Game.stats.boss, Game.stats.trial])
-	_add(Style.card(l))
+
+
+# ---------------------------------------------------------------- profil du joueur
+## Deux colonnes « nom, valeur » ; f renvoie [[nom, valeur], ...] et est relue en direct.
+func _facts(f: Callable) -> void:
+	var c := Control.new()
+	c.custom_minimum_size.y = ceili(f.call().size() / 2.0) * 17.0
+	c.mouse_filter = MOUSE_FILTER_IGNORE
+	c.draw.connect(func() -> void:
+		var l: Array = f.call()
+		var w := roundf((c.size.x - 12.0) / 2.0)
+		for i in l.size():
+			var p := Vector2((i % 2) * (w + 12.0), (i / 2) * 17.0)
+			if i / 2 % 2 == 0:
+				c.draw_rect(Rect2(p, Vector2(w, 17)), Color(1, 1, 1, 0.05))
+			Style.write(c, p + Vector2(4, 12), l[i][0], "texte", Style.GRIS)
+			Style.write(c, p + Vector2(0, 12), l[i][1], "gras", Style.PALE, HORIZONTAL_ALIGNMENT_RIGHT, w - 4.0))
+	live.append(c.queue_redraw)
+	_add(Style.card(c))
+
+
+static func _x(v: float) -> String: return "x" + Game.fmt(v)
+static func _pc(v: float) -> String: return ("%.1f %%" % (v * 100.0)).replace(".0 ", " ").replace(".", ",")
+
+
+## Une case du profil : elle ouvre le panneau où l'on change ce qu'elle montre.
+func _shown(c: Control, s: float, panel: String) -> Button:
+	var b := Style.touch(Vector2(s, s), func() -> void: open(panel))
+	b.size_flags_vertical = SIZE_SHRINK_CENTER
+	b.add_child(c)
+	return b
+
+
+func _profil() -> void:
+	var r := Style.row(10)
+	r.add_child(Style.tile("portrait_" + _worn_look(Game.skin), 56))
+	var c := Style.column(5)
+	c.add_child(Style.label(Game.pseudo if Game.pseudo != "" else "Sans nom", "moyen_or"))
+	c.add_child(_text("Niveau %d, %s" % [Game.level, Game.rank_name(Game.rank)], Style.PALE))
+	c.add_child(_text("%s, %s" % [Data.SKINS[Game.skin].name, Data.WEAPONS[Game.weapon].name.to_lower()]))
+	r.add_child(c)
+	var n := Style.button("Modifier" if Game.pseudo != "" else "Choisir", ui.ask_name, "sombre" if Game.pseudo != "" else "vert", "cerne")
+	n.custom_minimum_size = Vector2(80, 36)
+	r.add_child(n)
+	_add(Style.card(r, "carte_or"))
+	var p := Control.new()
+	p.custom_minimum_size.y = 38
+	p.mouse_filter = MOUSE_FILTER_IGNORE
+	p.draw.connect(func() -> void:
+		Style.write(p, Vector2(0, 9), "PUISSANCE", "cerne", Style.OCRE, HORIZONTAL_ALIGNMENT_CENTER, p.size.x)
+		Style.write(p, Vector2(0, 32), Big.text(Game.might_l()), "grand_or", Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, p.size.x))
+	live.append(p.queue_redraw)
+	_add(p)
+	_add(Style.label("Statistiques", "moyen_or"))
+	_facts(func() -> Array: return [
+		["Attaque", Game.stat_text("atk")], ["Vie", Game.stat_text("hp")],
+		["Coups par seconde", ("%.2f" % Game.attack_speed()).replace(".", ",")], ["Récupération", _pc(Game.recovery()) + "/s"],
+		["Chance de critique", _pc(Game.crit_chance())], ["Dégâts critiques", _x(Game.crit_power())],
+		["Dégâts des pouvoirs", _x(Big.val(Game.defi_l("tech")) * (1.0 + Game.boost("tech")))], ["Recharge", ("-" if Game.boost("cd") > 0.0 else "") + _pc(minf(0.6, Game.boost("cd")))],
+		["Contre les gardiens", _x(1.0 + Game.boost("boss"))], ["Pouvoir propre", _x(Game.signature_mult())],
+		["Or gagné", "x" + Big.text(Game.gold_l())], ["Expérience", _x(Game.xp_mult())]])
+	_add(Style.label("Équipé en ce moment", "moyen_or"))
+	var g := Style.row(3)                # trois pièces et six runes tiennent sur la ligne
+	g.alignment = BoxContainer.ALIGNMENT_CENTER
+	for s: String in Data.GEAR:
+		var w := int(Game.worn[s])
+		g.add_child(_shown(Style.item("obj_%s_%d" % [s, w], w, 48) if w >= 0 else Style.tile("cadenas", 48), 48, "equipement"))
+	for i in Data.SOCKETS.size():
+		if Game.socket[i] != "" and Game.rune_open(i):
+			g.add_child(_shown(Style.image("rune_" + Game.socket[i], 32), 32, "runes"))
+	_add(g)
+	var q := Style.row(6)
+	q.alignment = BoxContainer.ALIGNMENT_CENTER
+	for id: String in Game.teams[Game.team]:
+		if Game.spell_unlocked(id):
+			q.add_child(_shown(Style.tile("spell_" + id, 44), 44, "techniques"))
+	_add(q)
+	_add(Style.label("Parcours", "moyen_or"))
+	_facts(func() -> Array: return [
+		["Étape la plus haute", str(Game.peak)], ["Étape actuelle", str(Game.stage)],
+		["Plus gros coup", Big.text(Game.best_hit)], ["Renaissances", str(Game.births)],
+		["Ennemis vaincus", Game.fmt(Game.stats.kill)], ["Gardiens vaincus", Game.fmt(Game.stats.boss)],
+		["Élites vaincues", Game.fmt(Game.stats.elite)], ["Coffres ouverts", Game.fmt(Game.stats.coffre)],
+		["Étages de la tour", str(Game.trial_level.tour - 1)], ["Épreuves réussies", Game.fmt(Game.stats.trial)],
+		["Record du colosse", "%d barres" % Game.colosse.record], ["Défis réussis", str(Game.defis.values().reduce(func(a: int, b: int) -> int: return a + int(b), 0))],
+		["Expéditions", Game.fmt(Game.stats.expe)], ["Pouvoirs lancés", Game.fmt(Game.stats.cast + Game.stats.sign)],
+		["Personnages", "%d/%d" % [Game.skins.size(), Data.SKINS.size()]], ["Runes trouvées", "%d/%d" % [Game.runes.size(), Data.RUNES.size()]]])
+	var d := Game.since.split("-")
+	var t := _text("", Style.DIM)
+	live.append(func() -> void: t.text = "Temps de jeu depuis le %s : %d h %02d" % ["/".join([d[2], d[1], d[0]]) if d.size() == 3 else "début", int(Game.played) / 3600, int(Game.played) / 60 % 60])
+	_add(t)
+	for l: Array in [["Personnages", "tenues"], ["Armes", "heros"], ["Équipement", "equipement"]]:
+		var b := Style.button(l[0], func() -> void: open(l[1]), "sombre", "cerne")
+		b.custom_minimum_size = Vector2(108, 32)
+		extra.add_child(b)
 
 
 # ---------------------------------------------------------------- missions du jour et succès
@@ -1175,6 +1266,8 @@ func _worn_look(id: String) -> String: return Game.weapon + ("" if id == "voyage
 func _process(_dt: float) -> void:
 	if current == "expeditions" and int(ui.battle.clock * 2.0) != int((ui.battle.clock - _dt) * 2.0):
 		refresh()
+	if current == "profil" and int(ui.battle.clock * 2.0) != int((ui.battle.clock - _dt) * 2.0):
+		refresh()
 	if current == "tenues":
 		for p: Control in body.find_children("*", "Panel", true, false):
 			if p.has_meta("vif"):
@@ -1275,7 +1368,7 @@ func _reglages() -> void:
 		two.add_child(b)
 	_add(two)
 	if not copy.is_empty():
-		_add(Style.card(_text("Ce code contient : étape %d, niveau %d, %d personnages.\nIl remplacera ta partie actuelle (étape %d, niveau %d)." % [int(copy.get("best", copy.stage)), int(copy.get("level", 1)), (copy.get("skins", {}) as Dictionary).size() if copy.get("skins") is Dictionary else 1, Game.best, Game.level], Style.PALE), "carte_or"))
+		_add(Style.card(_text("Ce code contient%s : étape %d, niveau %d, %d personnages.\nIl remplacera ta partie actuelle (étape %d, niveau %d)." % [" la partie de " + Game.clean_name(str(copy.pseudo)) if str(copy.get("pseudo", "")) != "" else "", int(copy.get("best", copy.stage)), int(copy.get("level", 1)), (copy.get("skins", {}) as Dictionary).size() if copy.get("skins") is Dictionary else 1, Game.best, Game.level], Style.PALE), "carte_or"))
 		var ok := Style.button("Remplacer ma partie", func() -> void:
 			var d := copy
 			copy = {}

@@ -150,8 +150,7 @@ func _build_top() -> void:
 	top.draw.connect(func() -> void:
 		var w := top.size.x
 		top.draw_style_box(Style.box("p_voile"), Rect2(28, 4, 132, 21))
-		Style.write(top, Vector2(61, 18), "Niv. %d" % Game.level, "cerne", Style.GOLD)
-		Style.write(top, Vector2(108, 18), Data.WEAPONS[Game.weapon].name)
+		Style.write(top, Vector2(61, 18), Game.pseudo if Game.pseudo != "" else "Ton pseudo ?", "cerne", Style.PALE if Game.pseudo != "" else Style.GOLD)
 		for i in 2:
 			var x := w - 214.0 + i * 91.0
 			top.draw_style_box(Style.box("p_voile"), Rect2(x, 4, 86, 21))
@@ -159,7 +158,7 @@ func _build_top() -> void:
 			Style.write(top, Vector2(x, 18), Big.text(Game.purse if i == 0 else Big.of(floorf(Game.jade))), "cerne", Style.PALE, HORIZONTAL_ALIGNMENT_RIGHT, 80.0)
 		top.draw_style_box(Style.box("b_violet_n"), Rect2(w - 32, 1, 29, 27))
 		Style.put(top, tex.pt_menu, Vector2(w - 17.5, 13)))
-	portrait = Style.touch(Vector2(54, 54), func() -> void: sheet.toggle("heros"))
+	portrait = Style.touch(Vector2(54, 54), func() -> void: sheet.toggle("profil"))
 	portrait.position = Vector2(3, 0)
 	# l'expérience remplit l'anneau
 	portrait.draw.connect(func() -> void: Style.frame(portrait, tex.anneau, 33, int(32.0 * Game.xp / Game.xp_need()), Vector2.ZERO))
@@ -169,6 +168,16 @@ func _build_top() -> void:
 	face.material = ShaderMaterial.new()
 	(face.material as ShaderMaterial).shader = load("res://shaders/round.gdshader")
 	portrait.add_child(face)
+	var lv := Control.new()              # niveau, au bas de l'anneau
+	lv.mouse_filter = MOUSE_FILTER_IGNORE
+	lv.draw.connect(func() -> void:
+		var t := str(Game.level)
+		var w := Style.width(t, "cerne") + 8.0
+		lv.draw_style_box(Style.box("p_nuit"), Rect2(roundf(27.0 - w / 2.0), 42, w, 15))
+		Style.write(lv, Vector2(0, 53), t, "cerne", Style.GOLD, HORIZONTAL_ALIGNMENT_CENTER, 54.0)
+		if Game.pseudo == "":
+			lv.draw_texture(tex.point, Vector2(42, 2)))
+	portrait.add_child(lv)
 	var i := 0
 	for id: String in Data.BLESSINGS:
 		var b := Style.touch(Vector2(24, 24), func() -> void: _bless(id))
@@ -424,6 +433,7 @@ func _process(dt: float) -> void:
 		return
 	dirty = false
 	top.queue_redraw()
+	(portrait.get_child(1) as Control).queue_redraw()
 	face.texture = load("res://assets/ui/portrait_%s.png" % sheet._worn_look(Game.skin))
 	sheet.refresh()
 	var m := Game.might_l()
@@ -729,6 +739,74 @@ func reward(t: String, icon: String, text: String, life := 0.0) -> void:
 			out.call())
 	if life > 0.0:
 		p.create_tween().tween_callback(out).set_delay(life)
+
+
+## Saisie du pseudo, en haut de l'écran : le clavier du téléphone couvre le bas.
+func ask_name() -> void:
+	if popup:
+		popup.queue_free()
+	var p := ColorRect.new()
+	popup = p
+	p.color = Color(0.02, 0.01, 0.03, 0.8)
+	p.size = size
+	add_child(p)
+	var c := PanelContainer.new()
+	c.add_theme_stylebox_override("panel", Style.box("p_panneau", Vector2(14, 12)))
+	c.custom_minimum_size.x = 300
+	c.position = Vector2(roundf((size.x - 300.0) / 2.0), inset.position.y + (12.0 if landscape else 96.0))
+	p.add_child(c)
+	var v := Style.column(8)
+	c.add_child(v)
+	v.add_child(Style.label("Ton pseudo", "moyen_or"))
+	var f := LineEdit.new()
+	f.name = "Saisie"
+	f.text = Game.pseudo
+	f.placeholder_text = "Douze lettres au plus"
+	f.max_length = Data.NAME_MAX
+	f.context_menu_enabled = false
+	f.caret_blink = true
+	f.add_theme_font_override("font", Style.font("gras"))
+	f.add_theme_font_size_override("font_size", Style.height("gras"))
+	f.add_theme_color_override("font_color", Style.PALE)
+	f.add_theme_color_override("font_placeholder_color", Style.DIM)
+	f.add_theme_color_override("caret_color", Style.GOLD)
+	f.add_theme_color_override("selection_color", Color("6a4fa0"))
+	for k: String in ["normal", "focus"]:
+		f.add_theme_stylebox_override(k, Style.box("creux", Vector2(10, 9)))
+	f.custom_minimum_size.y = 32
+	v.add_child(f)
+	var r := Style.row(5)
+	var out := func() -> void:
+		f.release_focus()                # range le clavier du téléphone
+		if popup == p:
+			popup = null
+		p.queue_free()
+	var done := func() -> void:
+		if Game.rename(f.text):
+			Son.joue("recompense")
+			out.call()
+			if sheet.current == "profil":
+				sheet.rebuild()
+	var ok := Style.button("Valider", done, "vert", "cerne")
+	var any := Style.button("Au hasard", func() -> void:
+		f.text = Game.random_name()
+		ok.disabled = false, "or", "cerne")
+	for b: Button in [Style.button("Annuler", out, "sombre", "cerne"), any, ok]:
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = 34
+		r.add_child(b)
+	v.add_child(r)
+	ok.disabled = f.text == ""
+	f.text_changed.connect(func(t: String) -> void:
+		var s := Game.clean_name(t)
+		if s != t:
+			var at := f.caret_column
+			f.text = s
+			f.caret_column = mini(at, s.length())
+		ok.disabled = s.strip_edges() == "")
+	f.text_submitted.connect(func(_t: String) -> void: done.call())
+	f.grab_focus()
+	f.edit()
 
 
 ## Place tout et renvoie la zone dégagée du combat.

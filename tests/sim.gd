@@ -579,6 +579,15 @@ func _rules_more() -> void:
 	Game.defi = "classe"
 	check(Game.usable("feu") and not Game.usable("eau"), "voie unique : la classe du premier pouvoir")
 	Game.defi = ""
+	# pseudo
+	check(not Game.rename("   ") and not Game.rename("漢字") and Game.rename(" Brume Pâle ") and Game.pseudo == "Brume Pâle", "pseudo nettoyé")
+	var fits := true
+	for x: String in Data.NAME_A:
+		for y: String in Data.NAME_B:
+			var z := "%s %s" % [x, y]
+			fits = fits and (z.length() > Data.NAME_MAX or (Game.clean_name(z) == z and Style.width(z, "cerne") <= 96.0))
+	check(fits, "pseudos au hasard écrits en entier")
+	Game.played = 5000.0
 	# copie de la partie
 	Game.gold = 777.0
 	Game.runes = {"echo": {"l": 2, "n": 1}}
@@ -594,7 +603,7 @@ func _rules_more() -> void:
 	Game.jade = 5.0
 	Game.gear = {"arme_3": {"l": 1, "n": 0}}
 	Game.replace_with(d)
-	check(is_equal_approx(Game.gold, 777.0) and Game.peak == 60 and Game.gear.is_empty() and Game.runes.echo.l == 2 and Game.socket[0] == "echo" and Game.away("bambou") and Game.defis.muet == 1 and Game.offline.is_empty(), "code de %d caractères relu en entier" % code.length())
+	check(is_equal_approx(Game.gold, 777.0) and Game.peak == 60 and Game.gear.is_empty() and Game.runes.echo.l == 2 and Game.socket[0] == "echo" and Game.away("bambou") and Game.defis.muet == 1 and Game.pseudo == "Brume Pâle" and Game.played == 5000.0 and Game.offline.is_empty(), "code de %d caractères relu en entier" % code.length())
 	Game.take_back()
 	check(Game.jade == 5.0 and Game.gear.has("arme_3") and Game.runes.is_empty() and not Game.has_before(), "partie d'avant la copie reprise")
 	Game.save_enabled = false
@@ -721,6 +730,41 @@ func _screen() -> void:
 		ui.sheet.close()
 
 
+## Pseudo tapé au clavier, puis profil.
+func _name_panel(ui: Ui) -> void:
+	ui.sheet.close()
+	Game.pseudo = ""
+	await _frames(4)
+	await _tap(ui.portrait)
+	check(ui.sheet.current == "profil" and _outside(ui) == 0, "le portrait ouvre le profil")
+	await _tap(_button(ui, "Choisir"))
+	var f: LineEdit = ui.popup.find_child("Saisie", true, false) if ui.popup else null
+	check(f != null and f.has_focus() and f.get_global_rect().end.y < ui.size.y * 0.55, "saisie ouverte, au-dessus du clavier du téléphone")
+	for c in "  Éloïse漢 du Lac bleu":
+		var e := InputEventKey.new()
+		e.unicode = c.unicode_at(0)
+		e.pressed = true
+		get_window().push_input(e)
+		await _frames(1)
+	check(f.text == "Éloïse du La", "clavier : lettres inconnues et excès écartés (%s)" % f.text)
+	var e := InputEventKey.new()
+	e.keycode = KEY_ENTER
+	e.pressed = true
+	get_window().push_input(e)
+	await _frames(4)
+	check(Game.pseudo == "Éloïse du La" and ui.popup == null, "pseudo gardé avec Entrée")
+	await _tap(_button(ui, "Modifier"))
+	for b: Button in ui.popup.find_children("*", "Button", true, false):
+		if b.text == "Au hasard":
+			await _tap(b)
+			break
+	for b: Button in ui.popup.find_children("*", "Button", true, false):
+		if b.text == "Annuler":
+			await _tap(b)
+			break
+	check(Game.pseudo == "Éloïse du La" and ui.popup == null, "annuler ne change rien")
+
+
 func _outside(ui: Ui) -> int:
 	var n := 0
 	for b: Control in ui.sheet.find_children("*", "Button", true, false):
@@ -737,6 +781,13 @@ func _more_panels(ui: Ui) -> void:
 	Game.expe = []
 	Game.runes = {"echo": {"l": 1, "n": 5}}
 	Game.socket = ["", "", "", "", "", ""]
+	Game.runes = {"echo": {"l": 1, "n": 0}, "sang": {"l": 1, "n": 0}, "epine": {"l": 1, "n": 0}, "hate": {"l": 1, "n": 0}, "aube": {"l": 1, "n": 0}, "geant": {"l": 1, "n": 0}}
+	Game.socket = Game.runes.keys()
+	ui.sheet.open("profil")
+	await _frames(4)
+	out += _outside(ui) + int(ui.sheet.body.size.x > ui.sheet.scroll.size.x + 0.5)
+	Game.runes = {"echo": {"l": 1, "n": 5}}
+	Game.socket = ["", "", "", "", "", ""]
 	for id: String in ["runes", "expeditions", "colosse", "defis", "reglages"]:
 		ui.sheet.open(id)
 		await _frames(4)
@@ -747,6 +798,7 @@ func _more_panels(ui: Ui) -> void:
 		await _frames(2)
 		out += _outside(ui)
 	check(out == 0, "nouveaux panneaux dans l'écran")
+	await _name_panel(ui)
 	ui.sheet.open("techniques")
 	await _frames(4)
 	await _tap(ui.sheet.extra.get_child(1))

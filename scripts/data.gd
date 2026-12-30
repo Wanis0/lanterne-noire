@@ -32,6 +32,11 @@ const UPGRADES := {
 	"rec": {"name": "Récupération", "icon": "pendentif_1", "cost": 30.0, "growth": 1.18, "stage": 4, "max": 60},
 }
 
+## Pseudo : longueur permise et mots tirés au hasard.
+const NAME_MAX := 12
+const NAME_A := ["Lame", "Ombre", "Brume", "Lune", "Tigre", "Grue", "Renard", "Jade", "Encre", "Pluie", "Braise", "Loup"]
+const NAME_B := ["Rouge", "Pâle", "Sage", "Agile", "Calme", "Libre", "Jaune", "Fauve", "Rapide"]
+
 ## Sept familles de pouvoirs. Deux pouvoirs équipés d'une même classe donnent « deux », trois ajoutent « trois ».
 ## boost : même clés que BOOSTS ; les effets sans boost (brûlure, gel, arc, exécution) sont joués par battle.gd.
 const CLASSES := {
