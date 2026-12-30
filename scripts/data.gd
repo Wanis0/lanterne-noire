@@ -94,14 +94,14 @@ const DRAW_COST := 10
 
 ## Tenues : un effet chacune, à gagner en jouant. need : [condition, valeur] ; « jade » se paie.
 const SKINS := {
-	"voyage": {"name": "Tenue de voyage", "boost": {"xp": 0.10}, "need": ["", 0]},
-	"bambou": {"name": "Chapeau de bambou", "boost": {"or": 0.50}, "need": ["stage", 6]},
-	"renard": {"name": "Masque de renard", "boost": {"spd": 0.20}, "need": ["jade", 600]},
+	"voyage": {"name": "Voyageur à la lanterne", "boost": {"xp": 0.10}, "need": ["", 0]},
+	"bambou": {"name": "Moine panda", "boost": {"or": 0.50}, "need": ["stage", 6]},
+	"renard": {"name": "Renarde aux trois queues", "boost": {"spd": 0.20}, "need": ["jade", 600]},
 	"jade": {"name": "Vagabond de jade", "boost": {"hp": 0.80}, "need": ["day", 3]},
-	"nuit": {"name": "Voile de nuit", "boost": {"crit": 0.10, "critp": 0.50}, "need": ["boss", 30]},
-	"braise": {"name": "Cornes de braise", "boost": {"atk": 0.60}, "need": ["rank", 4]},
-	"lune": {"name": "Robe lunaire", "boost": {"tech": 0.80}, "need": ["jade", 2500]},
-	"dragon": {"name": "Dragon d'or", "boost": {"atk": 1.0, "hp": 1.0, "or": 1.0}, "need": ["stage", 101]},
+	"nuit": {"name": "Lame de minuit", "boost": {"crit": 0.10, "critp": 0.50}, "need": ["boss", 30]},
+	"braise": {"name": "Oni de braise", "boost": {"atk": 0.60}, "need": ["rank", 4]},
+	"lune": {"name": "Prêtresse de la lune", "boost": {"tech": 0.80}, "need": ["jade", 2500]},
+	"dragon": {"name": "Roi-dragon", "boost": {"atk": 1.0, "hp": 1.0, "or": 1.0}, "need": ["stage", 101]},
 }
 const SKIN_MAX := 30
 const BOOSTS := {"atk": "Attaque", "hp": "Vie", "or": "Or", "xp": "Expérience", "spd": "Vitesse d'attaque", "crit": "Chance de critique", "critp": "Dégâts critiques", "tech": "Dégâts des techniques"}
@@ -122,10 +122,10 @@ const QUESTS := [
 	{"text": "Réussir une percée", "dit": "Tu es prêt pour le rang suivant. Touche Percée.", "kind": "rank", "n": 1, "jade": 100, "panel": "percee"},
 	{"text": "Attaque au niveau 50", "kind": "atk", "n": 50, "jade": 80, "panel": "entrainement"},
 	{"text": "Atteindre le chapitre 3", "kind": "stage", "n": 11, "jade": 150, "panel": ""},
-	{"text": "Posséder deux tenues", "dit": "Chaque tenue a son pouvoir. Va voir l'onglet Tenues.", "kind": "skin", "n": 2, "jade": 100, "panel": "tenues"},
+	{"text": "Posséder deux personnages", "dit": "Chaque personnage a son pouvoir. Va voir l'onglet Persos.", "kind": "skin", "n": 2, "jade": 100, "panel": "tenues"},
 	{"text": "Atteindre l'étape 25", "kind": "stage", "n": 25, "jade": 200, "panel": ""},
 	{"text": "Réussir cinq percées", "kind": "rank", "n": 5, "jade": 200, "panel": "percee"},
-	{"text": "Posséder quatre tenues", "kind": "skin", "n": 4, "jade": 250, "panel": "tenues"},
+	{"text": "Posséder quatre personnages", "kind": "skin", "n": 4, "jade": 250, "panel": "tenues"},
 	{"text": "Atteindre l'étape 50", "kind": "stage", "n": 50, "jade": 300, "panel": ""},
 ]
 const REPEAT := {"text": "Vaincre 200 ennemis", "kind": "kill", "n": 200, "jade": 40, "panel": ""}

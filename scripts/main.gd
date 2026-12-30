@@ -1,6 +1,7 @@
 extends Control
 ## Assemble combat et interface. Tout est dessiné dans une petite image, un pixel par unité,
 ## puis agrandi d'un bloc. Le combat a sa propre image, deux fois moins fine : ses pixels sont deux fois plus gros.
+## Le héros, lui, est posé par-dessus en pixels fins.
 
 var battle := Battle.new()
 var ui := Ui.new()
@@ -8,7 +9,7 @@ var box := SubViewportContainer.new()
 var view := SubViewport.new()
 var monde := SubViewport.new()
 var fond := TextureRect.new()
-var grand := Sprite2D.new()          ## essai : héros en pixels fins
+var grand := Sprite2D.new()          ## héros en pixels fins
 
 
 func _ready() -> void:
@@ -36,10 +37,10 @@ func _ready() -> void:
 	fond.scale = Vector2.ONE * Actor.PX
 	fond.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	view.add_child(fond)
-	if Battle.fin:
-		grand.centered = false
-		grand.material = battle.hero.mat
-		view.add_child(grand)
+	grand.centered = false
+	grand.material = battle.hero.mat
+	view.add_child(grand)
+	view.add_child(battle.numbers)
 	ui.battle = battle
 	view.add_child(ui)
 	get_window().size_changed.connect(_fit)
@@ -48,16 +49,13 @@ func _ready() -> void:
 
 
 func _process(_dt: float) -> void:
-	if not Battle.fin:
-		return
-	var h := battle.hero
-	var n: int = h.anims[h.anim].n
-	grand.texture = load("res://assets/sprites/fin_%s_%s_%s.png" % [Game.weapon, Game.skin, h.anim])
-	grand.hframes = n
-	grand.frame = h.sprite.frame
-	grand.flip_h = h.facing < 0.0
-	grand.offset = Vector2(-100.0 if h.facing > 0.0 else 100.0 - 270.0, -192.0)
-	grand.position = (battle.world.position + h.position).round()
+	var o := battle.hero.sprite
+	grand.texture = o.texture
+	grand.hframes = o.hframes
+	grand.frame = o.frame
+	grand.flip_h = o.flip_h
+	grand.offset = o.offset
+	grand.position = (battle.world.position + battle.hero.position).round()
 
 
 func _fit() -> void:

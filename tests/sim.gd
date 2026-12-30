@@ -285,6 +285,14 @@ func _screen() -> void:
 			var q := b.get_global_rect()
 			out += int(b.is_visible_in_tree() and (q.position.x < 0.0 or q.end.x > ui.size.x + 0.5))
 		check(out == 0, "aucun bouton hors de l'écran")
+		ui.sheet.open("tenues")
+		for id: String in Data.SKINS:
+			ui.sheet.look = id
+			ui.sheet.rebuild()
+			await _frames(3)
+			for b: Control in ui.sheet.find_children("*", "Button", true, false):
+				out += int(b.is_visible_in_tree() and b.get_global_rect().end.x > ui.size.x + 0.5)
+		check(out == 0, "fiches des personnages dans l'écran")
 		ui.sheet.close()
 		await _frames(4)
 		var auto := Game.auto

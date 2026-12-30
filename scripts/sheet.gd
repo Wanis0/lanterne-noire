@@ -4,7 +4,7 @@ extends PanelContainer
 
 const GROUPS := [["entrainement", "techniques", "percee", "heros"], ["equipement", "tenues", "invocation"], ["quetes", "royaume", "presence", "carte"]]
 const HEAD := 36.0
-const TITLES := {"entrainement": "Entraîner", "techniques": "Techniques", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invocation", "heros": "Héros", "tenues": "Tenues", "presence": "Présence", "carte": "Carte", "reglages": "Réglages", "absence": "Pendant ton absence"}
+const TITLES := {"entrainement": "Entraîner", "techniques": "Techniques", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invocation", "heros": "Héros", "tenues": "Persos", "presence": "Présence", "carte": "Carte", "reglages": "Réglages", "absence": "Pendant ton absence"}
 
 var ui: Ui
 var current := ""
@@ -523,8 +523,8 @@ func _tenues() -> void:
 		b.draw.connect(func() -> void:
 			if look == id:
 				b.draw_rect(Rect2(t.position - Vector2(1.5, 1.5), Vector2(47, 47)), Color("f5b92c"), false, 1.0)
-			var s := "Portée" if id == Game.skin else "Niv. %d" % Game.skins[id] if own else "Prête !" if Game.skin_ready(id) else "-"
-			Style.write(b, Vector2(0, 58), s, "texte", Style.OCRE if id == Game.skin else Style.VERT if s == "Prête !" else Style.GRIS, HORIZONTAL_ALIGNMENT_CENTER, b.size.x))
+			var s := "Choisi" if id == Game.skin else "Niv. %d" % Game.skins[id] if own else "Prêt !" if Game.skin_ready(id) else "-"
+			Style.write(b, Vector2(0, 58), s, "texte", Style.OCRE if id == Game.skin else Style.VERT if s == "Prêt !" else Style.GRIS, HORIZONTAL_ALIGNMENT_CENTER, b.size.x))
 		g.add_child(b)
 	_add(g)
 	var s: Dictionary = Data.SKINS[look]
@@ -532,48 +532,52 @@ func _tenues() -> void:
 	var row := Style.row(8)
 	var show_ := Panel.new()
 	show_.add_theme_stylebox_override("panel", Style.box("case"))
-	show_.custom_minimum_size = Vector2(108, 84)
+	show_.custom_minimum_size = Vector2(132, 128)
 	show_.mouse_filter = MOUSE_FILTER_IGNORE
 	var sheet_: Texture2D = load("res://assets/sprites/hero_%s_idle.png" % _worn_look(look))
 	show_.draw.connect(func() -> void:
 		var i := int(ui.battle.clock * 8.0) % 8
-		show_.draw_texture_rect_region(sheet_, Rect2(4, 4, 100, 76), Rect2(i * 92 + 15, 29, 50, 38), Color.WHITE if own else Color(0.5, 0.48, 0.58)))
+		show_.draw_texture_rect_region(sheet_, Rect2(4, 4, 124, 120), Rect2(i * 270 + 32, 77, 124, 120), Color.WHITE if own else Color(0.5, 0.48, 0.58)))
 	show_.set_meta("vif", true)
 	row.add_child(show_)
 	var c := Style.column(3)
-	c.add_child(Style.label(s.name + ("  Niv. %d" % Game.skins[look] if own else ""), "gras", Style.BRUN))
+	c.add_child(Style.label(s.name, "gras", Style.BRUN))
+	if own:
+		c.add_child(_text("Niveau %d" % Game.skins[look]))
 	for k: String in s.boost:
 		c.add_child(_text("%s +%d %%" % [Data.BOOSTS[k], roundi(Game.skin_value(look, k) * 100.0)], Style.OCRE))
 	if not own:
 		var p := Game.skin_progress(look)
 		c.add_child(_text("%s (%s)" % [Data.NEEDS[s.need[0]] % s.need[1], Game.fmt(mini(p[0], p[1]))]))
 	row.add_child(c)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 4)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	var a := Style.button("Portée" if look == Game.skin else "Porter" if own else "Obtenir", func() -> void:
+	c.size_flags_horizontal = SIZE_EXPAND_FILL
+	var pad := Control.new()
+	pad.size_flags_vertical = SIZE_EXPAND_FILL
+	c.add_child(pad)
+	var v := Style.row(4)
+	var a := Style.button("Choisi" if look == Game.skin else "Jouer" if own else "Obtenir", func() -> void:
 		if own:
 			Game.wear_skin(look)
 		elif Game.take_skin(look):
 			ui.battle.celebrate()
-			ui.announce(s.name, "Nouvelle tenue")
+			ui.announce(s.name, "Nouveau personnage")
 		rebuild())
-	a.custom_minimum_size = Vector2(84, 34)
+	a.custom_minimum_size = Vector2(84, 40)
 	v.add_child(a)
 	if not own:
 		hint = a
 	live.append(func() -> void: a.disabled = look == Game.skin or not (own or Game.skin_ready(look)))
 	if own:
 		var full: bool = Game.skins[look] >= Data.SKIN_MAX
-		var u := Style.button("Maximum" if full else "Broder\n%s jade" % Game.fmt(Game.skin_cost(look)), func() -> void:
+		var u := Style.button("Maximum" if full else "Améliorer\n%s jade" % Game.fmt(Game.skin_cost(look)), func() -> void:
 			Game.raise_skin(look)
 			rebuild(), "or", "cerne")
 		u.custom_minimum_size = Vector2(84, 40)
 		live.append(func() -> void: u.disabled = full or Game.jade < Game.skin_cost(look))
 		v.add_child(u)
-	row.add_child(v)
+	c.add_child(v)
 	_add(Style.card(row))
-	_add(_text("La tenue portée donne tout son effet, les autres tenues possédées 20 %."))
+	_add(_text("Le personnage joué donne tout son effet, les autres personnages possédés 20 %."))
 
 
 ## Planches et portrait d'une tenue avec l'arme du moment.

@@ -27,11 +27,11 @@ func _ready() -> void:
 		Game.wear(s, Game.best_gear(s))
 	m.ui.sheet.rebuild()
 	await _wait(1.0)
-	Game.skins.renard = 1
+	Game.skins.dragon = 1
 	m.ui.sheet.open("tenues")
 	await _wait(0.7)
-	Game.wear_skin("renard")
-	m.ui.sheet.look = "renard"
+	Game.wear_skin("dragon")
+	m.ui.sheet.look = "dragon"
 	m.ui.sheet.rebuild()
 	await _wait(1.6)
 	m.ui.sheet.open("entrainement")

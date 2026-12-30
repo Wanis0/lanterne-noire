@@ -7,14 +7,15 @@ signal boss_ended(won: bool)
 signal trial_ended(won: bool, reward: String)
 signal loot(icon: String, text: String)
 
-const HERO_ORIGIN := Vector2(36, 67)
+const HERO_ORIGIN := Vector2(100, 192)
+## Hauteur de chaque personnage, coiffe comprise.
+const HERO_H := {"voyage": 112.0, "bambou": 104.0, "renard": 112.0, "jade": 94.0, "nuit": 100.0, "braise": 114.0, "lune": 114.0, "dragon": 112.0}
 const PX := Actor.PX
 const HERO_ANIMS := {"idle": 8, "run": 8, "attack": 6, "cast": 6}
 const CAST_GAP := 1.2             ## repos entre deux techniques automatiques, pour garder la mêlée lisible
 const NORTH := 40.0              ## limite du terrain, au pied de l'horizon
 const SOUTH := 1100.0
 
-static var fin := false             ## essai : héros en pixels fins, dessiné par main.gd au-dessus du combat
 var view := Rect2(0, 0, 390, 600)    ## zone dégagée, où l'on centre l'action
 var full := Vector2(390, 844)        ## tout l'écran
 var cam := Vector2(0, 560)
@@ -42,7 +43,7 @@ var under := Node2D.new()
 var actors := Node2D.new()
 var over := Node2D.new()             ## effets : derrière le héros, un peu transparents
 var front := Node2D.new()            ## héros, lanterne, pièces, barres de vie
-var numbers := Fx.Numbers.new()
+var numbers := Fx.Numbers.new()     ## posés par main.gd, devant le héros
 var night := ColorRect.new()
 var night_mat := ShaderMaterial.new()
 var halo := Sprite2D.new()
@@ -77,7 +78,6 @@ func _ready() -> void:
 	night.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	world.add_child(night)
 	world.move_child(night, actors.get_index() + 1)
-	add_child(numbers)
 	under.draw.connect(_draw_ground)
 	front.draw.connect(_draw_front)
 	hero = Actor.new()
@@ -85,8 +85,9 @@ func _ready() -> void:
 	front.add_child(hero)
 	hero.mat.set_shader_parameter("rim", Color(1.0, 0.93, 0.76, 0.85))
 	hero.position = cam + Vector2(0, 26)
-	hero.h = 94.0 if fin else 62.0
-	hero.sprite.visible = not fin
+	hero.h = HERO_H[Game.skin]
+	hero.sprite.scale = Vector2.ONE
+	hero.sprite.visible = false        # dessiné par main.gd, en pixels fins
 	pet.texture = load("res://assets/sprites/lanterne_idle.png")
 	pet.hframes = 8
 	pet.scale = Vector2.ONE * PX
@@ -322,6 +323,7 @@ func _nearest() -> Actor:
 func _update_hero(dt: float) -> void:
 	if hero.kind != _look():
 		hero.skin(_look(), HERO_ANIMS)
+		hero.h = HERO_H[Game.skin]
 		_pop("circle_p", hero.position + Vector2(0, -18), Color(1.0, 0.8, 0.3), 0.3, 1.0, 0.5, 5.0)
 	hero.tick(dt)
 	hero.rush = false
@@ -391,8 +393,6 @@ func _update_hero(dt: float) -> void:
 
 
 func _ghost() -> void:
-	if fin:
-		return
 	var g := Fx.Ghost.new()
 	g.texture = hero.sprite.texture
 	g.hframes = hero.sprite.hframes
@@ -774,7 +774,7 @@ func _enemy_hit(e: Actor, v: Vector2) -> void:
 	var dmg := Game.foe_atk_l() + Big.of((3.0 if e.boss else 1.0) * randf_range(0.9, 1.1))
 	hero.hp -= Big.val(minf(dmg - hero.unit, 3.0))
 	hero.hit_flash()
-	numbers.add(hero.position + Vector2(0, -60), _amount(dmg), Color("ff5a48"), false)
+	numbers.add(hero.position + Vector2(0, -90), _amount(dmg), Color("ff5a48"), false)
 	if hero.hp <= 0.0:
 		_hero_down()
 

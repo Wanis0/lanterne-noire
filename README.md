@@ -20,7 +20,9 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 | Jouer la défaite | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- jian 90 30` |
 | Captures d'écran | `godot --path . --fixed-fps 60 --resolution 1170x2532 res://tests/capture.tscn -- DOSSIER ÉTAPE SECONDES` |
 | Ramener une image générée à ses vrais pixels | `python3 tools/generation.py image.png art/generes/nom.png` |
-| Refaire héros et monstres chibi | `python3 tools/chibi.py [heros\|nom...]` |
+| Refaire les personnages | `python3 tools/heros.py [nom...]` |
+| Ajouter un personnage depuis une image 1024 | `python3 tools/heros.py --image nom image.png` |
+| Refaire les monstres chibi | `python3 tools/chibi.py [nom...]` |
 | Exporter la petite lanterne depuis Aseprite | `ASEPRITE=/chemin/aseprite bash tools/export.sh` |
 | Contrôler une planche de sprites | `python3 tools/controle.py NOMBRE_D_IMAGES planche.png` |
 | Refaire les polices | `python3 tools/police.py` |
@@ -42,7 +44,9 @@ L'interface est dessinée dans une petite image (390 unités de large en portrai
 
 - `art/generes/` : dessins créés avec le modèle Anima et un LoRA pixel art, ramenés à leurs vrais pixels par `tools/generation.py` : héros, armes tenues, monstres, boss, équipement, techniques, menus.
 - `tools/chibi.py` réduit chaque dessin à une trentaine de pixels (grosse tête, corps court), l'anime à cette taille, puis ajoute un contour. Les gardiens géants ont leurs planches (`_g`). Après un changement, reporter `origin` et `geant`, affichés par l'outil, dans `scripts/data.gd`.
-- Le combat est dessiné dans une image deux fois moins fine que l'interface : un pixel de personnage, de décor ou d'effet vaut deux unités (`Actor.PX`).
+- `tools/heros.py` anime les personnages jouables en pixels fins, avec les trois armes. `tools/tetes.py` dessine têtes, coiffes et queues, sur les corps `art/generes/corps_<nom>.png`. Un dessin complet `art/generes/perso_<nom>.png` (128x128, pose du héros) passe avant.
+- Le héros est posé par `scripts/main.gd` au-dessus du combat : un pixel de son dessin vaut une unité.
+- Le combat est dessiné dans une image deux fois moins fine que l'interface : un pixel de monstre, de décor ou d'effet vaut deux unités (`Actor.PX`).
 - `tools/interface.py` tire les icônes des mêmes dessins, avec les mêmes gros pixels.
 - `tools/effets.py` rend les planches d'effets de pixelfx et écrit leurs points d'appui dans `scripts/planches.gd`.
 - `art/source/` : la petite lanterne, et d'anciens dessins qui ne servent plus.
@@ -59,4 +63,4 @@ Personnages, équipement et icônes générés avec Anima à partir de descripti
 - Les montants (or, attaque, vie des monstres) sont gardés en logarithme (`scripts/big.gd`) : aucun plafond. Affichage : A = mille, B = million… Z, puis AA, AB…
 - Attaque et vie : +5 % par niveau, x2 tous les 25 niveaux ; chaque percée donne x2, sans dernier rang.
 - Réglages dans `scripts/data.gd` (`FOE_HP`, `FOE_ATK`, `FOE_GOLD`, `RANK_POWER`, `RANK_COST`). Après un changement, relancer `sim -- infini 2000`.
-- Tenues : table `SKINS` (effet, condition). Un personnage dessiné dans la pose du héros, posé en `art/generes/perso_<nom>.png` (128x128), est animé par `tools/chibi.py heros` avec les trois armes ; sans ce fichier, le script fait un dessin provisoire (`TENUES`).
+- Personnages : table `SKINS` de `scripts/data.gd` (nom, effet, condition), hauteurs dans `HERO_H` de `scripts/battle.gd`.

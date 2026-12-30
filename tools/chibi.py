@@ -1,8 +1,8 @@
-"""Personnages chibi en gros pixels : réduit les dessins de art/generes/ (grosse tête, corps court), puis les anime.
+"""Monstres chibi en gros pixels : réduit les dessins de art/generes/ (grosse tête, corps court), puis les anime.
 Un pixel dessiné vaut deux unités de jeu. La réduction garde des couleurs du dessin d'origine ; les mouvements sont calculés
 à la taille finale, puis chaque image reçoit un contour extérieur. Les géants (suffixe _g) sont réduits deux fois moins.
 Écrit assets/sprites/, les portraits, et affiche les pieds pour scripts/data.gd.
-Usage : python3 tools/chibi.py [heros|nom de monstre...]"""
+Usage : python3 tools/chibi.py [lanterne|nom de monstre...]"""
 import colorsys, math, os, sys
 import numpy as np
 from PIL import Image, ImageDraw
@@ -215,7 +215,7 @@ def monstre(k):
         xs = np.nonzero(P.a[P.sol - int(2 * E):P.sol, :, 3].any(0))[0]; print(f'"{k}{suf}": origin Vector2({(xs.min() + xs.max()) // 2}, {P.sol + 1}) haut {P.haut} large {np.ptp(np.nonzero(P.a[..., 3].any(0))[0])}')
 
 
-# ---------- héros ----------
+# ---------- arme et lanterne ----------
 CW, CH, OX, SOL = 92, 76, 36, 66                               # cadre du héros ; pieds en (36, 66)
 # arme : (poignée dans le dessin, angle du dessin, miroir, échelles le long de l'axe devant / derrière, échelle en travers)
 ARMES = {"jian": ((25, 96), -41.3, 1, .20, .20, .27), "baton": ((64, 62), -37.3, 1, .29, .29, .34), "guandao": ((90, 61), 180, -1, .30, .52, .38)}
@@ -237,95 +237,10 @@ def tenue(genre):
     m = a[..., 3] > 0; a[m, :3] = np.clip(a[m, :3].astype(float) * 1.12 + 8, 0, 255); return a
 
 
-# ---------- tenues : étoffe, écharpe et galon en trois tons (ombre, milieu, clair), puis une coiffe dessinée point par point ----------
-TETE = "....nnnnnnn....|..nnNNNNNNnnn..|.nnNNNNNNNNnnn.|.nNNnnNNNnnNnn.|nnnnnnnnnnnnnnn|nnnnnsnnnssnnnn|nnnnssssssssssn|nnnssskssssksn.|nnnssskssssks..|nnnSsssssssss..|.nn.Sssssssss..|..n..SsssssS..."
-RENARD = "..w........w...|.wow......wow..|.woow....woow..|.wwwwwwwwwwwww.|nwwwwwwwwwwwwww|nwwwwwoowwwwwww|nnwwwwwowwwwwww|nnwrrwwwwwrrwww|nnwwkkwwwkkwwww|nnwwwkwwwwkwwww|nnWrrwwwwwwrrw.|nn.Wwwwwwwkkw..|.n..WWwwwwww...|..n...WWWW....."
-CAPUCHE = ".....vvvvvv......|...vvVVVVVVvv....|..vVVVVVVVVVVv...|.vVVVVVVVVVVVVv..|.vVVVvvvvvvvVVv..|vvVVvkkkkkkkkvVv.|vvVvkkkkkkkkkkvv.|vvVvkkeekkkeekvv.|vvVvkkkeekkkeekv.|vvVVvkkkkkkkkkvv.|.vvVVvkkkkkkkvv..|..vvVVvvvvvvvv...|....vvvvvvvv....."
-CROISSANT = "h........h|hh......hh|.hh....hh.|.HhhhhhhH.|...HHHH..."
-CORNES = "h..........h|hh........hh|Hh........hH|HHh......hHH|.HHh....hHH.|..HH....HH.."
-BOIS = "h..h......h..h|.h.h......h.h.|.hhh......hhh.|..hh......hh..|..Hh......hH..|...HH....HH...|...HHrHHrHH..."
-CHIGNON = "...hh...|..hjjh..|..njjn..|.HhhhhH."
-TENUES = {
-    "bambou": {"etoffe": ("1f3a1c", "3c6a2c", "86b04a"), "echarpe": ("6a4a1a", "a87a2c", "e0b858"), "galon": ("6a3a14", "9a5a20", "c8842e"), "chapeau": ("8a5a24", "c08a3c", "f0d080")},
-    "renard": {"etoffe": ("8c8494", "cfc6cc", "fffaf0"), "echarpe": ("a83a10", "e8641c", "ff9a3c"), "galon": ("a83a10", "e8641c", "ffb050"), "tons": {"n": "3a2430", "o": "f07a24", "w": "fff6ea", "W": "cfc0c4", "r": "e03a28"}, "coiffe": ((33, 34, RENARD),)},
-    "jade": {"etoffe": ("0c4a3e", "1c8a6a", "7ae0b0"), "echarpe": ("b8c8b8", "e4f0dc", "ffffff"), "galon": ("a87a2c", "f0c050", "fff0a0"), "tons": {"n": "1c1a28", "N": "3c3a54", "h": "f0c050", "H": "b07a28", "j": "5af0b0"}, "coiffe": ((33, 37, TETE), (37, 34, CHIGNON))},
-    "nuit": {"etoffe": ("20123c", "3c2468", "7a50b8"), "echarpe": ("5a1a8c", "9a30d8", "d880ff"), "galon": ("7a50b8", "b080f0", "e8c8ff"), "tons": {"v": "2c1a50", "V": "4c3084", "e": "f0a0ff"}, "coiffe": ((32, 35, CAPUCHE),)},
-    "braise": {"etoffe": ("4a0c10", "8c1a14", "e0481c"), "echarpe": ("c04a08", "ff8a1c", "ffd050"), "galon": ("ff8a1c", "ffc040", "fff0a0"), "tons": {"n": "2a0c14", "N": "6a1c1c", "k": "d02a08", "h": "ffc850", "H": "e06818"}, "coiffe": ((33, 37, TETE), (34, 32, CORNES))},
-    "lune": {"etoffe": ("2c3c78", "5a78c0", "c0dcff"), "echarpe": ("8090c8", "c8d8f8", "ffffff"), "galon": ("d0b060", "ffe890", "ffffff"), "tons": {"n": "98a4cc", "N": "e4ecff", "k": "2c3c78", "h": "fff4b0", "H": "e0b850"}, "coiffe": ((33, 37, TETE), (35, 33, CROISSANT))},
-    "dragon": {"etoffe": ("8a4a08", "d89020", "ffe070"), "echarpe": ("8c1014", "d82820", "ff6a40"), "galon": ("ffd050", "fff0a0", "ffffff"), "tons": {"n": "24141c", "N": "4c2c34", "h": "ffe070", "H": "c88018", "r": "e8302c"}, "coiffe": ((33, 37, TETE), (33, 31, BOIS))},
-}
-hexa = lambda h: [int(h[i:i + 2], 16) for i in (0, 2, 4)]
-
-
-def habille(t, tete, *corps):
-    """Reteint la tête et le corps à la taille finale, puis remplace le chapeau par la coiffe de la tenue."""
-    def degrade(q, z, v, pts, tons): q[..., :3][z] = np.rint(np.stack([np.interp(v, pts, [hexa(u)[i] for u in tons]) for i in range(3)], -1))[z]
-    def teint(q, etoffe):
-        q = q.copy(); c = q[..., :3].astype(int); R, G, B_ = c[..., 0], c[..., 1], c[..., 2]; v = c.max(2); m = q[..., 3] > 0
-        rouge = m & (R > 50) & (R > 1.9 * G) & (G < 72); galon = m & ~rouge & (R > 110) & (R - B_ > 60) & (G > 80) & (G < 225) & (B_ < 150); sombre = m & ~rouge & ~galon & (v < 112) & (np.ptp(c, 2) < 34)
-        degrade(q, sombre, v, (0, 40, 84), etoffe); degrade(q, rouge, v, (80, 150, 225), t["echarpe"]); degrade(q, galon, v, (150, 215, 250), t["galon"]); return q
-    if "coiffe" in t:
-        tons = {"s": "f8dcc0", "S": "d8947c", "k": "181018", **t["tons"]}; tete = np.zeros_like(tete)
-        for x0, y0, plan in t["coiffe"]:
-            for j, l in enumerate(plan.split("|")):
-                for i, k in enumerate(l):
-                    if k != ".": tete[y0 + j, x0 + i] = (*hexa(tons[k]), 255)
-    else: tete = teint(tete, t["chapeau"])
-    return tete, *(teint(q, t["etoffe"]) for q in corps)
-
-
-def heros():
-    a, tete = lit(GEN + "hero_corps.png"), lit(GEN + "hero_tete.png"); y, x = np.mgrid[0:128, 0:128]; C = lambda q: [q[..., i].astype(int) for i in range(3)]
-    rouge = lambda q: (lambda r, g, b: (q[..., 3] > 0) & (r > 55) & (r > 1.9 * g) & (g < 60))(*C(q)); r, g, b = C(a); peau = (r > 190) & (g > 120)
-    corps = coupe(a, ~((y < 55) | (peau & (y < 60)) | ((x < 54) & (y < 58)))); z = rouge(corps); v = corps[..., 0].astype(float)
-    for i in range(3): corps[..., i][z] = np.interp(v, (60, 90, 140), [q[i] for q in ((120, 16, 20), (164, 24, 24), (224, 48, 34))])[z]
-    r, g, b = C(corps); gal = (corps[..., 3] > 0) & (abs(r - g) < 16) & (g > 66) & (g < 150) & ((y > 80) | (x > 84)) & (y < 109); corps[gal, :3] = (240, 184, 70)
-    noir = (corps[..., 3] > 0) & (np.maximum(np.maximum(r, g), b) < 80) & (np.maximum(np.maximum(r, g), b) > 24) & (abs(r - b) < 20) & ~gal; corps[noir, :3] = np.minimum(corps[noir, :3].astype(int) + (12, 12, 24), 255)
-    corps = coupe(corps, ~((x >= 97) & (y < 80))); poing = tete[80:88, 51:61]; tete = coupe(tete, (y <= 48) & ~((y >= 45) & rouge(tete) & (x < 85)))
-    zb = (x >= 67) & (y >= 60) & (y <= 79) & ~((y > 75) & (x < 84)) & ~rouge(corps); bras = coupe(corps, zb); f0 = poing[..., 3] > 0; bras[68:76, 96:106][f0] = poing[f0]; buste = coupe(corps, ~(zb & (x >= 79)))
-    cx, cy = Carte(128, [(0, .34)]), Carte(128, [(0, .32), (80, .29)]); ox, oy = OX - round(float(cx.petit(63))), SOL - round(float(cy.petit(112)))
-    def cadre(q, px, py): o = Image.new("RGBA", (CW, CH)); o.paste(Image.fromarray(q), (px, py)); return np.array(o)
-    X = lambda u: ox + float(cx.petit(u)); Y = lambda w: oy + float(cy.petit(w))
-    buste, bras = cadre(reduit(buste, cx, cy), ox, oy), cadre(reduit(bras, cx, cy), ox, oy); hx, hy = Carte(128, [(0, .42)]), Carte(128, [(0, .46)]); t = reduit(tete, hx, hy)
-    tete = cadre(t, round(X(77) - float(hx.petit(68))), round(Y(58) - float(hy.petit(49)))); ep, main = (X(72), Y(66)), (X(101), Y(72)); nu = V = (tete, buste, bras, agrandi(agrandi(bras))); y, x = np.mgrid[0:CH, 0:CW]
-    def dessin_perso(f):
-        """Personnage complet dessiné dans la pose du héros : mêmes coupes, sa propre tête, agrandie."""
-        q = lit(f); m = nd.binary_fill_holes(q[..., 3] > 0) & (q[..., 3] == 0) & (nd.uniform_filter((q[..., 3] > 0).astype(float), 5) > .6); i = nd.distance_transform_edt(q[..., 3] == 0, return_distances=False, return_indices=True); q[m] = q[i[0], i[1]][m]
-        v = q[..., :3].max(2); n = (q[..., 3] > 0) & (v < 80) & (v > 24) & (np.ptp(q[..., :3].astype(int), 2) < 24); q[n, :3] = np.minimum(q[n, :3].astype(int) + (14, 14, 22), 255)
-        yy, xx = np.mgrid[0:128, 0:128]; haut = (yy < 55) | ((xx >= 72) & (yy < 62)); t = cadre(reduit(coupe(q, haut), hx, hy), round(X(77) - float(hx.petit(76))), round(Y(60) - float(hy.petit(60))))
-        c = coupe(q, ~((yy < 55) | ((xx >= 72) & (yy < 60)) | ((xx >= 97) & (yy < 80)))); zb = (xx >= 67) & (yy >= 60) & (yy <= 79) & ~((yy > 75) & (xx < 84)); b = coupe(c, zb); b[68:76, 96:106][f0] = poing[f0]
-        return t, cadre(reduit(coupe(c, ~(zb & (xx >= 79))), cx, cy), ox, oy), cadre(reduit(b, cx, cy), ox, oy)
-    def pose(p=0., br=0., lame=-50., k=1., bob=0., pen=0., dx=0., leve=(0, 0), bas=0., genre="jian"):
-        """k : écart des jambes ; pen : buste penché ; dx : tout le haut avance ; bas : flexion."""
-        tete, buste, bras, gb = V; kk = 1 - (1 - k) * ramp(y, Y(78), Y(104)); up = np.where(x < OX, leve[0], leve[1]) * .6 * ramp(y, Y(88), Y(100)); bd = np.rint((bob + bas) * .6 * (1 - ramp(y, Y(84), Y(108))))
-        onde = np.rint(1.3 * ramp(X(54) - x, 0, 10) * np.sin(p + (X(54) - x) * .32) * (y < Y(92))); av = lambda w: pen * .5 * ramp(Y(100) - w, 0, 22) + dx * .5 * ramp(Y(106) - w, 0, 7)
-        sx = np.rint(OX + (x - np.rint(av(y)) - OX) / kk).astype(int); sy = np.rint(y - bd + up - onde).astype(int); ok = (sx >= 0) & (sx < CW) & (sy >= 0) & (sy < CH); c = np.zeros_like(buste); c[ok] = buste[sy[ok], sx[ok]]
-        bb = round((bob + bas) * .6); tr = (round(float(av(ep[1]))), bb); h = np.roll(tete, (bb, round(float(av(Y(45))))), (0, 1)); b = np.roll(tourne(bras, br, ep, gb), (tr[1], tr[0]), (0, 1)); q = math.radians(br); ux, uy = main[0] - ep[0], main[1] - ep[1]
-        mn = (ep[0] + tr[0] + ux * math.cos(q) - uy * math.sin(q), ep[1] + tr[1] + ux * math.sin(q) + uy * math.cos(q)); return arme(pile(h, c, b), (mn[0] + .5, mn[1] + .5), lame, genre, src[genre])
-    src = {g: tenue(g) for g in ARMES}
-    for nom, genre in ((n, g) for n in ("", *TENUES) for g in ARMES):
-        V = nu
-        f = f"{GEN}perso_{nom}.png"; vrai = os.path.exists(f)
-        if nom: q = dessin_perso(f) if vrai else habille(TENUES[nom], *nu[:3]); V = (*q, agrandi(agrandi(q[2])))
-        g0 = -52 if genre == "jian" else -38; P = lambda *u, **v: pose(*u, genre=genre, **v)
-        out = {"idle": [P(p, br=2 * math.sin(p), lame=g0 + 2 * math.sin(p), bob=1 if 2 <= i <= 5 else 0) for i, p in enumerate(PH)],
-               "run": [P(p, br=22, lame=18 if genre == "jian" else 10, k=(1.1, .72, .36, .7)[i % 4], bob=(1, 0, -2, -1)[i % 4], pen=6, leve=((0, 0), (2, 0), (3, 0), (0, 2), (0, 0), (0, 2), (0, 3), (2, 0))[i]) for i, p in enumerate(PH)],
-               "attack": [P(.5, br=-105, lame=-150, pen=-3, dx=-2, k=.85), P(1.4, br=-70, lame=-70, pen=2, dx=3), P(2.4, br=-4, lame=4, pen=7, dx=6, k=1.15, bas=2), P(3.2, br=16, lame=30, pen=7, dx=6, k=1.15, bas=3), P(4.2, br=34, lame=50, pen=4, dx=4, k=1.1, bas=2), P(5.2, br=10, lame=-20, pen=1, dx=1)],
-               "cast": [P(T * i / 6, br=-60 - 6 * min(i, 3), lame=-88, bob=-min(i, 2), pen=-2, k=.8) for i in range(6)]}
-        if genre != "jian" and not nom:                                    # tenue brune du moine, verte du guerrier
-            d, l = {"baton": ((44, 22, 14), (190, 116, 56)), "guandao": ((8, 32, 34), (58, 148, 124))}[genre]
-            for q in (q for L in out.values() for q in L):
-                c = q[..., :3].astype(int); v = c.max(2); z = (q[..., 3] > 0) & (v < 100) & (v > 20) & (np.ptp(c, 2) < 32) & (c[..., 0] <= c[..., 2] + 6); k = np.clip((v - 20) / 72., 0, 1)[..., None]; q[..., :3][z] = np.rint(np.array(d) * (1 - k) + np.array(l) * k)[z]
-        for n, L in out.items(): Image.fromarray(np.concatenate([net(q) for q in L], 1)).save(f"{SPR}hero_{genre}{nom and '_' + nom}_{n}.png")
-        i = Image.fromarray(net(out["idle"][0])); cxp = round(X(77)); top = round(Y(58) - float(hy.petit(49)) + float(hy.petit(21))); f = Image.new("RGBA", (21, 21), (*hexa(TENUES[nom]["etoffe"][0]), 255) if nom else {"jian": (52, 66, 96, 255), "baton": (104, 68, 40, 255), "guandao": (46, 78, 68, 255)}[genre])
-        f.alpha_composite(i.crop((30, 31, 51, 52) if vrai or "coiffe" in TENUES.get(nom, {}) else (cxp - 11, top - 1, cxp + 10, top + 20))); f.resize((42, 42), 0).save(os.path.join(ICI, "assets", "ui", f"portrait_{genre}{nom and '_' + nom}.png"))
-    print(f"héros: origin Vector2({OX}, {SOL}) h {SOL - round(Y(58) - float(hy.petit(49)) + float(hy.petit(21)))}")
-
-
 def lanterne():
     s = lit(SOU + "lanterne_idle.png"); L = s.shape[1] // 8; Image.fromarray(np.concatenate([cerne(np.pad(reduit(s[:, i * L:i * L + L], Carte(L, [(0, .40)]), Carte(s.shape[0], [(0, .40)])), ((1, 1), (1, 1), (0, 0)))) for i in range(8)], 1)).save(SPR + "lanterne_idle.png")
     i = Image.open(SPR + "lanterne_idle.png"); i.resize((i.width * 2, i.height * 2), 0).save(SPR + "lanterne_bulle_idle.png"); print("lanterne", i.width // 8, i.height)
 
 
 if __name__ == "__main__":
-    for k in sys.argv[1:] or ["heros", "lanterne", *TAILLE]: {"heros": heros, "lanterne": lanterne}.get(k, lambda: monstre(k))()
+    for k in sys.argv[1:] or ["lanterne", *TAILLE]: {"lanterne": lanterne}.get(k, lambda: monstre(k))()
