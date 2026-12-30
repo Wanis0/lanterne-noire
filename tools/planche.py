@@ -1,7 +1,7 @@
 """Planche de contrôle : tous les personnages, à la même échelle, sur un sol du jeu. Usage : python3 tools/planche.py sortie.png [zoom] [silhouette]"""
 import sys
 from PIL import Image
-L = [("hero_jian_idle", 8, 0), ("hero_jian_attack", 6, 3), ("hero_baton_idle", 8, 0), ("hero_guandao_idle", 8, 0), ("lanterne_idle", 8, 0), ("loup_walk", 8, 1), ("loup_attack", 5, 2), ("buffle_walk", 8, 1), ("singe_walk", 8, 5), ("leopard_walk", 8, 1), ("renarde_walk", 8, 1), ("crapaud_walk", 8, 1), ("mariee_walk", 8, 1), ("jiangshi_walk", 8, 2), ("loup_spectre_walk", 8, 5), ("terracotta_walk", 8, 1), ("goule_walk", 8, 1), ("yaksha_walk", 8, 1), ("yaksha_braise_attack", 5, 3), ("buffle_braise_walk", 8, 1), ("taureau_walk", 8, 1), ("taureau_os_attack", 5, 3), ("dragon_jade_walk", 8, 1), ("dragon_attack", 5, 2)]
+L = [("hero_jian_idle", 8, 0), ("hero_jian_attack", 6, 3), ("hero_baton_idle", 8, 0), ("hero_guandao_idle", 8, 0), ("lanterne_idle", 8, 0), ("loup_walk", 7, 1), ("loup_attack", 5, 2), ("buffle_walk", 7, 1), ("singe_walk", 7, 5), ("leopard_walk", 7, 1), ("renarde_walk", 7, 1), ("crapaud_walk", 8, 1), ("mariee_walk", 8, 1), ("jiangshi_walk", 8, 2), ("loup_spectre_walk", 7, 5), ("terracotta_walk", 8, 1), ("goule_walk", 8, 1), ("yaksha_walk", 8, 1), ("yaksha_braise_attack", 5, 3), ("buffle_braise_walk", 7, 1), ("taureau_walk", 8, 1), ("taureau_os_attack", 5, 3), ("dragon_jade_walk", 8, 1), ("dragon_attack", 5, 2)]
 z = int(sys.argv[2]) if len(sys.argv) > 2 else 2; sil = len(sys.argv) > 3; W = 960; x = y = h = 0; pos = []
 for n, k, f in L:
     s = Image.open(f"assets/sprites/{n}.png").convert("RGBA"); w = s.width // k; i = s.crop((w * f, 0, w * f + w, s.height)); i = i.crop(i.getbbox())

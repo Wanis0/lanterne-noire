@@ -7,7 +7,7 @@ signal boss_ended(won: bool)
 signal trial_ended(won: bool, reward: float)
 signal loot(icon: String, text: String)
 
-const HERO_ORIGIN := Vector2(68, 99)
+const HERO_ORIGIN := Vector2(84, 170)
 const HERO_ANIMS := {"idle": 8, "run": 8, "attack": 6, "cast": 6}
 const GROUND := 0.62             ## unités de jeu par pixel du sol peint
 const NORTH := 40.0              ## limite du terrain, au pied de l'horizon
@@ -76,10 +76,10 @@ func _ready() -> void:
 	under.draw.connect(_draw_ground)
 	over.draw.connect(_draw_over)
 	hero = Actor.new()
-	hero.setup("hero_" + Game.weapon, HERO_ORIGIN, HERO_ANIMS, 16.0)
+	hero.setup("hero_" + Game.weapon, HERO_ORIGIN, HERO_ANIMS, 22.0)
 	actors.add_child(hero)
 	hero.position = cam + Vector2(0, 26)
-	hero.h = 70.0
+	hero.h = 87.0
 	pet.texture = load("res://assets/sprites/lanterne_idle.png")
 	pet.hframes = 8
 	pet.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -159,7 +159,7 @@ func _process(dt: float) -> void:
 	_update_seals(dt)
 	_update_coins(dt)
 	_update_camera(dt)
-	var spot := hero.position + Vector2(-34.0 * hero.facing, -62.0 + 4.0 * sin(clock * 2.6))
+	var spot := hero.position + Vector2(-46.0 * hero.facing, -78.0 + 4.0 * sin(clock * 2.6))
 	pet.position = pet.position.lerp(spot, 1.0 - exp(-7.0 * dt))
 	pet.flip_h = hero.facing < 0.0
 	pet.frame = int(clock * 9.0) % 8
@@ -211,7 +211,9 @@ func _place(k: String, p: Vector2, size: float, hp: float) -> Actor:
 	e.h = d.h * size
 	e.reach = d.reach * (1.0 + (size - 1.0) * 0.7)
 	e.speed = d.speed * (1.0 if size == 1.0 else 0.75)
-	e.setup(k, d.origin, Data.ENEMY_ANIMS, d.shadow)
+	var defs := Data.ENEMY_ANIMS.duplicate()
+	defs.walk = d.get("walk", defs.walk)
+	e.setup(k, d.origin, defs, d.shadow)
 	e.position = Vector2(p.x, clampf(p.y, NORTH, SOUTH))
 	e.hp_max = Game.enemy_hp() * hp
 	e.hp = e.hp_max
@@ -393,7 +395,7 @@ func _strike(target: Actor) -> void:
 	var w: Dictionary = Data.WEAPONS[Game.weapon]
 	var spin: bool = w.spin or combo == 0
 	var side := hero.facing * (-1.0 if combo == 1 else 1.0)
-	_swirl(hero.position + dir * (6.0 if spin else 16.0) + Vector2(0, -26), w.size * (1.18 if spin else 1.0), side)
+	_swirl(hero.position + dir * (6.0 if spin else 16.0) + Vector2(0, -38), w.size * (1.18 if spin else 1.0), side)
 	for e in alive():
 		var d := e.position - hero.position
 		var r: float = w.reach + (32.0 if spin else 26.0) + maxf(0.0, e.shadow * e.size - 30.0) * 0.7
@@ -439,7 +441,7 @@ func _cast(id: String) -> void:
 	cooldowns[id] = Data.SPELLS[id].cd
 	hero.play("cast", 14.0, false, true)
 	var c: Color = Data.SPELLS[id].color
-	var head := hero.position + Vector2(0, -92)
+	var head := hero.position + Vector2(0, -114)
 	var g := _pop("glyph_" + id, head, c.lerp(Color.WHITE, 0.25), 0.15, 0.40, 0.95, 0.0, false)
 	g.hold = 0.55
 	g.rise = 6.0
@@ -776,14 +778,14 @@ func _update_enemies(dt: float) -> void:
 func _enemy_hit(e: Actor, v: Vector2) -> void:
 	if respawn > 0.0 or v.length() > e.reach + 30.0:
 		return
-	var s := _sheet("griffes", hero.position + Vector2(-8.0 * signf(v.x), -32), 6, 20.0, 0.75 if e.boss else 0.52)
+	var s := _sheet("griffes", hero.position + Vector2(-8.0 * signf(v.x), -44), 6, 20.0, 0.75 if e.boss else 0.52)
 	s.flip_h = v.x < 0.0
 	s.rotation = randf_range(-0.35, 0.35)
 	s.z_index = 2
 	var dmg := Game.enemy_atk() * (3.0 if e.boss else 1.0) * randf_range(0.9, 1.1)
 	hero.hp -= dmg
 	hero.hit_flash()
-	numbers.add(hero.position + Vector2(0, -58), Game.fmt(ceilf(dmg)), Color("ff3a34"), 20)
+	numbers.add(hero.position + Vector2(0, -84), Game.fmt(ceilf(dmg)), Color("ff3a34"), 20)
 	if hero.hp <= 0.0:
 		_hero_down()
 

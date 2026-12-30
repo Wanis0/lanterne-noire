@@ -54,7 +54,7 @@ func _ready() -> void:
 	b.trial_ended.connect(func(won: bool, _r: float) -> void: trials[0] += int(won))
 	while t < float(a[1]):
 		await get_tree().process_frame
-		t += 1.0 / 30.0
+		t += get_process_delta_time()
 		if b.hero.dead != down:
 			down = b.hero.dead
 			falls += int(down)

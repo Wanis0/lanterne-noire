@@ -41,26 +41,26 @@ const WEAPONS := {
 	"guandao": {"name": "Guerrier", "desc": "Hallebarde : lente, large et puissante.", "power": 1.75, "speed": 0.62, "reach": 72.0, "size": 1.3, "spin": false},
 }
 
-## origin : position des pieds dans l'image ; h : hauteur ; reach : distance d'attaque.
+## origin : position des pieds dans l'image ; h : hauteur ; reach : distance d'attaque ; walk : images de marche si ce n'est pas 8.
 const ENEMIES := {
-	"loup": {"name": "Loup des crêtes", "origin": Vector2(74, 90), "speed": 62.0, "hp": 1.0, "reach": 46.0, "h": 66.0, "shadow": 34.0},
-	"loup_spectre": {"name": "Loup spectral", "origin": Vector2(74, 90), "speed": 66.0, "hp": 1.0, "reach": 46.0, "h": 66.0, "shadow": 34.0},
-	"buffle": {"name": "Buffle noir", "origin": Vector2(78, 112), "speed": 40.0, "hp": 1.7, "reach": 56.0, "h": 82.0, "shadow": 42.0},
-	"buffle_braise": {"name": "Buffle de braise", "origin": Vector2(78, 112), "speed": 42.0, "hp": 1.7, "reach": 56.0, "h": 82.0, "shadow": 42.0},
-	"leopard": {"name": "Panthère des neiges", "origin": Vector2(88, 78), "speed": 72.0, "hp": 1.1, "reach": 54.0, "h": 56.0, "shadow": 44.0},
-	"renarde": {"name": "Renarde à trois queues", "origin": Vector2(78, 102), "speed": 74.0, "hp": 0.9, "reach": 46.0, "h": 60.0, "shadow": 32.0},
-	"singe": {"name": "Singe des rochers", "origin": Vector2(70, 108), "speed": 54.0, "hp": 1.2, "reach": 46.0, "h": 76.0, "shadow": 28.0},
-	"crapaud": {"name": "Crapaud bandit", "origin": Vector2(56, 88), "speed": 46.0, "hp": 1.2, "reach": 44.0, "h": 60.0, "shadow": 30.0},
-	"goule": {"name": "Goule", "origin": Vector2(58, 92), "speed": 56.0, "hp": 0.9, "reach": 42.0, "h": 76.0, "shadow": 20.0},
-	"jiangshi": {"name": "Jiangshi", "origin": Vector2(48, 106), "speed": 46.0, "hp": 1.3, "reach": 44.0, "h": 88.0, "shadow": 20.0},
-	"mariee": {"name": "Mariée fantôme", "origin": Vector2(56, 106), "speed": 46.0, "hp": 1.0, "reach": 44.0, "h": 90.0, "shadow": 22.0},
-	"terracotta": {"name": "Soldat d'argile", "origin": Vector2(84, 132), "speed": 40.0, "hp": 1.6, "reach": 52.0, "h": 92.0, "shadow": 26.0},
-	"yaksha": {"name": "Yaksha", "origin": Vector2(84, 136), "speed": 42.0, "hp": 2.0, "reach": 54.0, "h": 106.0, "shadow": 30.0},
-	"yaksha_braise": {"name": "Yaksha des braises", "origin": Vector2(84, 136), "speed": 42.0, "hp": 2.0, "reach": 54.0, "h": 106.0, "shadow": 30.0},
-	"taureau": {"name": "Roi Taureau", "origin": Vector2(150, 230), "speed": 32.0, "hp": 24.0, "reach": 92.0, "h": 180.0, "shadow": 66.0},
-	"taureau_os": {"name": "Taureau d'ivoire", "origin": Vector2(150, 230), "speed": 34.0, "hp": 24.0, "reach": 92.0, "h": 180.0, "shadow": 66.0},
-	"dragon": {"name": "Dragon des braises", "origin": Vector2(124, 196), "speed": 34.0, "hp": 24.0, "reach": 96.0, "h": 160.0, "shadow": 72.0},
-	"dragon_jade": {"name": "Dragon de jade", "origin": Vector2(124, 196), "speed": 34.0, "hp": 24.0, "reach": 96.0, "h": 160.0, "shadow": 72.0},
+	"loup": {"name": "Loup des crêtes", "origin": Vector2(90, 116), "speed": 62.0, "hp": 1.0, "reach": 46.0, "h": 80.0, "shadow": 40.0, "walk": 7},
+	"loup_spectre": {"name": "Loup spectral", "origin": Vector2(90, 116), "speed": 66.0, "hp": 1.0, "reach": 46.0, "h": 80.0, "shadow": 40.0, "walk": 7},
+	"buffle": {"name": "Buffle noir", "origin": Vector2(94, 120), "speed": 40.0, "hp": 1.7, "reach": 56.0, "h": 88.0, "shadow": 48.0, "walk": 7},
+	"buffle_braise": {"name": "Buffle de braise", "origin": Vector2(94, 120), "speed": 42.0, "hp": 1.7, "reach": 56.0, "h": 88.0, "shadow": 48.0, "walk": 7},
+	"leopard": {"name": "Panthère des neiges", "origin": Vector2(98, 96), "speed": 72.0, "hp": 1.1, "reach": 54.0, "h": 62.0, "shadow": 50.0, "walk": 7},
+	"renarde": {"name": "Renarde à trois queues", "origin": Vector2(92, 132), "speed": 74.0, "hp": 0.9, "reach": 46.0, "h": 92.0, "shadow": 36.0, "walk": 7},
+	"singe": {"name": "Singe des rochers", "origin": Vector2(80, 131), "speed": 54.0, "hp": 1.2, "reach": 46.0, "h": 96.0, "shadow": 28.0, "walk": 7},
+	"crapaud": {"name": "Crapaud bandit", "origin": Vector2(78, 112), "speed": 46.0, "hp": 1.2, "reach": 44.0, "h": 78.0, "shadow": 34.0},
+	"goule": {"name": "Goule", "origin": Vector2(70, 117), "speed": 56.0, "hp": 0.9, "reach": 42.0, "h": 88.0, "shadow": 26.0},
+	"jiangshi": {"name": "Jiangshi", "origin": Vector2(66, 128), "speed": 46.0, "hp": 1.3, "reach": 44.0, "h": 96.0, "shadow": 22.0},
+	"mariee": {"name": "Mariée fantôme", "origin": Vector2(78, 132), "speed": 46.0, "hp": 1.0, "reach": 44.0, "h": 102.0, "shadow": 28.0},
+	"terracotta": {"name": "Soldat d'argile", "origin": Vector2(76, 137), "speed": 40.0, "hp": 1.6, "reach": 52.0, "h": 104.0, "shadow": 28.0},
+	"yaksha": {"name": "Yaksha", "origin": Vector2(78, 145), "speed": 42.0, "hp": 2.0, "reach": 54.0, "h": 114.0, "shadow": 34.0},
+	"yaksha_braise": {"name": "Yaksha des braises", "origin": Vector2(78, 145), "speed": 42.0, "hp": 2.0, "reach": 54.0, "h": 114.0, "shadow": 34.0},
+	"taureau": {"name": "Roi Taureau", "origin": Vector2(134, 244), "speed": 32.0, "hp": 24.0, "reach": 92.0, "h": 205.0, "shadow": 68.0},
+	"taureau_os": {"name": "Taureau d'ivoire", "origin": Vector2(134, 244), "speed": 34.0, "hp": 24.0, "reach": 92.0, "h": 205.0, "shadow": 68.0},
+	"dragon": {"name": "Dragon des braises", "origin": Vector2(150, 226), "speed": 34.0, "hp": 24.0, "reach": 96.0, "h": 185.0, "shadow": 80.0},
+	"dragon_jade": {"name": "Dragon de jade", "origin": Vector2(150, 226), "speed": 34.0, "hp": 24.0, "reach": 96.0, "h": 185.0, "shadow": 80.0},
 }
 const ENEMY_ANIMS := {"walk": 8, "attack": 5}
 ## Un monstre géant : deux fois plus grand, donc de gros pixels.
