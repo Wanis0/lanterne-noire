@@ -3,13 +3,30 @@ class_name Fx
 
 
 class Sheet extends Sprite2D:
+	## Planche animée ; celles de Planches.T sont posées sur leur point d'appui.
 	var fps := 18.0
 	var t := 0.0
+	var n := 1
+	var pivot := Vector2.ZERO
 	var vel := Vector2.ZERO
-	var fade := false
 	var loop := false
 	var life := 0.0
-	var row := 0             ## étage de la planche
+	var hold := false        ## reste sur la première image
+
+	static func make(k: String, tx: Texture2D, images := 1) -> Sheet:
+		var s := Sheet.new()
+		s.texture = tx
+		s.scale = Vector2.ONE * Actor.PX
+		s.hframes = images
+		s.n = images
+		if Planches.T.has(k):
+			var d: Dictionary = Planches.T[k]
+			s.n = d.n
+			s.hframes = d.c
+			s.vframes = d.r
+			s.pivot = d.o
+			s.centered = false
+		return s
 
 	func _ready() -> void:
 		_process(0.0)
@@ -17,17 +34,17 @@ class Sheet extends Sprite2D:
 	func _process(dt: float) -> void:
 		t += dt
 		position += vel * dt
-		var f := int(t * fps)
+		if not centered:
+			offset = Vector2(pivot.x - texture.get_width() / float(hframes) if flip_h else -pivot.x, -pivot.y)
+		var f := 0 if hold else int(t * fps)
 		if loop:
-			frame = f % hframes
+			frame = f % n
 			if t >= life:
 				queue_free()
-		elif f >= hframes:
+		elif f >= n:
 			queue_free()
 		else:
-			frame = f + row * hframes
-		if fade:
-			modulate.a = 1.0 - t * fps / hframes
+			frame = f
 
 
 class Pop extends Sprite2D:
@@ -48,7 +65,7 @@ class Pop extends Sprite2D:
 		t += dt
 		var k := minf(t / life, 1.0)
 		var e := 1.0 - pow(1.0 - k, 4.0)
-		scale = Vector2.ONE * lerpf(s0, s1, e)
+		scale = Vector2.ONE * lerpf(s0, s1, e) * Actor.PX
 		rotation += spin * dt
 		position.y -= rise * dt
 		modulate = Color(col, col.a * (1.0 - smoothstep(hold, 1.0, k)))
@@ -81,88 +98,14 @@ class Leaf extends Sprite2D:
 			queue_free()
 
 
-class Bolt extends Node2D:
-	## Éclair : ligne brisée redessinée plusieurs fois, épaisse puis fine.
-	var a := Vector2.ZERO
-	var b := Vector2.ZERO
-	var t := 0.0
-	var _next := 0.0
-	var _p: Array[PackedVector2Array] = []
-
-	func _process(dt: float) -> void:
-		t += dt
-		if t > 0.34:
-			queue_free()
-			return
-		_next -= dt
-		if _next <= 0.0:
-			_next = 0.045
-			_p = [_path(a, b, 9, 13.0)]
-			for i in 2:
-				var s: Vector2 = _p[0][randi_range(2, 6)]
-				_p.append(_path(s, s + (b - a).normalized().rotated(randf_range(-1.1, 1.1)) * randf_range(24, 52), 4, 7.0))
-		queue_redraw()
-
-	func _path(p: Vector2, q: Vector2, n: int, j: float) -> PackedVector2Array:
-		var o := PackedVector2Array([p])
-		var side := (q - p).normalized().orthogonal()
-		for i in range(1, n):
-			o.append(p.lerp(q, float(i) / n) + side * randf_range(-j, j))
-		o.append(q)
-		return o
-
-	func _draw() -> void:
-		var k := 1.0 - t / 0.34
-		for i in _p.size():
-			var w := (1.0 if i == 0 else 0.5) * (0.4 + 0.6 * k)
-			draw_polyline(_p[i], Color(0.83, 0.42, 0.06, 0.8 if k > 0.3 else 0.4), 7.0 * w)
-			draw_polyline(_p[i], Color(1.0, 0.82, 0.24), 4.0 * w)
-			draw_polyline(_p[i], Color.WHITE, 2.0 * w)
-
-
-class Seal extends Node2D:
-	## Cercle rituel : s'ouvre, tourne, se referme.
-	var t := 0.0
-	var life := 2.6
-	var r := 58.0
-	var dir := 1.0
-	var ring: Sprite2D
-	var halo: Sprite2D
-	var col := Color("e03cff")
-
-	func setup(circle: Texture2D, glow: Texture2D, add: Material, soft: Material) -> void:
-		halo = Sprite2D.new()
-		halo.texture = glow
-		halo.material = soft
-		ring = Sprite2D.new()
-		ring.texture = circle
-		ring.material = add
-		add_child(halo)
-		add_child(ring)
-		_process(0.0)
-
-	func _process(dt: float) -> void:
-		t += dt
-		if t >= life:
-			queue_free()
-			return
-		var o := 1.0 - pow(1.0 - clampf(t / 0.35, 0.0, 1.0), 3.0)
-		var c := 1.0 - smoothstep(life - 0.35, life, t)
-		ring.rotation = dir * (t * 0.9 - (1.0 - o) * 2.0)
-		ring.scale = Vector2.ONE * (0.4 + 0.6 * o) * (1.0 + (1.0 - c) * 0.15)
-		ring.modulate = Color(col, o * c)
-		halo.scale = Vector2.ONE * r * 2.5 / 128.0 * o
-		halo.modulate = Color(0.6, 0.1, 0.95, (0.42 + 0.1 * sin(t * 11.0)) * o * c)
-
-
 class Numbers extends Node2D:
-	## Dégâts flottants : lettres biseautées teintées ; un critique éclate en or et en feu.
+	## Dégâts flottants : petites lettres cernées en gros pixels ; un critique éclate en or.
 	var items: Array[Dictionary] = []
 
 	func add(p: Vector2, s: String, c: Color, crit: bool) -> void:
 		if items.size() > 40:
 			items.pop_front()
-		items.append({"p": p, "s": s + "!" if crit else s, "c": c, "crit": crit, "t": 0.0, "x": randf_range(-16, 16)})
+		items.append({"p": p, "s": s.to_upper() + "!" if crit else s, "c": c, "crit": crit, "t": 0.0, "x": randf_range(-16, 16)})
 
 	func _process(dt: float) -> void:
 		for i in items:
@@ -170,15 +113,15 @@ class Numbers extends Node2D:
 		items = items.filter(func(i: Dictionary) -> bool: return i.t < 0.85)
 		queue_redraw()
 
-	## Deux images en double taille et en blanc, puis le chiffre se tasse, tient, monte et clignote.
+	## Deux images plus grandes et en blanc, puis le chiffre se tasse, tient, monte et clignote.
 	func _draw() -> void:
 		for i in items:
 			if i.t > 0.68 and fmod(i.t, 0.066) < 0.033:
 				continue
-			var n := "grand_feu" if i.crit else "grand"
-			var w := Style.width(i.s, n)
-			var p: Vector2 = (i.p + Vector2(i.x, 5.0 - 34.0 * maxf(0.0, i.t - 0.45))).round()
 			var big: bool = i.t < 0.06
-			draw_set_transform(p, 0.0, Vector2.ONE * (2.0 if big else 1.0))
-			Style.write(self, Vector2(-w / 2.0, 0), i.s, "grand" if big else n, Color.WHITE if big or i.crit else i.c)
+			var n := "moyen_or" if i.crit and not big else "moyen" if i.crit or big else "cerne"
+			var w := Style.width(i.s, n)
+			var p: Vector2 = ((i.p + Vector2(i.x, 5.0 - 34.0 * maxf(0.0, i.t - 0.45))) / Actor.PX).round() * Actor.PX
+			draw_set_transform(p, 0.0, Vector2.ONE * Actor.PX)
+			Style.write(self, Vector2(-roundf(w / 2.0), 0), i.s, n, Color.WHITE if big or i.crit else i.c)
 		draw_set_transform(Vector2.ZERO)

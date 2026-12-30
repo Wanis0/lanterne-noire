@@ -165,13 +165,13 @@ def trapu(a, k, retourne):
     ok = (u >= 0) & (u < 4 * n) & (v >= 0) & (v < 4 * n); o = np.zeros_like(a); o[ok] = g[v[ok], u[ok]]; return o
 
 
-def icone(a, s, trait=True, vif=1.1):
-    """Dessin réduit pour tenir dans s pixels, avec un contour extérieur."""
-    ys, xs = np.nonzero(a[..., 3]); a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]; e = (s - 2) / max(a.shape[:2]); q = C.reduit(a, C.Carte(a.shape[1], [(0, e)]), C.Carte(a.shape[0], [(0, e)]), False, .42)
+def icone(a, s, trait=True, vif=1.15):
+    """Dessin réduit en gros pixels (un pixel dessiné = 2 x 2) pour tenir dans s pixels, avec un contour extérieur."""
+    s //= 2;     ys, xs = np.nonzero(a[..., 3]); a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]; e = (s - 2) / max(a.shape[:2]); q = C.reduit(a, C.Carte(a.shape[1], [(0, e)]), C.Carte(a.shape[0], [(0, e)]))
     c = q[..., :3].astype(float); g = c.mean(-1, keepdims=True); q[..., :3] = ((g + (c - g) * vif) * 1.06).clip(0, 255); o = np.zeros((s, s, 4)); h, w = min(q.shape[0], s - 2), min(q.shape[1], s - 2); y, x = (s - h) // 2, (s - w) // 2
     o[y:y + h, x:x + w] = q[:h, :w]
     if trait: m = o[..., 3] > 0; o[nd.binary_dilation(m) & ~m] = (*hx(ENCRE), 255)
-    return o
+    return o.repeat(2, 0).repeat(2, 1)
 
 
 def gamme(a, tons, zone=None):
@@ -200,15 +200,20 @@ def generes():
     save(icone(gamme(robe, ("2c1450", "4e2688", "7a42c4", "a878ec"), tr), 40), "obj_habit_3")
     save(icone(gamme(gamme(robe, ("7a4406", "b8740e", "eaa422", "ffd45a"), tr), ("c8b088", "fff0cc", "ffffff"), galon(robe, tr)), 40), "obj_habit_4")
     save(icone(gamme(gamme(robe, ("4a0610", "860e18", "cc2220", "f4583c"), tr), ("b8740e", "f5b92c", "ffe88a"), galon(robe, tr)), 40), "obj_habit_5")
-    n = 38; yy, xx = np.mgrid[0:n, 0:n] - (n - 1) / 2; B4 = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 + .03
+    n = 19; yy, xx = (np.mgrid[0:n, 0:n] - (n - 1) / 2) * 2; B4 = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 + .03
     for k, c in (("feu", "ff6a1c"), ("foudre", "ffd23a"), ("lune", "ff9c2c"), ("eau", "2c9cff"), ("lames", "4a7cff"), ("ombre", "b83cff")):
         v = np.clip(1.15 - np.hypot(xx, yy) / 21, 0, 1) * 3; e = np.floor(v + np.tile(B4, (10, 10))[:n, :n]); f = np.array([hx(ENCRE)] * 1, float) * .6; o = np.zeros((n, n, 4)); o[..., 3] = 255; o[..., :3] = f + (np.array(hx(c)) * .62 - f) * (e / 3)[..., None] ** 1.2
-        q = icone(D("sort_" + k), 34); m = q[..., 3] > 0; z = o[2:36, 2:36]; z[m] = q[m]; save(o, "spell_" + k)
+        q = icone(D("sort_" + k), 34); m = q[..., 3] > 0; o = o.repeat(2, 0).repeat(2, 1); z = o[2:36, 2:36]; z[m] = q[m]; save(o, "spell_" + k)
     for n in ("entrainement", "techniques", "equipement", "percee", "royaume", "quetes", "invocation"): a = obj("menu_" + n); a = a if n != "percee" else np.where(np.mgrid[0:128, 0:128][0][..., None] > 101, 0, a).astype(np.uint8); save(icone(a, 32), "ic_" + n)
     t = D("hero_tete"); save(icone(np.where(np.mgrid[0:128, 0:128][0][..., None] > 60, 0, t).astype(np.uint8), 32), "ic_heros")
     piece = gamme(D("or"), OR); j = D("jade"); c = j[..., :3].astype(int); j = gamme(j, JADE, (j[..., 3] > 0) & ~((c[..., 0] > 1.8 * c[..., 1]) & (c[..., 0] > 90)))
     for n, a in (("or", piece), ("jade", j)):
         for s, x in ((20, ""), (14, "_p"), (40, "_g")): save(icone(a, s), n + x)
+    # trop petits pour une réduction : posés pixel par pixel
+    T = {".": None, "k": ENCRE, "h": "ffdcbc", "m": "f2ae8c", "d": "c46a54", "o": "f5b92c", "l": "fff0a0", "b": "b8740e"}
+    def grille(n, t, c): l = t.split("|"); o = np.zeros((c, c, 4)); y, x = (c - len(l)) // 2, (c - len(l[0])) // 2; o[y:y + len(l), x:x + len(l[0])] = [[(*hx(T[q]), 255) if T[q] else (0, 0, 0, 0) for q in r] for r in l]; save(o.repeat(2, 0).repeat(2, 1), n)
+    grille("ic_entrainement", ".kkkkkkkkkkkk.|khhkhhkhhkhhk.|kmhkmhkmhkmhkk|kmmkmmkmmkmmkk|kmmkmmkmmkmmkk|kddkddkddkddkk|kkkkkkkkkkmmmk|khhhhhhhhkmmdk|kmmmmmmmmmmmdk|kkkkkkkkmmmddk|.kmmmmmmmmddk.|.kdmmmmmmddk..|..kmmmmmddk...|..kkkkkkkkk...", 16)
+    grille("or", "...kkkk...|.kkllookk.|.kloooobk.|klookkoobk|klokookobk|klokookobk|kookkoobbk|.kooooobk.|.kkobbbkk.|...kkkk...", 10); grille("or_p", "..kkk..|.kllok.|klokook|klk.kok|kookobk|.kobbk.|..kkk..", 7)
 
 
 if __name__ == "__main__":

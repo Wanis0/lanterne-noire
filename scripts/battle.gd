@@ -7,7 +7,8 @@ signal boss_ended(won: bool)
 signal trial_ended(won: bool, reward: float)
 signal loot(icon: String, text: String)
 
-const HERO_ORIGIN := Vector2(66, 124)
+const HERO_ORIGIN := Vector2(36, 67)
+const PX := Actor.PX
 const HERO_ANIMS := {"idle": 8, "run": 8, "attack": 6, "cast": 6}
 const NORTH := 40.0              ## limite du terrain, au pied de l'horizon
 const SOUTH := 1100.0
@@ -49,10 +50,11 @@ var land := {}                       ## chapitre dont on voit le paysage
 
 
 func _ready() -> void:
-	for f: String in ["arc", "boule", "lame", "coup_jian", "coup_baton", "coup_guandao", "impact", "critique", "griffes", "touffe", "burst_feu", "burst_eau", "burst_ombre", "foudre_sol", "colonne", "smoke", "crystal", "glow", "spark", "cible", "circle", "circle_p", "circle_m", "circle_g", "talisman", "glyph_feu", "glyph_eau", "glyph_foudre", "glyph_ombre", "glyph_lune", "glyph_lames"]:
+	for f: String in ["arc", "lame", "touffe", "glow", "spark", "piece", "circle", "circle_p", "talisman", "glyph_feu", "glyph_eau", "glyph_foudre", "glyph_ombre", "glyph_lune", "glyph_lames"]:
+		tex[f] = load("res://assets/fx/%s.png" % f)
+	for f: String in Planches.T:
 		tex[f] = load("res://assets/fx/%s.png" % f)
 	_load_ground()
-	tex.coin = load("res://assets/ui/or_p.png")
 	Game.travelled.connect(_travel)
 	glow_mat.shader = load("res://shaders/lueur.gdshader")
 	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -76,9 +78,10 @@ func _ready() -> void:
 	hero.setup("hero_" + Game.weapon, HERO_ORIGIN, HERO_ANIMS, 16.0)
 	actors.add_child(hero)
 	hero.position = cam + Vector2(0, 26)
-	hero.h = 58.0
+	hero.h = 62.0
 	pet.texture = load("res://assets/sprites/lanterne_idle.png")
 	pet.hframes = 8
+	pet.scale = Vector2.ONE * PX
 	pet.material = ShaderMaterial.new()
 	(pet.material as ShaderMaterial).shader = Actor.MAT
 	pet.position = hero.position
@@ -113,7 +116,7 @@ func _travel() -> void:
 func _make_leaves() -> void:
 	var p := CPUParticles2D.new()
 	p.name = "Lucioles"
-	p.amount = 26
+	p.amount = 20
 	p.lifetime = 6.0
 	p.preprocess = 6.0
 	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
@@ -122,8 +125,8 @@ func _make_leaves() -> void:
 	p.initial_velocity_min = 4.0
 	p.initial_velocity_max = 14.0
 	p.spread = 180.0
-	p.scale_amount_min = 1.0
-	p.scale_amount_max = 2.4
+	p.scale_amount_min = 2.0
+	p.scale_amount_max = 2.0
 	p.color = Color(1.0, 0.85, 0.55, 0.7)
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 0))
@@ -140,7 +143,7 @@ func _make_leaves() -> void:
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	clock += dt
-	budget = 6
+	budget = 4
 	for p in pending:
 		p.t -= dt
 	var ready := pending.filter(func(p: Dictionary) -> bool: return p.t <= 0.0)
@@ -206,8 +209,11 @@ func _place(k: String, p: Vector2, size: float, hp: float) -> Actor:
 	e.reach = d.reach * (1.0 + (size - 1.0) * 0.7)
 	e.speed = d.speed * (1.0 if size == 1.0 else 0.75)
 	var defs := Data.ENEMY_ANIMS.duplicate()
-	defs.walk = d.get("walk", defs.walk)
-	e.setup(k, d.origin, defs, d.shadow)
+	if size > 1.0:
+		e.setup(k + "_g", d.geant, defs, d.shadow)
+		e.kind = k
+	else:
+		e.setup(k, d.origin, defs, d.shadow)
 	e.position = Vector2(p.x, clampf(p.y, NORTH, SOUTH))
 	e.hp_max = Game.enemy_hp() * hp
 	e.hp = e.hp_max
@@ -260,7 +266,7 @@ func _boss_failed() -> void:
 func celebrate() -> void:
 	_wash(Color("ffb040"), 0.8)
 	shake = 6.0
-	_sheet("colonne", hero.position, 16, 14.0).reparent(hero)
+	_sheet("colonne", hero.position, 15.0).reparent(hero)
 	_pop("circle", hero.position, Color(1.0, 0.75, 0.3), 0.2, 1.0, 0.9, 3.0).reparent(hero)
 	_pop("glow", hero.position + Vector2(0, -20), Color(1.0, 0.7, 0.25), 0.5, 3.4, 1.1)
 
@@ -321,7 +327,7 @@ func _update_hero(dt: float) -> void:
 			hero.mat.set_shader_parameter("dissolve", 0.0)
 			hero.hp = hero.hp_max
 			hero.queue_redraw()
-			_sheet("colonne", hero.position, 16, 18.0)
+			_sheet("colonne", hero.position, 18.0)
 		return
 	hero.hp = minf(hero.hp_max, hero.hp + hero.hp_max * Game.recovery() * dt)
 	for id: String in cooldowns:
@@ -388,8 +394,9 @@ func _strike(target: Actor) -> void:
 		dir = (target.position - hero.position).normalized()
 	var w: Dictionary = Data.WEAPONS[Game.weapon]
 	var spin: bool = w.spin or combo == 0
-	var side := hero.facing * (-1.0 if combo == 1 else 1.0)
-	_swirl(hero.position + dir * (4.0 if spin else 11.0) + Vector2(0, -25), w.size * (1.18 if spin else 1.0), side)
+	var side := hero.facing * (-1.0 if spin and combo == 1 else 1.0)
+	var c := _sheet("tour" if spin and not w.spin and Game.weapon == "jian" else "coup_" + Game.weapon, hero.position + (Vector2.ZERO if spin else Vector2(0, dir.y * 14.0)), 30.0)
+	c.flip_h = side < 0.0
 	for e in alive():
 		var d := e.position - hero.position
 		var r: float = w.reach + (24.0 if spin else 19.0) + maxf(0.0, e.shadow * e.size - 20.0) * 0.7
@@ -400,21 +407,12 @@ func _strike(target: Actor) -> void:
 		shake = maxf(shake, 2.0 * w.size)
 
 
-func _swirl(p: Vector2, s: float, side: float) -> void:
-	for half in 2:
-		var f := _sheet("coup_" + Game.weapon, p, 6, 22.0, s)
-		f.vframes = 2
-		f.row = half
-		f.flip_h = side < 0.0
-		if half == 0:
-			f.reparent(under)
-
-
 ## Brins d'herbe arrachés par la course et les coups.
 func _tuft(p: Vector2, n: int) -> void:
 	for i in n:
 		var f := Fx.Leaf.new()
 		f.texture = tex.touffe
+		f.scale = Vector2.ONE * PX
 		f.hframes = 4
 		f.frame = randi() % 4
 		f.position = p + Vector2(randf_range(-10, 10), randf_range(-5, 3))
@@ -470,8 +468,8 @@ func _release(id: String) -> void:
 	match id:
 		"feu":
 			_wash(Color("ff5a10"), 0.42)
-			for i in 12:
-				after(i * 0.09, func() -> void: _meteor(_targets(1)[0] + Vector2(randf_range(-12, 12), randf_range(-8, 8)), s))
+			for i in 9:
+				after(i * 0.12, func() -> void: _meteor(_targets(1)[0] + Vector2(randf_range(-12, 12), randf_range(-8, 8)), s))
 		"lune":
 			_wash(Color("ffa020"), 0.6)
 			var t := _nearest()
@@ -485,40 +483,22 @@ func _release(id: String) -> void:
 		"foudre":
 			_wash(Color("6a5cff"), 0.45)
 			for i in 6:
-				after(i * 0.09, func() -> void:
+				after(i * 0.11, func() -> void:
 					var p := _targets(1)[0]
-					var b := Fx.Bolt.new()
-					b.a = p + Vector2(randf_range(-50, 50), -260)
-					b.b = p
-					b.material = add_mat
-					over.add_child(b)
 					_pop("glow", p + Vector2(0, -8), Color(1.0, 0.85, 0.3), 0.4, 1.3, 0.3)
-					_sheet("foudre_sol", p, 11, 22.0)
+					_sheet("eclair", p, 26.0).flip_h = randf() < 0.5
 					shake = maxf(shake, 3.0)
 					_area(p, 30.0, s.power, Color("ffe14a"), 40.0))
 		"eau":
 			_wash(Color("20b8ff"), 0.55)
-			var n := 0
-			for ring in 3:
-				for k in 4 + ring * 3:
-					var a := TAU * k / (4 + ring * 3) + ring * 0.5 + randf_range(-0.12, 0.12)
-					var p := hero.position + Vector2(cos(a), sin(a) * 0.85) * (52.0 + ring * 46.0)
-					n += 1
-					after(ring * 0.14 + randf() * 0.06, func() -> void: _crystal(p))
-				after(ring * 0.14, func() -> void:
-					shake = maxf(shake, 4.0)
-					for e in alive():
-						var d := (e.position - hero.position).length()
-						if (d >= ring * 52.0 and d < (ring + 1) * 56.0) or (e.boss and ring == 1):
-							e.frozen = 0.0 if e.boss else 1.6
-							hurt(e, s.power, Color("8ce8ff"), Vector2.ZERO))
+			_glace(s.power)
 		"ombre":
 			_wash(Color("a01ee6"), 0.5)
 			var ps := _targets(4)
 			ps.append(hero.position)
 			for i in ps.size():
 				var big := i == ps.size() - 1
-				after(i * 0.10, func() -> void: _seal(ps[i], 120.0 if big else 62.0, i))
+				after(i * 0.10, func() -> void: _seal(ps[i], 120.0 if big else 62.0))
 
 
 ## Croissant de lumière qui file et tranche tout sur son passage.
@@ -527,13 +507,13 @@ func _moon(d: Vector2, power: float, k: float) -> void:
 	m.texture = tex.arc
 	m.position = hero.position + Vector2(0, -18)
 	m.rotation = d.angle()
-	m.scale = Vector2.ONE * k
+	m.scale = Vector2.ONE * k * PX
 	m.vel = d * 430.0
 	m.loop = true
 	m.life = 0.75
 	m.material = add_mat
 	over.add_child(m)
-	m.create_tween().tween_property(m, "scale", Vector2(1.2, 1.65) * k, 0.7)
+	m.create_tween().tween_property(m, "scale", Vector2(1.2, 1.65) * k * PX, 0.7)
 	m.create_tween().tween_property(m, "modulate:a", 0.0, 0.25).set_delay(0.5)
 	shake = maxf(shake, 5.0)
 	var hit := {}
@@ -551,6 +531,7 @@ func _moon(d: Vector2, power: float, k: float) -> void:
 func _blade(p: Vector2, power: float) -> void:
 	var b := Fx.Sheet.new()
 	b.texture = tex.lame
+	b.scale = Vector2.ONE * PX
 	b.position = p + Vector2(95, -235)
 	b.vel = Vector2(-95, 235) / 0.22
 	b.loop = true
@@ -560,6 +541,7 @@ func _blade(p: Vector2, power: float) -> void:
 	after(0.20, func() -> void:
 		var s := Sprite2D.new()
 		s.texture = tex.lame
+		s.scale = Vector2.ONE * PX
 		s.position = p + Vector2(12, -34)
 		s.material = add_mat
 		over.add_child(s)
@@ -572,65 +554,65 @@ func _blade(p: Vector2, power: float) -> void:
 		_area(p, 34.0, power, Color("9ccaff"), 30.0))
 
 
+## Le météore tombe d'en haut ; il touche le sol à la sixième image de sa planche.
 func _meteor(p: Vector2, s: Dictionary) -> void:
-	var m := _sheet("boule", p + Vector2(120, -250), 7, 20.0)
-	m.rotation = atan2(250.0, -120.0)
-	m.vel = Vector2(-120, 250) / 0.36
-	m.loop = true
-	m.life = 0.36
-	var mark := _pop("cible", p, Color(1.0, 0.45, 0.2), 1.0, 1.0, 0.36, 0.0, false)
-	mark.reparent(under)
-	mark.hold = 0.9
-	after(0.36, func() -> void:
-		_sheet("burst_feu", p, 11, 22.0)
-		_pop("glow", p + Vector2(0, -8), Color(1.0, 0.5, 0.12), 0.6, 1.9, 0.4)
+	_sheet("meteore", p, 22.0).flip_h = randf() < 0.5
+	after(6.0 / 22.0, func() -> void:
+		_pop("glow", p + Vector2(0, -20), Color(1.0, 0.5, 0.12), 0.8, 2.2, 0.4)
 		shake = maxf(shake, 3.5)
-		_area(p, 46.0, s.power, Color("ffb030"), 70.0))
+		_area(p, 54.0, s.power, Color("ffb030"), 70.0))
 
 
-func _crystal(p: Vector2) -> void:
-	var c := Sprite2D.new()
-	c.texture = tex.crystal
-	c.hframes = 3
-	c.frame = randi() % 3
-	c.centered = false
-	c.offset = Vector2(-31, -78)
-	c.position = p
-	c.scale = Vector2(1.0, 0.0)
-	actors.add_child(c)
-	var h := 1.0
-	var t := c.create_tween()
-	t.tween_property(c, "scale", Vector2(h, h * 1.15), 0.10).set_ease(Tween.EASE_OUT)
-	t.tween_property(c, "scale", Vector2(h, h), 0.08)
-	t.tween_interval(randf_range(0.9, 1.2))
-	t.tween_callback(func() -> void:
-		_sheet("burst_eau", p + Vector2(0, -24), 10, 22.0))
-	t.tween_callback(c.queue_free)
-	_pop("glow", p + Vector2(0, -14), Color(0.2, 0.75, 1.0, 0.8), 0.3, 1.1, 0.5)
+## Glace : une couronne de pics jaillit du héros, puis des vagues de lances courent de chaque côté.
+func _glace(power: float) -> void:
+	var o := hero.position
+	_sheet("nova", o, 20.0)
+	_pop("glow", o + Vector2(0, -20), Color(0.35, 0.8, 1.0), 0.6, 3.4, 0.7)
+	var n := 0
+	for y: float in [-86.0, 0.0, 84.0]:
+		for side: float in [-1.0, 1.0]:
+			n += 1
+			after(0.28 + n * 0.07, func() -> void:
+				var w := _sheet("pics", o + Vector2(side * (30.0 if y == 0.0 else 4.0), y + randf_range(-12, 12)), 22.0)
+				w.flip_h = side < 0.0
+				shake = maxf(shake, 3.0))
+	for ring in 3:
+		after(0.12 + ring * 0.2, func() -> void:
+			shake = maxf(shake, 4.0)
+			for e in alive():
+				var d := (e.position - o).length()
+				if (d >= ring * 62.0 and d < (ring + 1) * 66.0) or (e.boss and ring == 1):
+					e.frozen = 0.0 if e.boss else 1.7
+					hurt(e, power, Color("a6ecff"), Vector2.ZERO)
+					_sheet("flocons", e.position + Vector2(0, 40), 20.0))
 
 
-func _seal(p: Vector2, r: float, i: int) -> void:
-	var s := Fx.Seal.new()
-	s.r = r
-	s.dir = 1.0 if i % 2 else -1.0
-	s.position = p
-	under.add_child(s)
-	s.setup(tex.circle_g if r > 80.0 else tex.circle_m, tex.glow, add_mat, glow_mat)
-	var n := 6 if r > 80.0 else 1
-	for k in n:
+## Sceau : cercle de runes au sol ; le grand s'ouvre sur un trou noir. Il attire, blesse, puis éclate.
+func _seal(p: Vector2, r: float) -> void:
+	var big := r > 80.0
+	var s := _sheet("sceau", p, 14.0, 2.0 if big else 1.0)
+	s.loop = true
+	s.life = 2.5
+	s.reparent(under)
+	_pop("glow", p, Color(0.6, 0.1, 0.95, 0.8), 0.4, r * 0.04, 2.4)
+	if big:
+		var h := _sheet("trou", p + Vector2(0, -40), 20.0)
+		h.loop = true
+		h.life = 2.3
+	for k in 6 if big else 1:
 		var t := Sprite2D.new()
 		t.texture = tex.talisman
-		t.scale = Vector2.ONE * Actor.PX
+		t.scale = Vector2.ONE * PX
 		over.add_child(t)
-		seals.append({"s": t, "p": p, "a": TAU * k / n, "r": r * 0.92 if n > 1 else 0.0, "t": 0.0})
+		seals.append({"s": t, "p": p, "a": TAU * k / 6.0, "r": r * 0.92 if big else 0.0, "t": 0.0})
 	for k in 7:
 		after(0.35 + k * 0.28, func() -> void:
 			_area(p, r, Data.SPELLS.ombre.power * Game.skill_mult("ombre"), Color("f07aff"))
 			for e in alive():
 				if e.position.distance_to(p) < r * 1.5 and not e.boss:
 					e.knock += (p - e.position).limit_length(36.0)
-			if k == 1 or k == 4:
-				_sheet("burst_ombre", p + Vector2(0, -14), 13, 22.0))
+			if k == 6 or (k == 2 and not big):
+				_sheet("burst_ombre", p + Vector2(0, 20), 22.0))
 
 
 func _update_seals(dt: float) -> void:
@@ -659,7 +641,7 @@ func hurt(e: Actor, power: float, c: Color, push: Vector2) -> void:
 	var at := e.position + Vector2(randf_range(-0.22, 0.22) * e.h, -e.h * randf_range(0.35, 0.6))
 	if budget > 0:
 		budget -= 1
-		_sheet("critique" if crit else "impact", at, 14 if crit else 8, 30.0).flip_h = e.position.x < hero.position.x
+		_sheet("critique" if crit else "impact", at + Vector2(0, 52 if crit else 40), 32.0).flip_h = e.position.x < hero.position.x
 		_pop("glow", at, Color(1.0, 0.62, 0.2, 0.9 if crit else 0.55), 0.2, 0.8 if crit else 0.5, 0.18)
 	if Game.options.chiffres:
 		numbers.add(at + Vector2(0, -12), Game.fmt(ceilf(v)), c, crit)
@@ -685,7 +667,7 @@ func _kill(e: Actor, reward: bool) -> void:
 		for i in 9:
 			after(i * 0.08, func() -> void:
 				var p := mid + Vector2(randf_range(-60, 60), randf_range(-45, 45))
-				_sheet("burst_ombre" if i % 4 == 1 else "burst_feu", p, 13 if i % 4 == 1 else 11, 20.0)
+				_sheet("burst_ombre" if i % 4 == 1 else "burst_feu", p + Vector2(0, 40), 20.0)
 				_spark(p, Color(1, 0.9, 0.6), 2.0))
 		Game.stats.boss += 1
 		Game.add_xp((1.0 + Game.fight_stage() * 0.2) * 10.0)
@@ -760,7 +742,7 @@ func _update_enemies(dt: float) -> void:
 func _enemy_hit(e: Actor, v: Vector2) -> void:
 	if respawn > 0.0 or v.length() > e.reach + 22.0:
 		return
-	var s := _sheet("griffes", hero.position + Vector2(-6.0 * signf(v.x), -28), 13, 26.0, 2.0 if e.boss else 1.0)
+	var s := _sheet("griffes", hero.position + Vector2(-26.0 * signf(v.x), 6), 26.0, 2.0 if e.boss else 1.0)
 	s.flip_h = v.x < 0.0
 	s.z_index = 2
 	var dmg := Game.enemy_atk() * (3.0 if e.boss else 1.0) * randf_range(0.9, 1.1)
@@ -820,8 +802,8 @@ func _draw_over() -> void:
 			var q: Vector2 = c.from
 			for i in 3:
 				over.draw_line(p, p.lerp(q, 0.5 + 0.25 * i), Color(1.0, 0.72 + 0.12 * i, 0.2 + 0.2 * i, 0.4), 7.0 - 2.4 * i)
-		var w := roundf(absf(cos(c.t * 9.0 + p.x)) * 5.0) * 2.0 + 4.0
-		over.draw_texture_rect(tex.coin, Rect2(roundf(p.x) - w / 2.0, roundf(p.y) - 7.0, w, 14.0), false)
+		var w := roundf(absf(cos(c.t * 9.0 + c.v.x)) * 2.0) * 4.0 + 6.0
+		over.draw_texture_rect(tex.piece, Rect2(roundf(p.x / PX) * PX - w / 2.0, roundf(p.y / PX) * PX - 7.0, w, 14.0), false)
 	if respawn <= 0.0:
 		_life(hero, 42.0, Color("35d0b0"))
 	for e in enemies:
@@ -830,11 +812,11 @@ func _draw_over() -> void:
 
 
 func _life(a: Actor, w: float, c: Color) -> void:
-	var p := (a.position + Vector2(-w / 2, -a.h - 9.0)).round()
-	over.draw_rect(Rect2(p, Vector2(w, 5)), Color(0.05, 0.04, 0.06, 0.85))
-	var f := clampf(a.hp / a.hp_max, 0.0, 1.0) * (w - 2.0)
-	over.draw_rect(Rect2(p + Vector2(1, 1), Vector2(f, 3)), c)
-	over.draw_rect(Rect2(p + Vector2(1, 1), Vector2(f, 1)), c.lightened(0.45))
+	var p := ((a.position + Vector2(-w / 2, -a.h - 12.0)) / PX).round() * PX
+	over.draw_rect(Rect2(p, Vector2(w, 4.0 * PX)), Color("140c18"))
+	var f := ceilf(clampf(a.hp / a.hp_max, 0.0, 1.0) * (w / PX - 2.0)) * PX
+	over.draw_rect(Rect2(p + Vector2(PX, PX), Vector2(f, 2.0 * PX)), c)
+	over.draw_rect(Rect2(p + Vector2(PX, PX), Vector2(f, PX)), c.lightened(0.45))
 
 
 func _update_camera(dt: float) -> void:
@@ -846,11 +828,11 @@ func _update_camera(dt: float) -> void:
 	cam = cam.lerp(goal, 1.0 - exp(-5.0 * dt))
 	shake = maxf(0.0, shake - dt * 14.0)
 	var c := view.get_center() + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (shake if Game.options.secousses else 0.0)
-	world.position = (c - cam).round()
+	world.position = ((c - cam) / PX).round() * PX
 	numbers.position = world.position
 	halo.position = hero.position + Vector2(0, -18)
 	halo.modulate = Color(1.0, 0.62, 0.22, (0.3 + 0.04 * sin(clock * 9.0) + 0.03 * sin(clock * 23.0)) * land.nuit)
-	halo.scale = Vector2.ONE * 1.5
+	halo.scale = Vector2.ONE * 1.5 * PX
 	halo.visible = respawn <= 0.0
 	(world.get_node("Lucioles") as Node2D).position = cam
 	night.position = -world.position
@@ -866,27 +848,25 @@ func _update_camera(dt: float) -> void:
 func _draw_ground() -> void:
 	under.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	var r := Rect2(-world.position - Vector2(8, 8), full + Vector2(16, 16))
-	under.draw_texture_rect_region(tex.ground, r, r)
+	under.draw_texture_rect_region(tex.ground, r, Rect2(r.position / PX, r.size / PX))
 	# horizon : une bande qui se répète, prolongée vers le haut par sa première ligne
-	var hh: float = tex.horizon.get_height()
+	var hh: float = tex.horizon.get_height() * PX
 	var y0 := NORTH + 8.0 - hh
 	if r.position.y < y0 + hh:
-		under.draw_texture_rect_region(tex.horizon, Rect2(r.position.x, y0, r.size.x, hh), Rect2(r.position.x, 0, r.size.x, hh))
+		under.draw_texture_rect_region(tex.horizon, Rect2(r.position.x, y0, r.size.x, hh), Rect2(r.position.x / PX, 0, r.size.x / PX, hh / PX))
 		if r.position.y < y0:
-			under.draw_texture_rect_region(tex.horizon, Rect2(r.position.x, r.position.y - 1.0, r.size.x, y0 - r.position.y + 1.0), Rect2(r.position.x, 0, r.size.x, 1))
+			under.draw_texture_rect_region(tex.horizon, Rect2(r.position.x, r.position.y - 1.0, r.size.x, y0 - r.position.y + 1.0), Rect2(r.position.x / PX, 0, r.size.x / PX, 1))
 
 
 func _wash(c: Color, a: float) -> void:
 	wash = Color(c, maxf(a * 0.6, wash.a * 0.6))
 
 
-func _sheet(t: String, p: Vector2, n: int, fps: float, s := 1.0) -> Fx.Sheet:
-	var f := Fx.Sheet.new()
-	f.texture = tex[t]
-	f.hframes = n
+func _sheet(t: String, p: Vector2, fps: float, s := 1.0, n := 1) -> Fx.Sheet:
+	var f := Fx.Sheet.make(t, tex[t], n)
 	f.fps = fps
 	f.position = p
-	f.scale = Vector2.ONE * s
+	f.scale *= s
 	over.add_child(f)
 	return f
 
@@ -907,9 +887,9 @@ func _pop(t: String, p: Vector2, c: Color, s0: float, s1: float, life: float, sp
 
 
 func _spark(p: Vector2, c: Color, _s := 1.0) -> void:
-	var f := _sheet("spark", p.round(), 7, 26.0)
+	var f := _sheet("spark", p, 26.0, 1.0, 7)
 	f.modulate = c
 
 
 func _smoke(p: Vector2, s: float) -> void:
-	_sheet("smoke", p, 12, 24.0, 2.0 if s > 1.5 else 1.0).reparent(under)
+	_sheet("smoke", p + Vector2(0, 34), 28.0, 2.0 if s > 1.5 else 1.0).reparent(under)

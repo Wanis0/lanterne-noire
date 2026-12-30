@@ -3,7 +3,7 @@ extends Node2D
 ## Personnage animé : planches de sprites, ombre, teinte d'impact, dissolution.
 
 ## Taille d'un pixel de sprite en unités de jeu.
-const PX := 1.0
+const PX := 2.0
 const MAT := preload("res://shaders/actor.gdshader")
 
 var sprite := Sprite2D.new()
@@ -27,13 +27,14 @@ var hit_done := false
 var frozen := 0.0
 var knock := Vector2.ZERO
 var boss := false
-var size := 1.0                      ## 2 pour un géant
+var size := 1.0                      ## 2 pour un géant, qui a ses propres planches (_g)
 var h := 60.0                        ## hauteur et portée, déjà à l'échelle
 var reach := 40.0
 var speed := 0.0
 var hurt_t := 0.0                    ## temps restant d'affichage de la barre de vie
 var rush := false                    ## course éclair : silhouette d'encre
 var roam := Vector2.ZERO
+var glace: Fx.Sheet
 
 
 func setup(k: String, o: Vector2, defs: Dictionary, sh: float) -> void:
@@ -42,7 +43,7 @@ func setup(k: String, o: Vector2, defs: Dictionary, sh: float) -> void:
 	mat.shader = MAT
 	sprite.material = mat
 	sprite.centered = false
-	sprite.scale = Vector2.ONE * PX * size
+	sprite.scale = Vector2.ONE * PX
 	add_child(sprite)
 	skin(k, defs)
 	play(defs.keys()[0], 10.0)
@@ -94,6 +95,7 @@ func tick(dt: float) -> void:
 	var f := int(time * fps)
 	sprite.frame = f % n if looping else mini(f, n - 1)
 	sprite.flip_h = facing < 0.0
+	bloc(frozen > 0.0)
 	var w := sprite.texture.get_width() / float(n)
 	sprite.offset = Vector2(-origin.x if facing > 0.0 else origin.x - w, -origin.y)
 	flash = maxf(0.0, flash - dt * 5.0)
@@ -101,18 +103,35 @@ func tick(dt: float) -> void:
 	if frozen > 0.0 and flash <= 0.0:
 		mat.set_shader_parameter("flash", Color("7fdcff"))
 	mat.set_shader_parameter("amount", maxf(minf(1.0, flash * 1.6) * (0.55 if boss else 0.85), 0.55 if frozen > 0.0 else 0.0))
-	mat.set_shader_parameter("ink", 1.0 if rush else 0.0)
+	mat.set_shader_parameter("ink", 0.4 if rush else 0.0)
 	if dead:
 		dying += dt / (1.1 if boss else 0.42)
 		mat.set_shader_parameter("dissolve", dying * 1.05)
 		queue_redraw()
 
 
+## Bloc de glace autour d'un monstre gelé ; il éclate à la fin du gel ou à la mort.
+func bloc(on: bool) -> void:
+	if on and not dead and glace == null and not boss:
+		glace = Fx.Sheet.make("bloc", load("res://assets/fx/bloc.png"))
+		glace.hold = true
+		glace.position = Vector2(0, 4)
+		glace.modulate.a = 0.78
+		add_child(glace)
+	elif glace and (dead or not on):
+		glace.modulate.a = 1.0
+		glace.hold = false
+		glace.t = 2.0 / glace.fps
+		if get_parent():
+			glace.reparent(get_parent())
+		glace = null
+
+
 ## Ombre plate et basse, posée sous les pieds : des lignes de pixels.
 func _draw() -> void:
 	var a := 1.0 - clampf(dying, 0.0, 1.0)
 	var r := roundf(shadow * size * 1.15)
-	var n := maxf(3.0, roundf(r * 0.24))
+	var n := maxf(2.0, roundf(r * 0.24 / PX))
 	for y in range(-int(n), int(n) + 1):
-		var w := roundf(r * sqrt(1.0 - pow(y / (n + 0.5), 2.0)))
-		draw_rect(Rect2(-w, y - 2.0 * size, w * 2.0, 1), Color(0.02, 0.05, 0.08, 0.38 * a))
+		var w := roundf(r * sqrt(1.0 - pow(y / (n + 0.5), 2.0)) / PX) * PX
+		draw_rect(Rect2(-w, (y - size) * PX, w * 2.0, PX), Color(0.02, 0.05, 0.08, 0.38 * a))

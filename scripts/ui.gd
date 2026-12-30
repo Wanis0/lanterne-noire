@@ -47,7 +47,7 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	for n: String in ["or", "jade", "tome", "or_p", "jade_p", "tome_p", "pt_crane", "filet", "fleche", "horloge", "fermer", "auto", "anneau", "voile", "onde", "point", "sceau", "queue", "ruban_rouge", "pt_deplacer", "pt_repeter", "pt_avancer", "pt_menu"]:
 		tex[n] = load("res://assets/ui/%s.png" % n)
-	tex.lanterne = load("res://assets/sprites/lanterne_idle.png")
+	tex.lanterne = load("res://assets/sprites/lanterne_bulle_idle.png")
 	tex.rayons = load("res://assets/fx/rayons.png")
 	shade.color = Color(0.02, 0.01, 0.03, 0.0)
 	shade.mouse_filter = MOUSE_FILTER_IGNORE

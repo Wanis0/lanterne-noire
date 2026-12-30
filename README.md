@@ -31,7 +31,7 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 
 ## Une seule grille de pixels
 
-Combat et interface sont dessinés dans une même petite image (390 unités de large en portrait, un pixel par unité), agrandie d'un bloc par `scripts/main.gd` : 3 pixels d'écran par unité sur un iPhone 14. Pour garder cette règle :
+L'interface est dessinée dans une petite image (390 unités de large en portrait, un pixel par unité), agrandie d'un bloc par `scripts/main.gd` : 3 pixels d'écran par unité sur un iPhone 14. Pour garder cette règle :
 
 - une image s'affiche à sa taille d'origine ou à un multiple entier ;
 - un texte passe par `Style.write`, `Style.label` ou `Style.button`, avec une des polices de `assets/polices/` ;
@@ -39,14 +39,16 @@ Combat et interface sont dessinés dans une même petite image (390 unités de l
 
 ## Dessins
 
-- `art/generes/` : dessins créés avec le modèle Anima et un LoRA pixel art, ramenés à leurs vrais pixels par `tools/generation.py` : héros, loup, buffle, yaksha, équipement, techniques, menus.
-- `art/source/` : dessins créés avec [PixelLab](https://www.pixellab.ai) pour les autres monstres et les boss. Un fichier `*_walk.png` contient déjà une marche.
-- `tools/chibi.py` réduit chaque dessin par zones (grosse tête, corps court), refait le contour, puis anime le personnage à sa taille finale. Il crée aussi les variantes de couleur. Après un changement, reporter `origin` et `h`, affichés par l'outil, dans `scripts/data.gd`.
-- `tools/interface.py` tire les icônes des mêmes dessins.
+- `art/generes/` : dessins créés avec le modèle Anima et un LoRA pixel art, ramenés à leurs vrais pixels par `tools/generation.py` : héros, armes tenues, monstres, boss, équipement, techniques, menus.
+- `tools/chibi.py` réduit chaque dessin à une trentaine de pixels (grosse tête, corps court), l'anime à cette taille, puis ajoute un contour. Les gardiens géants ont leurs planches (`_g`). Après un changement, reporter `origin` et `geant`, affichés par l'outil, dans `scripts/data.gd`.
+- Le combat est dessiné dans une image deux fois moins fine que l'interface : un pixel de personnage, de décor ou d'effet vaut deux unités (`Actor.PX`).
+- `tools/interface.py` tire les icônes des mêmes dessins, avec les mêmes gros pixels.
+- `tools/effets.py` rend les planches d'effets de pixelfx et écrit leurs points d'appui dans `scripts/planches.gd`.
+- `art/source/` : la petite lanterne, et d'anciens dessins qui ne servent plus.
 - La petite lanterne est un fichier Aseprite dans `art/`, tracé par `art/dessin/`.
 
 `tools/fx.py`, `tools/peinture.py`, `tools/decor.py` et `tools/coups.py` demandent `pillow`, `numpy`, `scipy` ; `tools/icones.js` demande Playwright. Caractères au pinceau : police [Ma Shan Zheng](https://github.com/google/fonts/tree/main/ofl/mashanzheng) (OFL).
 
 ## Crédits
 
-Personnages, équipement et icônes générés avec Anima ou PixelLab à partir de descriptions originales, puis réduits, retouchés et animés pour ce jeu. Décors et interface dessinés pour ce jeu. Une partie des effets et les capitales des polices viennent de [pixelfx](https://github.com/patch-gg/pixelfx), de Patch et Hugo Duprez (MIT, voir `LICENCES.md`).
+Personnages, équipement et icônes générés avec Anima à partir de descriptions originales, puis réduits, retouchés et animés pour ce jeu. Décors et interface dessinés pour ce jeu. Une partie des effets et les capitales des polices viennent de [pixelfx](https://github.com/patch-gg/pixelfx), de Patch et Hugo Duprez (MIT, voir `LICENCES.md`).

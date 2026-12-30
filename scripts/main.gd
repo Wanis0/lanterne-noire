@@ -1,11 +1,13 @@
 extends Control
 ## Assemble combat et interface. Tout est dessiné dans une petite image, un pixel par unité,
-## puis agrandi d'un bloc : personnages, décors, effets et textes partagent la même grille.
+## puis agrandi d'un bloc. Le combat a sa propre image, deux fois moins fine : ses pixels sont deux fois plus gros.
 
 var battle := Battle.new()
 var ui := Ui.new()
 var box := SubViewportContainer.new()
 var view := SubViewport.new()
+var monde := SubViewport.new()
+var fond := TextureRect.new()
 
 
 func _ready() -> void:
@@ -21,8 +23,18 @@ func _ready() -> void:
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	view.handle_input_locally = false
 	box.add_child(view)
+	monde.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	monde.snap_2d_transforms_to_pixel = true
+	monde.snap_2d_vertices_to_pixel = true
+	monde.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	view.add_child(monde)
 	battle.name = "Battle"
-	view.add_child(battle)
+	battle.scale = Vector2.ONE / Actor.PX
+	monde.add_child(battle)
+	fond.texture = monde.get_texture()
+	fond.scale = Vector2.ONE * Actor.PX
+	fond.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	view.add_child(fond)
 	ui.battle = battle
 	view.add_child(ui)
 	get_window().size_changed.connect(_fit)
@@ -44,6 +56,7 @@ func _fit() -> void:
 		ins.position = (Vector2(safe.position) / k).ceil()
 		ins.size = ((win - Vector2(safe.end)).max(Vector2.ZERO) / k).ceil()
 	view.size = Vector2i(s)
+	monde.size = Vector2i((s / Actor.PX).ceil())
 	box.scale = Vector2(k, k)
 	ui.size = s
 	battle.full = s

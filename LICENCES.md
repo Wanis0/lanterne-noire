@@ -2,7 +2,7 @@
 
 ## pixelfx
 
-Une partie des effets (explosions, impacts, griffures, fumée, givre, foudre au sol, colonne de lumière, boule de feu)
+Une grande partie des effets (glace, météores, foudre, sceaux, trou noir, coups d'armes, explosions, impacts, fumée, colonne de lumière)
 est rendue avec [pixelfx](https://github.com/patch-gg/pixelfx), puis découpée et recolorée par `tools/effets.py`.
 Les capitales et chiffres de `tools/police.py` viennent de ses polices en pixels, et les plaques de `tools/interface.py`
 suivent le principe de sa fonction `panel()`.
