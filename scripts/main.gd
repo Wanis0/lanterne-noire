@@ -31,5 +31,5 @@ func _fit() -> void:
 	size = s
 	battle.view = ui.layout(s, ins)
 	# un pixel de sprite = un nombre entier de pixels d'écran
-	var px := maxf(1.0, floorf(minf(battle.view.size.x * k / 350.0, battle.view.size.y * k / 300.0)))
+	var px := maxf(1.0, floorf(minf(battle.view.size.x * k / 350.0, battle.view.size.y * k / 400.0)))
 	battle.zoom = px / k

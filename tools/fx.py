@@ -53,7 +53,7 @@ def slash(cols, name, n=6, S=112):
         v = np.where((w > .8) & (d > 0) & (d < 1), 1 - d, 0)
         v = np.where(v > 0, v - np.maximum(0, nz - .42) * (.3 + .55 * max(0, i - 2)), 0)
         st = ra[np.clip((r * 1.6).astype(int), 0, S - 1)]
-        v = np.where(v > 0, v + (st - .5) * .34 - np.maximum(0, .16 - t) * 1.6 * st, 0)
+        v = np.where(v > 0, v + (st - .5) * .5 - np.maximum(0, .16 - t) * 1.6 * st, 0)
         fr.append(tones(v, (.06, .28, .50, .72, .90), cols))
     sheet(fr, f"{A}/fx/{name}.png")
 
@@ -201,45 +201,40 @@ def talisman():
 
 # ---------- décor ----------
 def ground():
-    """Dalles anciennes, mousse et feuilles : texture peinte qui se répète."""
-    S = 768; rng = np.random.default_rng(12)
-    cells = 9; pts = []
-    for j in range(cells):
-        for i in range(cells):
-            pts.append(((i + .5 + (j % 2) * .5 + rng.uniform(-.27, .27)) * S / cells, (j + .5 + rng.uniform(-.24, .24)) * S / cells))
-    pts = np.array(pts) % S
-    allp = np.concatenate([pts + (dx * S, dy * S) for dx in (-1, 0, 1) for dy in (-1, 0, 1)])
-    ids = np.tile(np.arange(len(pts)), 9)
+    """Vieux pavés, touffes d'herbe et pétales, en pixels francs ; la texture se répète."""
     from scipy.spatial import cKDTree
+    S = 640; rng = np.random.default_rng(12); n = 17
+    P = np.array([((i + .5 + (j % 2) * .5 + rng.uniform(-.3, .3)) * S / n, (j + .5 + rng.uniform(-.28, .28)) * S / n) for j in range(n) for i in range(n)]) % S
+    allp = np.concatenate([P + (dx * S, dy * S) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]); ids = np.tile(np.arange(len(P)), 9)
     yy, xx = np.mgrid[0:S, 0:S].astype(float)
-    wx = (noise(S, S, 60, rng) - .5) * 34; wy = (noise(S, S, 60, rng) - .5) * 34
-    d, k = cKDTree(allp).query(np.stack([xx + wx, (yy + wy)], -1), k=2, workers=-1)
+    wx, wy = ((noise(S, S, 20, rng) - .5) * 13 for _ in range(2))
+    d, k = cKDTree(allp * (1, 1.25)).query(np.stack([xx + wx, (yy + wy) * 1.25], -1), k=2, workers=-1)
     gap = d[..., 1] - d[..., 0]; cid = ids[k[..., 0]]
-    big, mid, fine = noise(S, S, 190, rng), noise(S, S, 48, rng), noise(S, S, 7, rng, 2)
-    base = np.array(hx("3d4460"), float)
-    tint = rng.uniform(-1, 1, (len(pts), 1)) * 9 + rng.uniform(-3, 3, (len(pts), 3))
-    col = base + tint[cid] + ((big - .5) * 46 + (mid - .5) * 34 + np.round((fine - .5) * 6) * 2.4)[..., None]
-    # biseau : clair en haut à gauche, sombre en bas à droite
-    h = np.clip(gap / 13, 0, 1); h = nd.gaussian_filter(h, 1.6, mode="wrap")
-    lit = (h - np.roll(h, (3, 2), (0, 1)))
-    col += np.clip(lit * 120, -34, 30)[..., None] * np.array([.9, 1, 1.15])
-    crack = np.abs(noise(S, S, 110, rng, 4) - .5) < .0035
-    col[crack & (gap > 12)] *= .74
-    joint = np.clip(1 - gap / 6.5, 0, 1)[..., None]
-    col = col * (1 - joint) + np.array(hx("171a2c")) * joint
-    # mousse dans les joints et par plaques
-    m = noise(S, S, 95, rng, 4) + np.clip(1 - gap / 24, 0, 1) * .20 + (fine - .5) * .16
-    for t, c, a in ((.69, "22383a", .6), (.735, "2a4a3f", .7), (.78, "375d46", .75), (.835, "4c7650", .7)):
-        q = (m > t)[..., None] * a
-        col = col * (1 - q) + np.array(hx(c)) * q
-    im = Image.fromarray(col.clip(0, 255).astype(np.uint8)); dr = ImageDraw.Draw(im)
-    for _ in range(120):                                   # feuilles de bambou tombées
-        x, y = rng.uniform(16, S - 16, 2); a = rng.uniform(0, pi); l = rng.uniform(5, 9)
-        c = [hx("7d8a4a"), hx("a08a48"), hx("56733f"), hx("6b5a3a")][rng.integers(4)]
-        dx, dy = cos(a) * l, sin(a) * l * .7
-        dr.polygon([(x - dx + 1, y - dy + 2), (x + dy * .3 + 1, y - dx * .3 + 2), (x + dx + 1, y + dy + 2), (x - dy * .3 + 1, y + dx * .3 + 2)], fill=hx("1a1d30"))
-        dr.polygon([(x - dx, y - dy), (x + dy * .3, y - dx * .3), (x + dx, y + dy), (x - dy * .3, y + dx * .3)], fill=c)
-    im.save(f"{A}/decor/ground.png")
+    big, mid, fine = noise(S, S, 160, rng), noise(S, S, 30, rng), rng.random((S, S))
+    T1 = np.array([hx(c) for c in ("141624", "1f2233", "2a2e42", "363b51", "444a62", "565c76")])   # pierre bleue
+    T2 = np.array([hx(c) for c in ("161422", "242131", "322d3f", "41394d", "51475c", "675a6e")])   # pierre rosée
+    joint = gap < 2.6
+    R = lambda m, x, y: np.roll(m, (y, x), (0, 1))
+    v = 2.4 + rng.uniform(-.55, .55, len(P))[cid] + (big - .5) * 2.2 + (mid - .5) * 1.5
+    v += (fine > .965) * 1.0 - (fine < .05) * 1.0
+    v += 1.25 * (~joint & (R(joint, 1, 1) | R(joint, 0, 1))) + .6 * (~joint & R(joint, 0, 2)) - 1.0 * (~joint & (R(joint, -1, -1) | R(joint, 0, -1))) - .5 * (~joint & R(joint, 0, -2))
+    c1 = noise(S, S, 34, rng, 3); v -= 1.3 * ((np.abs(c1 - .5) < .006) & (gap > 5) & (rng.random(len(P)) < .45)[cid])
+    v = np.where(joint, 0, np.clip(np.rint(v), 1, 5)).astype(int)
+    im = np.where((rng.random(len(P)) < .3)[cid][..., None], T2[v], T1[v]).astype(np.uint8)
+    # herbe : de la terre sombre, puis des brins posés de haut en bas
+    G = [hx(c) for c in ("131d1e", "1c2c28", "294032", "3a573c", "537446", "7a9858")]
+    g = noise(S, S, 120, rng, 4) + np.clip(1 - gap / 9, 0, 1) * .11 + (mid - .5) * .12
+    im[g > .60] = G[1]; im[(g > .60) & (fine > .6)] = G[0]
+    ys, xs = np.nonzero((g > .585) & (rng.random((S, S)) < .15))
+    for y, x in zip(ys, xs):
+        h = int(rng.integers(2, 6)); q = rng.integers(-1, 2); t = rng.integers(0, 3)
+        for u in range(h):
+            im[(y - u) % S, (x + (q if u > h // 2 else 0)) % S] = G[min(5, 1 + t + (u * 3) // h)]
+    for _ in range(150):                                   # pétales et feuilles tombées
+        x, y = rng.integers(0, S, 2); c = [("8c4a72", "c878a4"), ("6e3a5e", "a85c8a"), ("6b5a3a", "a08a48")][rng.integers(3)]
+        im[y, x] = hx(c[1]); im[y, (x + 1) % S] = hx(c[1]); im[(y + 1) % S, x] = hx(c[0])
+        if rng.random() < .4: im[y, (x + 2) % S] = hx(c[0])
+    Image.fromarray(im).save(f"{A}/decor/ground.png")
 
 
 # ---------- interface ----------
@@ -332,7 +327,7 @@ def app_icon():
 
 if __name__ == "__main__":
     CY = ("0c2c8c", "1c74e8", "4cc0ff", "b4f4ff", "ffffff")
-    slash(CY, "slash"); slash(("7a2c10", "d86c1c", "ffb038", "ffec90", "ffffff"), "slash_or"); slash(("5c0c28", "c4203c", "ff5a60", "ffb8a8", "ffffff"), "slash_foe")
+    slash(CY, "slash"); slash(("7a2c10", "d86c1c", "ffb038", "ffec90", "ffffff"), "slash_or"); slash(("3a0610", "8c1220", "d82c34", "ff7a72", "ffe8e0"), "slash_red"); slash(("5c0c28", "c4203c", "ff5a60", "ffb8a8", "ffffff"), "slash_foe")
     burst(("3c0c18", "8c1c1c", "e04a1c", "ff9428", "ffdc58", "ffffff"), "burst_feu")
     burst(("0c2464", "1450b0", "2090e8", "60d4ff", "c0f8ff", "ffffff"), "burst_eau", seed=5)
     burst(("1c0838", "44147c", "8a28c8", "dc50f0", "ffb0ff", "ffffff"), "burst_ombre", seed=9)

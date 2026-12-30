@@ -125,7 +125,7 @@ func _ready() -> void:
 	toast.modulate.a = 0.0
 	add_child(toast)
 	Game.changed.connect(refresh)
-	battle.boss_started.connect(func() -> void: announce(Data.ENEMIES.taureau.name))
+	battle.boss_started.connect(func() -> void: announce(Data.ENEMIES[battle.boss.kind].name))
 	battle.boss_ended.connect(func(won: bool) -> void: announce("Étape %d !" % Game.stage if won else "Le boss t'échappe…"))
 	refresh()
 
@@ -140,15 +140,19 @@ func _build_top() -> void:
 	portrait.size = Vector2(44, 44)
 	portrait.position = Vector2(4, 2)
 	portrait.mouse_filter = MOUSE_FILTER_IGNORE
-	var face := AtlasTexture.new()
-	face.atlas = load("res://assets/sprites/hero_jian_idle.png")
-	face.region = Rect2(53, 47, 34, 34)
 	portrait.draw.connect(func() -> void:
 		var c := Vector2(22, 22)
 		portrait.draw_circle(c, 22, Color("120a1c"))
 		portrait.draw_circle(c, 20.5, Color("c08a44"))
-		portrait.draw_circle(c, 18.5, Color("2c2658"))
-		portrait.draw_texture_rect(face, Rect2(5, 6, 34, 34), false))
+		portrait.draw_circle(c, 18.8, Color("171c30"))
+		var face: Texture2D = load("res://assets/ui/portrait_%s.png" % Game.weapon)
+		var pts := PackedVector2Array()
+		var uv := PackedVector2Array()
+		for i in 40:
+			var q := Vector2.from_angle(TAU * i / 40.0)
+			pts.append(c + q * 18.67)
+			uv.append(Vector2(0.5, 0.5) + q * 0.5)
+		portrait.draw_colored_polygon(pts, Color.WHITE, uv, face))
 	top.add_child(portrait)
 	level = _label("", 17, Color("f4ecff"))
 	level.position = Vector2(54, 2)
@@ -254,7 +258,7 @@ func _build_panel() -> void:
 	v.add_child(w)
 	for id: String in Data.WEAPONS:
 		var b := _button(Data.WEAPONS[id].name, 17)
-		b.icon = load("res://assets/ui/arme_%s.png" % id)
+		b.icon = load("res://assets/ui/portrait_%s.png" % id)
 		b.expand_icon = true
 		b.add_theme_constant_override("icon_max_width", 22)
 		b.add_theme_constant_override("h_separation", 2)
@@ -296,6 +300,7 @@ func _count(id: String) -> int:
 
 
 func refresh() -> void:
+	portrait.queue_redraw()
 	gold.text = Game.fmt(floorf(Game.gold))
 	level.text = "Porteur · Ét. %d" % Game.stage
 	for id: String in rows:
@@ -323,11 +328,11 @@ func _process(_dt: float) -> void:
 		s.queue_redraw()
 	var b := battle.boss
 	if b:
-		title.text = Data.ENEMIES.taureau.name
+		title.text = Data.ENEMIES[b.kind].name
 		bar.value = maxf(0.0, b.hp / b.hp_max)
 		bar_text.text = "%s  ·  %.0f s" % [Game.fmt(maxf(0.0, ceilf(b.hp))), ceilf(battle.boss_time)]
 	else:
-		title.text = "Bambouseraie · Étape %d" % Game.stage
+		title.text = "Sanctuaire · Étape %d" % Game.stage
 		bar.value = 1.0 if Game.farming else float(Game.kills) / Data.KILLS_PER_STAGE
 		bar_text.text = "Récolte" if Game.farming else "%d/%d" % [Game.kills, Data.KILLS_PER_STAGE]
 	retry.visible = Game.farming and battle.respawn <= 0.0 and b == null

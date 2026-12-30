@@ -1,9 +1,10 @@
 -- les trois armes, dessinées à l'angle voulu (x, y : la main)
 local L=...
 local sin,cos=math.sin,math.cos
-return function(kind,x,y,deg)
+return function(kind,x,y,deg,S)
+  S=S or 1
   local a=math.rad(deg); local ca,sa=cos(a),sin(a)
-  local function P(f,g) g=g or 0; return {x+ca*f-sa*g, y-(sa*f+ca*g)} end
+  local function P(f,g) g=g or 0; return {x+(ca*f-sa*g)*S, y-(sa*f+ca*g)*S} end
   if kind=="jian" then
     L.fill("G",{P(3,1.6),P(28,1.4),P(33,0),P(28,-1.4),P(3,-1.6)})
     L.pen("H",{P(5,1),P(28,.8),P(32,0)},1,true); L.pen("D",{P(5,-1),P(27,-1)},1,true)
