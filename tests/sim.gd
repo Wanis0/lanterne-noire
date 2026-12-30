@@ -301,6 +301,8 @@ func _screen() -> void:
 		var auto := Game.auto
 		await _tap(ui.auto)
 		check(Game.auto != auto, "bouton AUTO")
+		var b: Battle = ui.battle
+		check(b.actors.y_sort_enabled and b.hero.get_parent() == b.actors and b.enemies.all(func(e: Actor) -> bool: return e.get_parent() == b.actors), "héros et monstres rangés par profondeur")
 		await _tap(ui.right_btn)
 		check(Game.farming, "bascule Répéter")
 		Game.farming = false

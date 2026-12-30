@@ -50,7 +50,7 @@ L'interface est dessinée dans une petite image (390 unités de large en portrai
 - Ajouter un personnage : `--image nom image.png`, une ligne dans `R`, une dans `SKINS` (`scripts/data.gd`), puis `python3 tools/heros.py nom`.
 - Le héros est posé par `scripts/main.gd` au-dessus du combat : un pixel de son dessin vaut une unité.
 - Décor, effets et monstres chibi : un pixel dessiné vaut deux unités (`Actor.PX`). Héros et monstres d'origine : une unité ; les gardiens et les rois sont doublés.
-- Monstres : planches `fin_*`, les dessins d'origine sans réduction ; le combat est dessiné à un pixel par unité. Le réglage « Monstres chibi » (`options.chibi`) remet les gros pixels et un combat deux fois moins fin. Pieds et hauteurs dans `scripts/fins.gd`.
+- Monstres : planches `fin_*`, les dessins d'origine sans réduction ; le combat est dessiné à un pixel par unité. Le réglage « Monstres chibi » (`options.chibi`) remet les gros pixels. Pieds et hauteurs dans `scripts/fins.gd`.
 - `tools/interface.py` tire les icônes des mêmes dessins, avec les mêmes gros pixels.
 - `tools/effets.py` rend les planches d'effets de pixelfx et écrit leurs points d'appui dans `scripts/planches.gd`.
 - `art/source/` : la petite lanterne, et d'anciens dessins qui ne servent plus.

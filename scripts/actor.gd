@@ -96,6 +96,8 @@ func tick(dt: float) -> void:
 	var f := int(time * fps)
 	sprite.frame = f % n if looping else mini(f, n - 1)
 	sprite.flip_h = facing < 0.0
+	var g := sprite.scale.x
+	sprite.position = (position / g).round() * g - position   # les gros pixels restent sur leur grille
 	bloc(frozen > 0.0)
 	var w := sprite.texture.get_width() / float(n)
 	sprite.offset = Vector2(-origin.x if facing > 0.0 else origin.x - w, -origin.y)

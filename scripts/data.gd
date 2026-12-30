@@ -34,12 +34,12 @@ const UPGRADES := {
 
 ## power : multiple de l'attaque par impact ; stage : étape de déblocage.
 const SPELLS := {
-	"feu": {"name": "Pluie de braises", "desc": "Des météores s'abattent sur les ennemis.", "cd": 8.0, "power": 6.0, "stage": 1, "color": Color("ff7a1c")},
-	"foudre": {"name": "Arc de foudre", "desc": "Quatre éclairs frappent au hasard.", "cd": 6.0, "power": 6.2, "stage": 2, "color": Color("ffe14a")},
-	"lune": {"name": "Lune tranchante", "desc": "Un croissant géant traverse la mêlée.", "cd": 8.5, "power": 5.6, "stage": 3, "color": Color("ffc23c")},
-	"eau": {"name": "Givre dressé", "desc": "Des cristaux jaillissent et gèlent.", "cd": 11.0, "power": 4.1, "stage": 5, "color": Color("3cc8ff")},
-	"lames": {"name": "Pluie de lames", "desc": "Des épées de lumière tombent du ciel.", "cd": 9.0, "power": 5.6, "stage": 7, "color": Color("5aa8ff")},
-	"ombre": {"name": "Sceau des ombres", "desc": "Un cercle attire et consume.", "cd": 13.0, "power": 1.5, "stage": 9, "color": Color("d23cff")},
+	"feu": {"name": "Pluie de braises", "desc": "Des météores s'abattent sur les ennemis.", "cd": 6.0, "power": 1.9, "stage": 1, "color": Color("ff7a1c")},
+	"foudre": {"name": "Arc de foudre", "desc": "Six éclairs frappent au hasard.", "cd": 4.5, "power": 2.3, "stage": 2, "color": Color("ffe14a")},
+	"lune": {"name": "Lune tranchante", "desc": "Un croissant géant traverse la mêlée.", "cd": 6.5, "power": 3.1, "stage": 3, "color": Color("ffc23c")},
+	"eau": {"name": "Givre dressé", "desc": "Des cristaux jaillissent et gèlent.", "cd": 8.0, "power": 2.2, "stage": 5, "color": Color("3cc8ff")},
+	"lames": {"name": "Pluie de lames", "desc": "Des épées de lumière tombent du ciel.", "cd": 7.0, "power": 1.6, "stage": 7, "color": Color("5aa8ff")},
+	"ombre": {"name": "Sceau des ombres", "desc": "Un cercle attire et consume.", "cd": 9.5, "power": 0.65, "stage": 9, "color": Color("d23cff")},
 }
 
 ## Trois héros, un par arme. speed et power se compensent ; spin : frappe tout autour à chaque coup.

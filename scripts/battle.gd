@@ -13,7 +13,6 @@ const HERO_H := 94.0
 const HERO_TALL := {"oni": 106.0, "selene": 110.0}
 const PX := Actor.PX
 const HERO_ANIMS := {"idle": 8, "run": 8, "attack": 6, "cast": 6}
-const CAST_GAP := 1.2             ## repos entre deux techniques automatiques, pour garder la mêlée lisible
 const NORTH := 40.0              ## limite du terrain, au pied de l'horizon
 const SOUTH := 1100.0
 
@@ -27,7 +26,6 @@ var boss: Actor
 var boss_time := 0.0
 var cooldowns := {}
 var casting := ""
-var gap := 0.0
 var last_cast := {}
 var combo := 0
 var spawn_t := 0.0
@@ -42,8 +40,8 @@ var coins: Array[Dictionary] = []
 var world := Node2D.new()
 var under := Node2D.new()
 var actors := Node2D.new()
-var over := Node2D.new()             ## effets : derrière le héros, un peu transparents
-var front := Node2D.new()            ## héros, lanterne, pièces, barres de vie
+var over := Node2D.new()             ## effets, devant tout le monde
+var front := Node2D.new()            ## lanterne, pièces, barres de vie
 var numbers := Fx.Numbers.new()     ## posés par main.gd, devant le héros
 var night := ColorRect.new()
 var night_mat := ShaderMaterial.new()
@@ -83,12 +81,10 @@ func _ready() -> void:
 	front.draw.connect(_draw_front)
 	hero = Actor.new()
 	hero.setup(_look(), HERO_ORIGIN, HERO_ANIMS, 16.0)
-	front.add_child(hero)
-	hero.mat.set_shader_parameter("rim", Color(1.0, 0.93, 0.76, 0.85))
+	actors.add_child(hero)             # trié par profondeur avec les monstres
 	hero.position = cam + Vector2(0, 26)
 	hero.h = HERO_TALL.get(Game.skin, HERO_H)
 	hero.sprite.scale = Vector2.ONE
-	hero.sprite.visible = false        # dessiné par main.gd, en pixels fins
 	pet.texture = load("res://assets/sprites/lanterne_idle.png")
 	pet.hframes = 8
 	pet.scale = Vector2.ONE * PX
@@ -156,7 +152,7 @@ func _make_leaves() -> void:
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	clock += dt
-	budget = 2
+	budget = 4
 	for p in pending:
 		p.t -= dt
 	var ready := pending.filter(func(p: Dictionary) -> bool: return p.t <= 0.0)
@@ -361,7 +357,6 @@ func _update_hero(dt: float) -> void:
 	if u > hero.unit and respawn <= 0.0:
 		hero.hp = 1.0 - (1.0 - hero.hp) * pow(10.0, hero.unit - u)
 	hero.unit = u
-	gap -= dt
 	if respawn > 0.0:
 		respawn -= dt
 		if respawn <= 0.0:
@@ -393,7 +388,7 @@ func _update_hero(dt: float) -> void:
 		hero.play("idle", 8.0)
 		return
 	var v := target.position - hero.position
-	if v.length() < 270.0 and Game.auto and gap <= 0.0:
+	if v.length() < 270.0 and Game.auto:
 		# la technique prête depuis le plus longtemps passe d'abord
 		var next := ""
 		for id: String in Data.SPELLS:
@@ -478,14 +473,14 @@ func _cast(id: String) -> void:
 	casting = id
 	cooldowns[id] = Data.SPELLS[id].cd
 	last_cast[id] = clock
-	gap = CAST_GAP + 0.43
 	hero.play("cast", 14.0, false, true)
 	var c: Color = Data.SPELLS[id].color
 	var head := hero.position + Vector2(0, -80)
-	var g := _pop("glyph_" + id, head, c.lerp(Color.WHITE, 0.55), 0.4, 0.8, 0.8, 0.0, false)
+	var g := _pop("glyph_" + id, head, c.lerp(Color.WHITE, 0.55), 0.4, 1.0, 0.95, 0.0, false)
 	g.hold = 0.55
 	g.rise = 6.0
-	_pop("circle", hero.position, Color(c, 0.6), 0.2, 0.8, 0.8, 3.0)
+	_pop("circle", hero.position, c, 0.2, 1.0, 0.9, 3.0).reparent(under)
+	_pop("glow", head, Color(c, 0.8), 0.3, 1.2, 0.8)
 
 
 func _targets(n: int) -> Array[Vector2]:
@@ -515,40 +510,38 @@ func _release(id: String) -> void:
 	s.power *= Game.skill_mult(id)
 	match id:
 		"feu":
-			_wash(Color("ff5a10"), 0.2)
-			for i in 5:
-				after(i * 0.17, func() -> void: _meteor(_targets(1)[0] + Vector2(randf_range(-12, 12), randf_range(-8, 8)), s))
+			_wash(Color("ff5a10"), 0.42)
+			for i in 9:
+				after(i * 0.12, func() -> void: _meteor(_targets(1)[0] + Vector2(randf_range(-12, 12), randf_range(-8, 8)), s))
 		"lune":
-			_wash(Color("ffa020"), 0.25)
+			_wash(Color("ffa020"), 0.6)
 			var t := _nearest()
 			var d := (t.position - hero.position).normalized() if t else Vector2(hero.facing, 0)
 			for i in 3:
-				after(i * 0.16, func() -> void: _moon(d.rotated([0.0, 0.5, -0.5][i]), s.power * (1.0 if i == 0 else 0.6), 0.8 if i == 0 else 0.55))
+				after(i * 0.16, func() -> void: _moon(d.rotated([0.0, 0.5, -0.5][i]), s.power * (1.0 if i == 0 else 0.6), 1.0 if i == 0 else 0.7))
 		"lames":
-			_wash(Color("2a5cff"), 0.25)
-			for i in 9:
-				after(i * 0.09, func() -> void: _blade(_targets(1)[0] + Vector2(randf_range(-22, 22), randf_range(-14, 14)), s.power))
+			_wash(Color("2a5cff"), 0.55)
+			for i in 18:
+				after(i * 0.055, func() -> void: _blade(_targets(1)[0] + Vector2(randf_range(-22, 22), randf_range(-14, 14)), s.power))
 		"foudre":
-			_wash(Color("6a5cff"), 0.2)
-			for i in 4:
-				after(i * 0.15, func() -> void:
+			_wash(Color("6a5cff"), 0.45)
+			for i in 6:
+				after(i * 0.11, func() -> void:
 					var p := _targets(1)[0]
-					_pop("glow", p + Vector2(0, -8), Color(1.0, 0.85, 0.3, 0.5), 0.4, 0.9, 0.3)
+					_pop("glow", p + Vector2(0, -8), Color(1.0, 0.85, 0.3), 0.4, 1.3, 0.3)
 					_sheet("eclair", p, 26.0).flip_h = randf() < 0.5
 					shake = maxf(shake, 3.0)
 					_area(p, 30.0, s.power, Color("ffe14a"), 40.0))
 		"eau":
-			_wash(Color("20b8ff"), 0.25)
+			_wash(Color("20b8ff"), 0.55)
 			_glace(s.power)
 		"ombre":
-			_wash(Color("a01ee6"), 0.25)
-			# le grand sceau s'ouvre devant le héros, pas sur lui
-			var ps := _targets(2)
-			var n := _nearest()
-			ps.append(hero.position + ((n.position - hero.position).normalized() if n else Vector2(hero.facing, 0)) * 78.0)
+			_wash(Color("a01ee6"), 0.5)
+			var ps := _targets(4)
+			ps.append(hero.position)
 			for i in ps.size():
 				var big := i == ps.size() - 1
-				after(i * 0.10, func() -> void: _seal(ps[i], 125.0 if big else 62.0))
+				after(i * 0.10, func() -> void: _seal(ps[i], 120.0 if big else 62.0))
 
 
 ## Croissant de lumière qui file et tranche tout sur son passage.
@@ -563,7 +556,7 @@ func _moon(d: Vector2, power: float, k: float) -> void:
 	m.life = 0.75
 	m.material = add_mat
 	over.add_child(m)
-	m.create_tween().tween_property(m, "scale", Vector2(1.1, 1.4) * k * PX, 0.7)
+	m.create_tween().tween_property(m, "scale", Vector2(1.2, 1.65) * k * PX, 0.7)
 	m.create_tween().tween_property(m, "modulate:a", 0.0, 0.25).set_delay(0.5)
 	shake = maxf(shake, 5.0)
 	var hit := {}
@@ -598,7 +591,7 @@ func _blade(p: Vector2, power: float) -> void:
 		var t := s.create_tween()
 		t.tween_property(s, "modulate:a", 0.0, 0.55).set_delay(0.12)
 		t.tween_callback(s.queue_free)
-		_pop("glow", p, Color(0.25, 0.55, 1.0, 0.5), 0.3, 0.8, 0.35)
+		_pop("glow", p, Color(0.25, 0.55, 1.0), 0.3, 1.0, 0.35)
 		_spark(p + Vector2(0, -4), Color(0.75, 0.9, 1.0), 1.3)
 		shake = maxf(shake, 2.0)
 		_area(p, 34.0, power, Color("9ccaff"), 30.0))
@@ -608,7 +601,7 @@ func _blade(p: Vector2, power: float) -> void:
 func _meteor(p: Vector2, s: Dictionary) -> void:
 	_sheet("meteore", p, 22.0).flip_h = randf() < 0.5
 	after(6.0 / 22.0, func() -> void:
-		_pop("glow", p + Vector2(0, -20), Color(1.0, 0.5, 0.12, 0.45), 0.6, 1.5, 0.35)
+		_pop("glow", p + Vector2(0, -20), Color(1.0, 0.5, 0.12), 0.8, 2.2, 0.4)
 		shake = maxf(shake, 3.5)
 		_area(p, 54.0, s.power, Color("ffb030"), 70.0))
 
@@ -617,10 +610,15 @@ func _meteor(p: Vector2, s: Dictionary) -> void:
 func _glace(power: float) -> void:
 	var o := hero.position
 	_sheet("nova", o, 20.0)
-	_pop("glow", o + Vector2(0, -20), Color(0.35, 0.8, 1.0, 0.4), 0.6, 2.4, 0.6)
-	for side: float in [-1.0, 1.0]:
-		after(0.32, func() -> void:
-			_sheet("pics", o + Vector2(side * 34.0, side * 30.0), 22.0).flip_h = side < 0.0)
+	_pop("glow", o + Vector2(0, -20), Color(0.35, 0.8, 1.0), 0.6, 3.4, 0.7)
+	var n := 0
+	for y: float in [-86.0, 0.0, 84.0]:
+		for side: float in [-1.0, 1.0]:
+			n += 1
+			after(0.28 + n * 0.07, func() -> void:
+				var w := _sheet("pics", o + Vector2(side * (30.0 if y == 0.0 else 4.0), y + randf_range(-12, 12)), 22.0)
+				w.flip_h = side < 0.0
+				shake = maxf(shake, 3.0))
 	for ring in 3:
 		after(0.12 + ring * 0.2, func() -> void:
 			shake = maxf(shake, 4.0)
@@ -629,8 +627,7 @@ func _glace(power: float) -> void:
 				if (d >= ring * 62.0 and d < (ring + 1) * 66.0) or (e.boss and ring == 1):
 					e.frozen = 0.0 if e.boss else 1.7
 					hurt(e, power, Color("a6ecff"), Vector2.ZERO)
-					if randf() < 0.4:
-						_sheet("flocons", e.position + Vector2(0, 40), 20.0))
+					_sheet("flocons", e.position + Vector2(0, 40), 20.0))
 
 
 ## Sceau : cercle de runes au sol ; le grand s'ouvre sur un trou noir. Il attire, blesse, puis éclate.
@@ -640,17 +637,17 @@ func _seal(p: Vector2, r: float) -> void:
 	s.loop = true
 	s.life = 2.5
 	s.reparent(under)
-	_pop("glow", p, Color(0.6, 0.1, 0.95, 0.35), 0.4, r * 0.03, 2.4)
+	_pop("glow", p, Color(0.6, 0.1, 0.95, 0.8), 0.4, r * 0.04, 2.4)
 	if big:
 		var h := _sheet("trou", p + Vector2(0, -40), 20.0)
 		h.loop = true
 		h.life = 2.3
-	for k in 4 if big else 1:
+	for k in 6 if big else 1:
 		var t := Sprite2D.new()
 		t.texture = tex.talisman
 		t.scale = Vector2.ONE * PX
 		over.add_child(t)
-		seals.append({"s": t, "p": p, "a": TAU * k / 4.0, "r": r * 0.92 if big else 0.0, "t": 0.0})
+		seals.append({"s": t, "p": p, "a": TAU * k / 6.0, "r": r * 0.92 if big else 0.0, "t": 0.0})
 	for k in 7:
 		after(0.35 + k * 0.28, func() -> void:
 			_area(p, r, Data.SPELLS.ombre.power * Game.skill_mult("ombre"), Color("f07aff"))
@@ -689,6 +686,7 @@ func hurt(e: Actor, power: float, c: Color, push: Vector2) -> void:
 	if budget > 0:
 		budget -= 1
 		_sheet("critique" if crit else "impact", at + Vector2(0, 52 if crit else 40), 32.0).flip_h = e.position.x < hero.position.x
+		_pop("glow", at, Color(1.0, 0.62, 0.2, 0.9 if crit else 0.55), 0.2, 0.8 if crit else 0.5, 0.18)
 	if Game.options.chiffres:
 		# un ennemi collé au héros : son chiffre passe au-dessus, pas sur le visage
 		if absf(at.x - hero.position.x) < 44.0 and at.y > hero.position.y - 84.0 and at.y < hero.position.y + 24.0:
@@ -797,7 +795,6 @@ func _enemy_hit(e: Actor, v: Vector2) -> void:
 		return
 	var s := _sheet("griffes", hero.position + Vector2(-26.0 * signf(v.x), 6), 26.0, 2.0 if e.boss else 1.0)
 	s.flip_h = v.x < 0.0
-	s.z_index = 2
 	var dmg := Game.foe_atk_l() + Big.of((3.0 if e.boss else 1.0) * randf_range(0.9, 1.1))
 	hero.hp -= Big.val(minf(dmg - hero.unit, 3.0))
 	hero.hit_flash()
@@ -880,7 +877,7 @@ func _update_camera(dt: float) -> void:
 	goal.y = clampf(goal.y, NORTH - 285.0 + view.get_center().y, SOUTH)
 	cam = cam.lerp(goal, 1.0 - exp(-5.0 * dt))
 	shake = maxf(0.0, shake - dt * 14.0)
-	var c := view.get_center() + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (shake * 0.6 if Game.options.secousses else 0.0)
+	var c := view.get_center() + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (shake if Game.options.secousses else 0.0)
 	world.position = ((c - cam) / PX).round() * PX
 	numbers.position = world.position
 	halo.position = hero.position + Vector2(0, -18)
@@ -895,7 +892,7 @@ func _update_camera(dt: float) -> void:
 	night_mat.set_shader_parameter("force", land.nuit)
 	night_mat.set_shader_parameter("wash", wash)
 	wash.a = maxf(0.0, wash.a - dt * 0.6)
-	over.modulate.a = 1.0 if Game.options.effets else 0.68
+	over.modulate.a = 0.55 if Game.options.discrets else 1.0
 	under.queue_redraw()
 
 

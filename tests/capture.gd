@@ -1,7 +1,7 @@
 extends Node
 ## Lance le vrai jeu, joue tout seul et prend des captures.
 ## godot --path . --resolution 1170x2532 res://tests/capture.tscn -- dossier étape secondes... [boss] [héros] [panneau]
-## [ruban] [gardien] [nouveau] [cadeau] [niveau] [bulle] [absence] : montre cette annonce dès le départ
+## [rang] : un monstre derrière le héros et un devant ; [ruban] [gardien] [nouveau] [cadeau] [niveau] [bulle] [absence] : montre cette annonce dès le départ
 
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -62,6 +62,13 @@ func _ready() -> void:
 		Game.quest = 1
 		Game.levels.atk = 1
 		name_ = "bulle"
+	if a.has("rang"):                        # combat figé : un monstre derrière le héros, un devant
+		Game.auto = false
+		m.battle.spawn_t = 999.0
+		for i in 2:
+			var e: Actor = m.battle._place(Data.ENEMIES.keys()[i], m.battle.hero.position + Vector2([-34, 30][i], [-26, 24][i]), 1.0, 9999.0)
+			e.modulate.a = 1.0
+		name_ += "_rang"
 	if a.has("absence"):
 		Game.offline = {"time": 20000.0, "gold": 5.1, "xp": 840.0}
 		m.ui.sheet.open("absence")
