@@ -83,7 +83,7 @@ func close() -> void:
 	if current != "":
 		Son.joue("fermer")
 	if current == "absence":
-		Game.take_offline()
+		Game.offline = {}
 	current = ""
 	visible = false
 	ui.sheet_moved()
@@ -1340,7 +1340,7 @@ func _reglages() -> void:
 		b.custom_minimum_size.x = 84
 		r.add_child(b)
 		_add(Style.card(r))
-	for o: Array in [["vibrations", "Vibrations (téléphone)"], ["chiffres", "Chiffres de dégâts"], ["secousses", "Secousses de l'écran"], ["discrets", "Effets discrets (transparents)"], ["chibi", "Monstres chibi, en gros pixels"], ["eco", "Économie d'énergie (30 images par seconde)"]]:
+	for o: Array in [["veille", "Avancer seul quand le jeu est fermé"], ["vibrations", "Vibrations (téléphone)"], ["chiffres", "Chiffres de dégâts"], ["secousses", "Secousses de l'écran"], ["discrets", "Effets discrets (transparents)"], ["chibi", "Monstres chibi, en gros pixels"], ["eco", "Économie d'énergie (30 images par seconde)"]]:
 		var r := Style.row()
 		r.add_child(_text(o[1], Style.BRUN))
 		var b := Style.button("Oui" if Game.options[o[0]] else "Non", func() -> void:
@@ -1400,16 +1400,36 @@ func read_copy(t: String) -> void:
 
 
 func _absence() -> void:
-	var t := int(Game.offline.get("time", 0.0))
+	var o := Game.offline
+	var t := int(o.time)
 	_add(_text("La lanterne a veillé %d h %02d min sans toi." % [t / 3600, t / 60 % 60], Style.BRUN))
+	var far: int = o.stage[1] - o.stage[0]
 	var r := Style.row(10)
 	r.alignment = BoxContainer.ALIGNMENT_CENTER
-	r.add_child(Style.image("or_g", 40))
-	r.add_child(Style.label("+%s" % Big.text(Game.offline.get("gold", Big.ZERO)), "grand_or"))
-	_add(Style.card(r))
-	var x := Style.label("Expérience +%s" % Game.fmt(floorf(Game.offline.get("xp", 0.0))), "gras", Style.VERT)
-	x.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_add(x)
-	var b := Style.button("Recevoir", close)
-	b.custom_minimum_size.y = 42
-	_add(b)
+	if far > 0:
+		r.add_child(Style.image("ic_carte", 40))
+		r.add_child(Style.label("Étape %d" % o.stage[1], "grand_or"))
+		r.add_child(Style.label("+%d" % far, "moyen", Style.VERT))
+	else:
+		r.add_child(Style.image("or_g", 40))
+		r.add_child(Style.label("+%s" % Big.text(o.gold), "grand_or"))
+	_add(Style.card(r, "carte_or"))
+	_facts(func() -> Array: return [
+		["Or trouvé", "+" + Big.text(o.gold)], ["Jade", "+" + Game.fmt(o.jade)],
+		["Ennemis vaincus", Game.fmt(o.kill)], ["Gardiens vaincus", str(o.boss)],
+		["Ton niveau", "%d  (+%d)" % [o.level[1], o.level[1] - o.level[0]]], ["Percées", "+%d" % (o.rank[1] - o.rank[0])],
+		["Attaque entraînée", "+%d" % o.atk], ["Vie entraînée", "+%d" % o.hp]])
+	if not o.spells.is_empty():
+		_add(Style.label("Pouvoirs débloqués", "moyen_or"))
+		var q := HFlowContainer.new()
+		q.alignment = FlowContainer.ALIGNMENT_CENTER
+		for id: String in o.spells:
+			q.add_child(_shown(Style.tile("spell_" + id, 44), 44, "techniques"))
+		_add(q)
+	if o.defi != "":
+		_add(_text("Défi réussi : %s. %s pour toujours." % [Data.DEFIS[o.defi].name, Data.DEFIS[o.defi].gain], Style.VERT))
+	if o.stuck:
+		_add(_text("Le gardien de l'étape %d t'a arrêté. Talents, équipement et runes t'attendent : ils ne s'améliorent que par toi." % o.stage[1], Style.OCRE))
+	var b := Style.button("Reprendre", close)
+	b.custom_minimum_size = Vector2(200, 38)
+	extra.add_child(b)

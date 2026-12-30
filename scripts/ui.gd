@@ -141,6 +141,7 @@ func _ready() -> void:
 			reward("Épreuve réussie", battle.trial_kind, "%s %s" % [r, battle.trial_kind], 3.0)
 		else:
 			announce("Épreuve manquée", "Reviens plus fort"))
+	Game.returned.connect(func() -> void: sheet.open("absence"))
 	if not Game.offline.is_empty():
 		sheet.open.call_deferred("absence")
 

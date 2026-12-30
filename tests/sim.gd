@@ -1,6 +1,6 @@
 extends Node
 ## Partie automatique accélérée : mesure le rythme et contrôle les règles.
-## godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- regles | ecran | surprises | infini 1000 | jian 240 | jian 90 30
+## godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- regles | ecran | surprises | absence [ÉTAPE] | infini 1000 | jian 240 | jian 90 30
 
 func check(ok: bool, what: String) -> void:
 	print("%s %s" % ["ok   " if ok else "ÉCHEC", what])
@@ -38,6 +38,10 @@ func _ready() -> void:
 		return
 	if a[0] == "pouvoirs":
 		await _powers(a)
+		get_tree().quit()
+		return
+	if a[0] == "absence":
+		await _away(int(a[1]) if a.size() > 1 else 31)
 		get_tree().quit()
 		return
 	if a[0] == "surprises":
@@ -136,6 +140,55 @@ func _until(f: Callable, n: int) -> bool:
 			return true
 		await get_tree().process_frame
 	return f.call()
+
+
+## Une partie d'étape « s » bien menée, laissée seule plus ou moins longtemps, puis reprise en vrai.
+func _away(s: int) -> void:
+	for h: float in [0.25, 1.0, 8.0, 24.0]:
+		_fresh()
+		Game.stage = s
+		Game.best = s
+		Game.peak = s
+		Game.level = maxi(1, int(s * 0.7))
+		Game.peak_level = Game.level
+		Game.rank = Game.level / 10
+		for id: String in ["atk", "hp"]:
+			Game.levels[id] = int(s * 4.5)
+		Game.levels.spd = mini(50, s * 2)
+		Game.levels.crit = mini(100, s * 2)
+		Game.levels.rec = mini(60, s * 2)
+		Game.gold = 500.0
+		Game.today.kill = 7
+		var t := Time.get_ticks_msec()
+		Game.vigil(h * 3600.0)
+		var o := Game.offline
+		print("%5.2f h : étape %d à %d, niveau %d à %d, rang +%d, attaque +%d, vie +%d, or trouvé %s, jade +%d, arrêté %s, calcul %d ms" % [h, o.stage[0], o.stage[1], o.level[0], o.level[1], o.rank[1] - o.rank[0], o.atk, o.hp, Big.text(o.gold), o.jade, o.stuck, Time.get_ticks_msec() - t])
+		check(Game.best >= s and Game.gold >= 500.0 and Game.today.kill == 7 and Game.today.buy == 0 and Game.stats.kill > 0, "absence rejouée, or et missions du joueur intacts")
+	Game.farming = false
+	var m: Control = load("res://scenes/main.tscn").instantiate()
+	add_child(m)
+	var at := Game.best
+	var lost := []
+	m.battle.boss_ended.connect(func(won: bool) -> void:
+		if not won:
+			lost.append(Game.stage))
+	await _until(func() -> bool: return Game.best >= at + 1 or not lost.is_empty(), 6000)
+	print("reprise en vrai : étape %d à %d, gardiens manqués %s" % [at, Game.best, lost])
+	# téléphone en veille, jeu resté ouvert
+	m.ui.sheet.open("equipement")
+	m.battle.start_trial("tour")
+	await _frames(10)
+	Game.seen = Game.now() - 7200.0
+	await _frames(5)
+	check(m.ui.sheet.current == "absence" and Game.trial == "" and absf(Game.offline.time - 7200.0) < 5.0, "retour de veille : bilan affiché, combat repris à l'étape %d" % Game.stage)
+	await _frames(4)
+	await _tap(m.ui.sheet.extra.get_child(0))
+	check(m.ui.sheet.current == "" and Game.offline.is_empty(), "bilan refermé")
+	Game.options.veille = false
+	at = Game.best
+	Game.seen = Game.now() - 7200.0
+	await _frames(5)
+	check(Game.best == at and Big.val(Game.offline.gold) > 0.0, "option coupée : de l'or, mais pas d'étape")
 
 
 ## Élites, coffres, runes et colosse dans un vrai combat.
@@ -335,7 +388,7 @@ func _rules() -> void:
 	f.store_string(JSON.stringify({"v": 1, "gold": 50.0, "stage": 6, "farming": false, "weapon": "baton", "levels": {"atk": 3, "hp": 4, "spd": 5}, "time": Game.now() - 3600.0}))
 	f.close()
 	Game.load_game()
-	check(Game.stage == 6 and Game.best == 6 and Game.levels.spd == 5 and Game.levels.crit == 0 and Game.weapon == "baton" and is_equal_approx(Game.gold, 50.0) and Game.skins == {"voyage": 1}, "ancienne sauvegarde reprise")
+	check(Game.best >= 6 and Game.levels.spd >= 5 and Game.weapon == "baton" and Game.gold >= 50.0 and Game.skins == {"voyage": 1}, "ancienne sauvegarde reprise")
 	check(Game.offline.get("gold", 0.0) > 1.0 and absf(Game.offline.time - 3600.0) < 5.0, "gains d'absence : %s en une heure" % Big.text(Game.offline.get("gold", 0.0)))
 	DirAccess.remove_absolute(Game.SAVE)
 	if had != "":
@@ -595,7 +648,7 @@ func _rules_more() -> void:
 	Game.skins.bambou = 2
 	Game.expe = [{"d": "source", "s": "bambou", "t": Game.now() + 500.0}]
 	var code := Game.to_code()
-	check(Game.from_code(code.left(40) + "x" + code.substr(41)).is_empty() and Game.from_code("bonjour").is_empty() and Game.from_code("").is_empty() and Game.from_code("LN1.AAAA." + "AAAA".md5_text().left(8)).is_empty(), "codes abîmés refusés")
+	check(Game.from_code(code.left(40) + ("x" if code[40] != "x" else "y") + code.substr(41)).is_empty() and Game.from_code("bonjour").is_empty() and Game.from_code("").is_empty() and Game.from_code("LN1.AAAA." + "AAAA".md5_text().left(8)).is_empty(), "codes abîmés refusés")
 	var d := Game.from_code(" " + code.insert(50, "\n") + "\n")
 	var had := FileAccess.get_file_as_string(Game.SAVE) if FileAccess.file_exists(Game.SAVE) else ""
 	_fresh()
@@ -647,16 +700,15 @@ func _endless(goal: int, again: float) -> void:
 				if not Game.buy_perk(l[0]):
 					break
 		var hit := Game.attack_l() + Big.of(1.0 + Game.crit_chance() * (Game.crit_power() - 1.0))
-		var dps := Big.val(minf(9.0, hit - Game.foe_hp_l())) * (Game.attack_speed() + 2.2)
+		var dps := Game.pace()
 		var rate := minf(2.2, dps * 2.0)
-		var hurt := Big.val(minf(9.0, Game.foe_atk_l() - Game.hp_l()))
 		var kills := Data.KILLS_PER_STAGE
 		var dt := kills / maxf(rate, 0.05) + 6.0
 		Game.earn(Game.foe_gold_l() + Big.of(kills))
 		Game.add_xp(Game.foe_xp() * kills)
-		var need := Data.GIANT_HP if Game.stage % 5 else 24.0
-		if dps * 28.0 > need and hurt * 1.9 - Game.recovery() < 1.0 / minf(28.0, need / dps):
-			dt += need / dps
+		var fight := Game.boss_fight()
+		if fight > 0.0:
+			dt += fight
 			Game.earn(Game.foe_gold_l() + Big.of(12.0))
 			Game.add_xp(Game.foe_xp() * 10.0)
 			Game.stage += 1

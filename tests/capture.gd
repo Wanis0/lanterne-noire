@@ -111,7 +111,8 @@ func _ready() -> void:
 			e.modulate.a = 1.0
 		name_ += "_rang"
 	if a.has("absence"):
-		Game.offline = {"time": 20000.0, "gold": 5.1, "xp": 840.0}
+		Game.save_enabled = false
+		Game.vigil(20000.0)
 		m.ui.sheet.open("absence")
 	# Pas de dessin entre deux captures (rendu logiciel lent). À lancer avec --fixed-fps ;
 	# à retirer si le jeu utilise un jour des particules GPU.

@@ -12,6 +12,12 @@ const MAX_ENEMIES := 16
 const FOE_HP := 1.45
 const FOE_ATK := 1.42
 const FOE_GOLD := 1.40
+## Absence : au-delà de AWAY_MIN secondes, le jeu a continué seul, AWAY_MAX au plus, à AWAY_RATE monstres par seconde
+## (vingt fois moins qu'en jouant). AWAY_GOLD : la même chose quand le joueur ne veut que de l'or.
+const AWAY_MIN := 120.0
+const AWAY_MAX := 24.0 * 3600.0
+const AWAY_RATE := 0.1
+const AWAY_GOLD := 0.2
 const STEP := 25                     ## palier d'entraînement : x2
 
 ## boss : gardien du chapitre, à sa dernière étape. Les autres étapes sont gardées par un monstre géant.

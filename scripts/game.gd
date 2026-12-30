@@ -5,6 +5,7 @@ signal changed
 signal stage_changed
 signal travelled                     ## le joueur a choisi une autre étape
 signal levelled
+signal returned                      ## de retour après une absence, jeu resté ouvert
 signal lettered                      ## les coups ont gagné une lettre
 
 const SAVE := "user://sauvegarde.json"
@@ -70,8 +71,9 @@ var day_taken := false
 var tries := {"or": 3, "jade": 3}
 var trial_level := {"or": 1, "jade": 1, "tour": 1}     ## « tour » : prochain étage
 var trial := ""                      ## épreuve en cours
-var options := {"chiffres": true, "secousses": true, "discrets": false, "chibi": false, "eco": false, "vibrations": true, "musique": 2, "bruits": 2}
-var offline := {}                    ## gains à annoncer au démarrage
+var options := {"chiffres": true, "secousses": true, "discrets": false, "chibi": false, "eco": false, "vibrations": true, "veille": true, "musique": 2, "bruits": 2}
+var offline := {}                    ## bilan de la dernière absence, à montrer (déjà acquis)
+var seen := 0.0                      ## heure de la dernière image : un trou veut dire téléphone en veille
 var _t := 0.0
 var _new := {}                       ## partie neuve, pour repartir de zéro avant de lire une copie
 
@@ -83,11 +85,21 @@ func _ready() -> void:
 	load_game()
 	new_day()
 	apply_options()
+	seen = now()
+	if not offline.is_empty():
+		save_game()
 
 
 func _process(dt: float) -> void:
 	_t += dt
 	played += dt
+	var gap := now() - seen
+	seen = now()
+	if gap > Data.AWAY_MIN:              # le téléphone avait mis le jeu en pause sans le fermer
+		vigil(gap)
+		new_day()
+		save_game()
+		returned.emit()
 	if _t > 10.0:
 		_t = 0.0
 		new_day()
@@ -943,6 +955,13 @@ func bless(id: String) -> bool:
 
 # --- étapes et épreuves ---
 func next_stage() -> void:
+	_advance()
+	stage_changed.emit()
+	changed.emit()
+	save_game()
+
+
+func _advance() -> void:
 	stage += 1
 	best = maxi(best, stage)
 	fresh = best > peak
@@ -955,9 +974,88 @@ func next_stage() -> void:
 		defi = ""
 	kills = 0
 	farming = false
-	stage_changed.emit()
+
+
+# --- absence : le jeu continue ---
+## Vie de monstre ôtée par seconde, pouvoirs compris en gros.
+func pace() -> float:
+	var hit := attack_l() + Big.of(1.0 + crit_chance() * (crit_power() - 1.0))
+	return Big.val(minf(9.0, hit - foe_hp_l())) * (attack_speed() + (0.0 if defi == "muet" else 2.2))
+
+
+## Durée du combat contre le gardien de l'étape, 0 s'il gagnerait. « spare » : marge demandée.
+func boss_fight(spare := 1.0) -> float:
+	var t := (Data.GIANT_HP if stage % Data.STAGES_PER_CHAPTER else 24.0) * spare / maxf(pace(), 1e-9)
+	var pain := Big.val(minf(9.0, foe_atk_l() - hp_l())) * spare
+	return t if t < Data.BOSS_TIME - 2.0 and pain * 1.9 - recovery() < 1.0 / t else 0.0
+
+
+## Dépense la bourse : percée d'abord, puis l'entraînement le moins cher.
+func _invest() -> void:
+	while rank_up():
+		pass
+	for i in 60:
+		var c := "atk" if levels.atk <= levels.hp else "hp"
+		for id: String in ["spd", "crit", "rec"]:
+			if room(id) > 0 and cost_l(id) < cost_l(c):
+				c = id
+		if not buy(c, maxi(1, affordable(c) / 3)):
+			break
+
+
+## Butin de n monstres vaincus sans témoin ; renvoie l'or trouvé.
+func _slay(n: float) -> float:
+	var g := foe_gold_l() + Big.of(n)
+	purse = Big.add(purse, g)
+	add_xp(foe_xp() * n)
+	stats.kill += int(n)
+	quest_kills += int(n)
+	return g
+
+
+## Rejoue une absence de « gap » secondes. Seul l'or trouvé pendant ce temps est dépensé, jamais celui du joueur.
+## Les missions du jour ne comptent que ce que le joueur a fait lui-même.
+func vigil(gap: float) -> void:
+	gap = minf(gap, Data.AWAY_MAX)
+	var was := {"stage": best, "peak": peak, "level": level, "rank": rank, "jade": jade, "boss": int(stats.boss), "kill": int(stats.kill), "levels": levels.duplicate()}
+	var mine := purse
+	var own := today.duplicate()
+	var found := Big.ZERO
+	var stuck := false
+	set_block_signals(true)
+	purse = Big.ZERO
+	trial = ""
+	guard = false
+	if options.veille:
+		stage = best
+		var t := 0.0
+		while t < gap:
+			_invest()
+			var fight := boss_fight(1.2)
+			var rate := clampf(pace() * 2.0, 0.02, Data.AWAY_RATE)
+			var need := Data.KILLS_PER_STAGE / rate + fight if fight > 0.0 else 120.0
+			var dt := minf(need, gap - t)
+			found = Big.add(found, _slay(rate * dt))
+			t += dt
+			stuck = fight <= 0.0
+			if not stuck and dt >= need:
+				found = Big.add(found, _slay(12.0))
+				stats.boss += 1
+				_advance()
+		kills = 0
+		farming = stuck
+	else:
+		found = _slay(Data.AWAY_GOLD * gap)
+	purse = Big.add(purse, mine)
+	today = own
+	set_block_signals(false)
+	offline = {"time": gap, "gold": found, "stuck": stuck, "defi": won_defi, "stage": [was.stage, best], "level": [was.level, level], "rank": [was.rank, rank], "jade": jade - was.jade,
+		"boss": int(stats.boss) - was.boss, "kill": int(stats.kill) - was.kill, "atk": levels.atk - was.levels.atk, "hp": levels.hp - was.levels.hp,
+		"spells": Data.SPELLS.keys().filter(func(id: String) -> bool: return Data.SPELLS[id].stage > was.peak and Data.SPELLS[id].stage <= peak)}
+	won_defi = ""
+	if options.veille:
+		travelled.emit()
 	changed.emit()
-	save_game()
 
 
 func travel(s: int) -> void:
@@ -1214,9 +1312,9 @@ func restore(d: Dictionary) -> void:
 		worn[k] = clampi(int(worn[k]), -1, 5)
 		if worn[k] >= 0 and not gear.has("%s_%d" % [k, worn[k]]):
 			worn[k] = -1
-	var gap := clampf(now() - float(d.get("time", now())), 0.0, 8.0 * 3600.0)
-	if gap > 120.0:
-		offline = {"time": gap, "gold": Big.of(gap * 0.2) + foe_gold_l(), "xp": gap * 0.2 * foe_xp()}
+	var gap := now() - float(d.get("time", now()))
+	if gap > Data.AWAY_MIN:
+		vigil(gap)
 
 
 func _merge(cur: Dictionary, v: Dictionary) -> void:
@@ -1234,12 +1332,6 @@ func _merge(cur: Dictionary, v: Dictionary) -> void:
 func _is_gear(k: String) -> bool:
 	var p := k.rsplit("_", true, 1)
 	return p.size() == 2 and Data.GEAR.has(p[0]) and p[1] in ["0", "1", "2", "3", "4", "5"]
-
-
-func take_offline() -> void:
-	add_xp(float(offline.get("xp", 0.0)))
-	earn(float(offline.get("gold", Big.ZERO)))
-	offline = {}
 
 
 func wipe() -> void:

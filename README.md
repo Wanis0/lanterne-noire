@@ -20,6 +20,7 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 | Mesurer la progression avec renaissances | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- infini 500 renaissance` |
 | Mesurer les dégâts des pouvoirs | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- pouvoirs equipes` (ou `propres`) |
 | Contrôler élites, coffres, runes et colosse en combat | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- surprises` |
+| Rejouer des absences de 15 min à 24 h | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- absence 31` |
 | Contrôler l'interface au doigt | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- ecran` |
 | Jouer la défaite | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- jian 90 30` |
 | Captures d'écran | `godot --path . --fixed-fps 60 --resolution 1170x2532 res://tests/capture.tscn -- DOSSIER ÉTAPE SECONDES` |
@@ -90,6 +91,10 @@ Tout se règle dans `scripts/data.gd` :
 - `COLOSSES` : un par semaine, une minute, chaque barre vaut cinq étapes de plus. Seules les barres nouvelles de la semaine paient.
 - `DEFIS` : renaissances sous contrainte, bonus permanents.
 - Équipes : `Game.teams`, trois jeux de six pouvoirs. `Game.team_boss` désigne celle qui affronte les gardiens.
+
+## Absence
+
+Jeu fermé ou téléphone en veille plus de deux minutes : `Game.vigil` rejoue l'absence, 24 heures au plus. Étapes, expérience, percées et entraînement avancent avec les mêmes formules qu'en jeu, vingt fois moins vite (`AWAY_RATE`). Seul l'or trouvé pendant l'absence est dépensé. Le bilan s'affiche au retour, tout est déjà acquis. Réglage « Avancer seul quand le jeu est fermé » : sans lui, seuls l'or et l'expérience tombent.
 
 ## Pseudo et profil
 
