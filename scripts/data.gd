@@ -47,7 +47,7 @@ const ENEMIES := {
 	"loup_spectre": {"name": "Loup spectral", "origin": Vector2(74, 90), "speed": 66.0, "hp": 1.0, "reach": 46.0, "h": 66.0, "shadow": 34.0},
 	"buffle": {"name": "Buffle noir", "origin": Vector2(78, 112), "speed": 40.0, "hp": 1.7, "reach": 56.0, "h": 82.0, "shadow": 42.0},
 	"buffle_braise": {"name": "Buffle de braise", "origin": Vector2(78, 112), "speed": 42.0, "hp": 1.7, "reach": 56.0, "h": 82.0, "shadow": 42.0},
-	"leopard": {"name": "Panthère d'ambre", "origin": Vector2(88, 78), "speed": 72.0, "hp": 1.1, "reach": 54.0, "h": 56.0, "shadow": 44.0},
+	"leopard": {"name": "Panthère des neiges", "origin": Vector2(88, 78), "speed": 72.0, "hp": 1.1, "reach": 54.0, "h": 56.0, "shadow": 44.0},
 	"renarde": {"name": "Renarde à trois queues", "origin": Vector2(78, 102), "speed": 74.0, "hp": 0.9, "reach": 46.0, "h": 60.0, "shadow": 32.0},
 	"singe": {"name": "Singe des rochers", "origin": Vector2(70, 108), "speed": 54.0, "hp": 1.2, "reach": 46.0, "h": 76.0, "shadow": 28.0},
 	"crapaud": {"name": "Crapaud bandit", "origin": Vector2(56, 88), "speed": 46.0, "hp": 1.2, "reach": 44.0, "h": 60.0, "shadow": 30.0},
