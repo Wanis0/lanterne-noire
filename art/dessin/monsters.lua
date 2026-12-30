@@ -60,6 +60,7 @@ function D.jiangshi(f,sq,up,arm,sway)
   L.limb("fgh",{{-6,y-40*h},{-12+s,y-28},{-12+s*2,y-14}},{5,5,3}); for k=0,4 do L.pen("f",{{-13+s*k/3,y-32+k*4},{-10+s*k/3,y-31+k*4}},1,true) end
   L.pen("p",{{-12+s*2,y-12},{-12+s*2,y-8}},3); L.outline()
   L.on("robe",f)
+  L.vol("QRS",{{-5,y-35*h},{7,y-35*h},{9,y-27*h},{-8,y-27*h}},2); L.pen("z",{{-5,y-32*h},{1,y-31*h},{8,y-32*h}},1,true); L.outline()
   local hip=y-5; local t={{-6,y-29*h},{7,y-29*h},{10,y-17*h},{12+s,hip},{9+s,hip+2},{6+s,hip-1},{2+s,hip+2},{-2+s,hip-1},{-6+s,hip+2},{-11+s,hip-1},{-10,y-17*h}}
   L.vol("QRS",t,5); L.pen("Q",{{4,y-14*h},{6+s,hip}},1,true); L.pen("S",{{8,y-14*h},{9+s,hip-5}},1,true); L.pen("Q",{{-3,y-10*h},{-5+s,hip}},1,true)
   L.pen("z",{{-12+s,hip-4},{13+s,hip-4}},1,true); L.pen("y",{{-12+s,hip-3},{13+s,hip-3}},1,true); L.outline()
