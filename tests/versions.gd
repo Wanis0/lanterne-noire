@@ -1,10 +1,10 @@
 extends Node
-## Même programme avec les monstres chibi ou d'origine : --write-movie x.avi res://tests/versions.tscn -- [fins]
+## Même programme avec les monstres chibi ou d'origine : --write-movie x.avi res://tests/versions.tscn -- [chibi]
 
 func _ready() -> void:
 	Game.save_enabled = false
 	Game.offline = {}
-	Game.options.fins = OS.get_cmdline_user_args().has("fins")
+	Game.options.chibi = OS.get_cmdline_user_args().has("chibi")
 	Game.level = 30
 	Game.best_hit = 90.0
 	Game.quest = 9

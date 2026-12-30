@@ -232,13 +232,13 @@ func _place(k: String, p: Vector2, size: float, hp: float) -> Actor:
 	return e
 
 
-## Planches et mesures d'un monstre : chibi en gros pixels, ou dessin d'origine en pixels fins.
+## Planches et mesures d'un monstre : dessin d'origine en pixels fins, ou chibi en gros pixels.
 func _dress(e: Actor) -> void:
 	var k := e.kind
 	var d: Dictionary = Data.ENEMIES[k]
 	var giant := e.size > 1.0
 	var larger := 1.0
-	if Game.options.fins:
+	if not Game.options.chibi:
 		# un gardien ou un roi d'origine est doublé : ses pixels rejoignent ceux du décor
 		var n := 2.0 if giant or d.hp > 9.0 else 1.0
 		e.skin("fin_" + k, Data.ENEMY_ANIMS)

@@ -645,7 +645,7 @@ func _carte() -> void:
 
 
 func _reglages() -> void:
-	for o: Array in [["chiffres", "Chiffres de dégâts"], ["secousses", "Secousses de l'écran"], ["effets", "Effets intenses (moins de lisibilité)"], ["fins", "Monstres d'origine, en pixels fins"], ["eco", "Économie d'énergie (30 images par seconde)"]]:
+	for o: Array in [["chiffres", "Chiffres de dégâts"], ["secousses", "Secousses de l'écran"], ["effets", "Effets intenses (moins de lisibilité)"], ["chibi", "Monstres chibi, en gros pixels"], ["eco", "Économie d'énergie (30 images par seconde)"]]:
 		var r := Style.row()
 		r.add_child(_text(o[1], Style.BRUN))
 		var b := Style.button("Oui" if Game.options[o[0]] else "Non", func() -> void:

@@ -1,6 +1,6 @@
 extends Control
 ## Assemble combat et interface. Tout est dessiné dans une petite image, un pixel par unité,
-## puis agrandi d'un bloc. Le combat a sa propre image, deux fois moins fine : ses pixels sont deux fois plus gros.
+## puis agrandi d'un bloc. Le combat a sa propre image, deux fois moins fine si les monstres sont en gros pixels.
 ## Le héros, lui, est posé par-dessus en pixels fins.
 
 var battle := Battle.new()
@@ -48,7 +48,7 @@ func _ready() -> void:
 
 
 func _process(_dt: float) -> void:
-	if fins != Game.options.fins:
+	if fins == Game.options.chibi:
 		_fit()
 	var o := battle.hero.sprite
 	grand.texture = o.texture
@@ -74,7 +74,7 @@ func _fit() -> void:
 		ins.size = ((win - Vector2(safe.end)).max(Vector2.ZERO) / k).ceil()
 	view.size = Vector2i(s)
 	# des monstres en pixels fins demandent un combat dessiné à la finesse de l'interface
-	fins = Game.options.fins
+	fins = not Game.options.chibi
 	var px := 1.0 if fins else Actor.PX
 	battle.scale = Vector2.ONE / px
 	fond.scale = Vector2.ONE * px

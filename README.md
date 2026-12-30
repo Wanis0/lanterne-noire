@@ -24,7 +24,7 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 | Ajouter un personnage depuis une image 1024 | `python3 tools/heros.py --image nom image.png` |
 | Refaire les monstres chibi | `python3 tools/chibi.py [nom...]` |
 | Refaire les monstres d'origine, en pixels fins | `python3 tools/chibi.py originaux` |
-| Filmer les deux versions des monstres | `godot --path . --fixed-fps 30 --write-movie film.avi res://tests/versions.tscn -- [fins]` |
+| Filmer les deux versions des monstres | `godot --path . --fixed-fps 30 --write-movie film.avi res://tests/versions.tscn -- [chibi]` |
 | Exporter la petite lanterne depuis Aseprite | `ASEPRITE=/chemin/aseprite bash tools/export.sh` |
 | Contrôler une planche de sprites | `python3 tools/controle.py NOMBRE_D_IMAGES planche.png` |
 | Refaire les polices | `python3 tools/police.py` |
@@ -48,8 +48,8 @@ L'interface est dessinée dans une petite image (390 unités de large en portrai
 - `tools/chibi.py` réduit chaque dessin à une trentaine de pixels (grosse tête, corps court), l'anime à cette taille, puis ajoute un contour. Les gardiens géants ont leurs planches (`_g`). Après un changement, reporter `origin` et `geant`, affichés par l'outil, dans `scripts/data.gd`.
 - `tools/heros.py` anime les personnages jouables en pixels fins, avec les trois armes, à partir d'un dessin complet `art/generes/perso_<nom>.png` (128x128, pose du héros).
 - Le héros est posé par `scripts/main.gd` au-dessus du combat : un pixel de son dessin vaut une unité.
-- Le combat est dessiné dans une image deux fois moins fine que l'interface : un pixel de monstre, de décor ou d'effet vaut deux unités (`Actor.PX`).
-- Réglage « Monstres d'origine » (`options.fins`) : planches `fin_*`, sans réduction ; le combat est alors dessiné à un pixel par unité. Pieds et hauteurs dans `scripts/fins.gd`.
+- Décor, effets et monstres chibi : un pixel dessiné vaut deux unités (`Actor.PX`). Héros et monstres d'origine : une unité ; les gardiens et les rois sont doublés.
+- Monstres : planches `fin_*`, les dessins d'origine sans réduction ; le combat est dessiné à un pixel par unité. Le réglage « Monstres chibi » (`options.chibi`) remet les gros pixels et un combat deux fois moins fin. Pieds et hauteurs dans `scripts/fins.gd`.
 - `tools/interface.py` tire les icônes des mêmes dessins, avec les mêmes gros pixels.
 - `tools/effets.py` rend les planches d'effets de pixelfx et écrit leurs points d'appui dans `scripts/planches.gd`.
 - `art/source/` : la petite lanterne, et d'anciens dessins qui ne servent plus.
