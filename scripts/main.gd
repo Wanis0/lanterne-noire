@@ -9,6 +9,7 @@ var box := SubViewportContainer.new()
 var view := SubViewport.new()
 var monde := SubViewport.new()
 var fond := TextureRect.new()
+var fins := false
 var grand := Sprite2D.new()          ## héros en pixels fins
 
 
@@ -31,10 +32,8 @@ func _ready() -> void:
 	monde.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	view.add_child(monde)
 	battle.name = "Battle"
-	battle.scale = Vector2.ONE / Actor.PX
 	monde.add_child(battle)
 	fond.texture = monde.get_texture()
-	fond.scale = Vector2.ONE * Actor.PX
 	fond.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	view.add_child(fond)
 	grand.centered = false
@@ -49,6 +48,8 @@ func _ready() -> void:
 
 
 func _process(_dt: float) -> void:
+	if fins != Game.options.fins:
+		_fit()
 	var o := battle.hero.sprite
 	grand.texture = o.texture
 	grand.hframes = o.hframes
@@ -72,7 +73,12 @@ func _fit() -> void:
 		ins.position = (Vector2(safe.position) / k).ceil()
 		ins.size = ((win - Vector2(safe.end)).max(Vector2.ZERO) / k).ceil()
 	view.size = Vector2i(s)
-	monde.size = Vector2i((s / Actor.PX).ceil())
+	# des monstres en pixels fins demandent un combat dessiné à la finesse de l'interface
+	fins = Game.options.fins
+	var px := 1.0 if fins else Actor.PX
+	battle.scale = Vector2.ONE / px
+	fond.scale = Vector2.ONE * px
+	monde.size = Vector2i((s / px).ceil())
 	box.scale = Vector2(k, k)
 	ui.size = s
 	battle.full = s

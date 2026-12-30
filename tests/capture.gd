@@ -17,6 +17,7 @@ func _ready() -> void:
 	for k: String in Game.levels:
 		Game.levels[k] = (Game.stage - 1) * 5 if k in ["atk", "hp"] else mini(50, Game.stage)
 	var name_ := Game.weapon
+	Game.options.fins = a.has("fins")
 	for w: String in Data.WEAPONS:
 		if a.has(w):
 			Game.weapon = w
@@ -26,6 +27,8 @@ func _ready() -> void:
 			Game.skins[id] = 1
 			Game.skin = id
 			name_ += "_" + id
+	if a.has("fins"):
+		name_ += "_fins"
 	seed(3)
 	Game.jade += 600.0
 	Game.summon("gear", 60)

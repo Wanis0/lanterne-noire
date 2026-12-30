@@ -18,7 +18,9 @@ var _start := {}
 
 
 func _ready() -> void:
-	var a := OS.get_cmdline_user_args()
+	var a := Array(OS.get_cmdline_user_args())
+	var fins := a.has("fins")             # monstres d'origine, plus larges
+	a.erase("fins")
 	var g: Node = load("res://scripts/game.gd").new()      # état neuf, sans lire la sauvegarde
 	for k: String in Game.KEYS:
 		_start[k] = g.get(k)
@@ -39,6 +41,7 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 	Game.weapon = a[0]
+	Game.options.fins = fins
 	# troisième argument : étape de départ sans aucun niveau, pour jouer la défaite
 	var lose := a.size() > 2
 	if lose:

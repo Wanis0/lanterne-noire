@@ -41,7 +41,7 @@ var day_taken := false
 var tries := {"or": 3, "jade": 3}
 var trial_level := {"or": 1, "jade": 1}
 var trial := ""                      ## épreuve en cours
-var options := {"chiffres": true, "secousses": true, "effets": false, "eco": false}
+var options := {"chiffres": true, "secousses": true, "effets": false, "fins": false, "eco": false}
 var offline := {}                    ## gains à annoncer au démarrage
 var _t := 0.0
 

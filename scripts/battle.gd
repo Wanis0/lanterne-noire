@@ -217,15 +217,9 @@ func _place(k: String, p: Vector2, size: float, hp: float) -> Actor:
 	var d: Dictionary = Data.ENEMIES[k]
 	var e := Actor.new()
 	e.size = size
-	e.h = d.h * size
-	e.reach = d.reach * (1.0 + (size - 1.0) * 0.7)
 	e.speed = d.speed * (1.0 if size == 1.0 else 0.75)
-	var defs := Data.ENEMY_ANIMS.duplicate()
-	if size > 1.0:
-		e.setup(k + "_g", d.geant, defs, d.shadow)
-		e.kind = k
-	else:
-		e.setup(k, d.origin, defs, d.shadow)
+	e.setup(k, d.origin, Data.ENEMY_ANIMS, d.shadow)
+	_dress(e)
 	e.position = Vector2(p.x, clampf(p.y, NORTH, SOUTH))
 	e.unit = Game.foe_hp_l()
 	e.hp_max = hp
@@ -236,6 +230,38 @@ func _place(k: String, p: Vector2, size: float, hp: float) -> Actor:
 	actors.add_child(e)
 	enemies.append(e)
 	return e
+
+
+## Planches et mesures d'un monstre : chibi en gros pixels, ou dessin d'origine en pixels fins.
+func _dress(e: Actor) -> void:
+	var k := e.kind
+	var d: Dictionary = Data.ENEMIES[k]
+	var giant := e.size > 1.0
+	var larger := 1.0
+	if Game.options.fins:
+		# un gardien ou un roi d'origine est doublé : ses pixels rejoignent ceux du décor
+		var n := 2.0 if giant or d.hp > 9.0 else 1.0
+		e.skin("fin_" + k, Data.ENEMY_ANIMS)
+		e.origin = Fins.T[k][0]
+		e.sprite.scale = Vector2.ONE * n
+		e.h = Fins.T[k][1] * n
+		larger = 1.45 if n == 1.0 else 1.2
+	else:
+		e.skin(k + ("_g" if giant else ""), Data.ENEMY_ANIMS)
+		e.origin = d.geant if giant else d.origin
+		e.sprite.scale = Vector2.ONE * PX
+		e.h = d.h * e.size
+	e.kind = k
+	e.shadow = d.shadow * larger
+	e.reach = d.reach * (1.0 + (e.size - 1.0) * 0.7) * larger
+	e.queue_redraw()
+
+
+## Le réglage des monstres vient de changer.
+func restyle() -> void:
+	for e in enemies:
+		if not e.dead:
+			_dress(e)
 
 
 func _start_boss() -> void:

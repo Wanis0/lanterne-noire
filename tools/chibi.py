@@ -2,7 +2,7 @@
 Un pixel dessiné vaut deux unités de jeu. La réduction garde des couleurs du dessin d'origine ; les mouvements sont calculés
 à la taille finale, puis chaque image reçoit un contour extérieur. Les géants (suffixe _g) sont réduits deux fois moins.
 Écrit assets/sprites/, les portraits, et affiche les pieds pour scripts/data.gd.
-Usage : python3 tools/chibi.py [lanterne|nom de monstre...]"""
+Usage : python3 tools/chibi.py [lanterne|originaux|nom de monstre...]"""
 import colorsys, math, os, sys
 import numpy as np
 from PIL import Image, ImageDraw
@@ -33,6 +33,7 @@ def centre(p, seuil=.42):
 
 
 def reduit(a, cx, cy, k=7):
+    if (cy.n, cx.n) == a.shape[:2]: return a.copy()                 # taille réelle : le dessin tel quel
     t = (np.arange(k) + .5) / k; h, w = cy.n, cx.n
     X = np.minimum(cx.grand((np.arange(w)[:, None] + t).ravel()).astype(int), a.shape[1] - 1); Y = np.minimum(cy.grand((np.arange(h)[:, None] + t).ravel()).astype(int), a.shape[0] - 1)
     return centre(a[Y][:, X].reshape(h, k, w, k, 4).transpose(0, 2, 1, 3, 4).reshape(h, w, k * k, 4))
@@ -70,10 +71,10 @@ def pile(*l):
     return o
 
 
-def bouche(o, base):
-    """Bouche les fentes d'un ou deux pixels ouvertes entre deux calques."""
-    for _ in range(2):
-        m = o[..., 3] > 0; pres = lambda ax, s: np.any([np.roll(m, s * i, ax) for i in (1, 2)], 0)
+def bouche(o, base, E=1):
+    """Bouche les fentes d'un ou deux pixels (fois E) ouvertes entre deux calques."""
+    for _ in range(int(2 * E)):
+        m = o[..., 3] > 0; pres = lambda ax, s: np.any([np.roll(m, s * i, ax) for i in range(1, int(2 * E) + 1)], 0)
         trou = ~m & (base[..., 3] > 0) & ((pres(0, 1) & pres(0, -1)) | (pres(1, 1) & pres(1, -1)))
         for ax, s in ((0, 1), (1, -1), (1, 1), (0, -1)): q = trou & (o[..., 3] == 0) & np.roll(m, s, ax); o[q] = np.roll(o, s, ax)[q]
     return o
@@ -83,10 +84,13 @@ def net(q):
     l, _ = nd.label(q[..., 3] > 0, np.ones((3, 3))); t = np.bincount(l.ravel()); o = q.copy(); o[t[l] < 5] = 0; return cerne(o)
 
 
+FIN = [(0, 1 / 3)]                                             # avec E = 3 : un pixel du dessin reste un pixel
+
+
 class Perso:
     """Dessin réduit et ses repères : X, Y = position de chaque petit pixel dans le grand dessin ; E : 1, ou 2 et plus pour les géants et les rois."""
     def __init__(s, a, zx, zy, E):
-        f = lambda z: [(u, v * E) for u, v in z]; s.E = E; s.M = int(M * E); s.cx, s.cy = Carte(a.shape[1], f(zx)), Carte(a.shape[0], f(zy)); s.a = np.pad(reduit(a, s.cx, s.cy), ((s.M, int(4 * E)), (s.M, s.M), (0, 0)))
+        f = lambda z: [(u, v * E) for u, v in z]; s.E = E; s.M = int(M * E); s.fin = zx == FIN; s.cx, s.cy = Carte(a.shape[1], f(zx)), Carte(a.shape[0], f(zy)); s.a = np.pad(reduit(a, s.cx, s.cy), ((s.M, int(4 * E)), (s.M, s.M), (0, 0)))
         s.y, s.x = np.mgrid[0:s.a.shape[0], 0:s.a.shape[1]]; s.X = s.cx.grand(s.x - s.M + .5); s.Y = s.cy.grand(s.y - s.M + .5)
         s.X = np.where(s.x < s.M, -1, s.X); l = np.nonzero(s.a[..., 3].any(1))[0]; s.sol = l.max() + 1; s.haut = s.sol - l.min()
     def fx(s, u): return s.cx.petit(u) + s.M
@@ -102,7 +106,7 @@ def marche(P, p, pattes, pas, bob, tete=None, queue=None, mou=None):
     dy = 0. * P.x + b
     if tete: dy = dy + tete[2] * E * ramp(P.x, P.fx(tete[0]), P.fx(tete[1])) * math.sin(2 * p + 1)
     if queue: dy = dy + queue[1] * E * ramp(P.fx(queue[0]) - P.x, 0, 9 * E) * math.sin(p)
-    return bouche(pile(*arr, glisse(coupe(P.a, ~m), 0. * P.x if mou is None else mou(P, p), dy), *dev), P.a)
+    return bouche(pile(*arr, glisse(coupe(P.a, ~m), 0. * P.x if mou is None else mou(P, p), dy), *dev), P.a, E if P.fin else 1)
 
 
 def bond(P, p, haut):
@@ -174,12 +178,13 @@ PATTES = {   # (zone, hanche, sol, phase, devant), pas, tête (de, à, amplitude
 }
 
 
-def dessin(k):
+def dessin(k, brut=False):
     a = lit(GEN + k + ".png")
     if k == "jiangshi": a[113:, 10:96][a[113:, 10:96, 1] > 110] = 0          # trait de sol
     if k == "dragon":                                         # la tête regardait en arrière : retournée vers l'avant
         a = np.pad(a, ((0, 0), (0, 24), (0, 0))); y, x = np.mgrid[0:128, 0:152]; z = y < 51; t = coupe(a, z & (x >= 62)); a[z & (x >= 58)] = 0; a[(x > 107) & (y >= 48) & (y < 84)] = 0
         t = np.roll(t[:, ::-1], 56, 1); t[:, :80] = 0; a = pile(a, t)
+    if brut: return a
     n = (a[..., 3] > 0) & (a[..., :3].max(-1) < 44); a[n, :3] += np.array((34, 28, 40) if k == "singe" else (16, 13, 24), np.uint8)       # les noirs se détachent du contour
     return a
 
@@ -193,26 +198,30 @@ def yaksha(zx, zy, E):
         l = []; pas *= E; pen *= E; dx *= E; bas *= E
         for z, q in ((Aj, p), (Bj, p + B)): l.append(glisse(coupe(P.a, z), pas * math.sin(q) * ramp(P.y, hy, sol), -round(max(0., math.cos(q)) * pas * .8) * ramp(P.y, hy, sol - 2 * E)))
         h = lambda q: glisse(q, pen * ramp(sol - P.y, 3 * E, P.haut) + dx * ramp(sol + 1 - P.y, 0, 6 * E), bas * ramp(sol + 1 - P.y, 0, 6 * E) + 0. * P.x)
-        return pile(bouche(pile(l[0], l[1], h(corps)), coupe(P.a, ~bras)), h(tourne(P.a, ang, ep, gb)))
+        return pile(bouche(pile(l[0], l[1], h(corps)), coupe(P.a, ~bras), E if P.fin else 1), h(tourne(P.a, ang, ep, gb)))
     return P, [pose(p, 2, 4 * math.sin(p), .5, 0, -round(abs(math.sin(p)))) for p in PH], [pose(ang=-60, pen=-2, dx=-1), pose(ang=-125, pen=-3, dx=-1.5), pose(ang=8, pen=5, dx=3, bas=2), pose(ang=14, pen=4, dx=3, bas=1), pose(ang=5, pen=1.5, dx=1)]
 
 
-def monstre(k):
+def monstre(k, fin=False):
+    """fin : dessin d'origine à sa taille réelle, sans réduction ni contour ajouté (préfixe fin_)."""
     zx, zy = TAILLE[k]; zx = zx if isinstance(zx, list) else [(0, zx)]; roi = k in ("taureau", "dragon")
-    for E, suf in (((2.5, ""),) if roi else ((1, ""), (2, "_g"))):
+    for E, suf in (((3, ""),) if fin else ((2.5, ""),) if roi else ((1, ""), (2, "_g"))):
+        if fin: zx = zy = FIN
         if k == "yaksha": P, w, a = yaksha(zx, zy, E)
         else:
-            P = Perso(dessin(k), zx, zy, E)
+            P = Perso(dessin(k, fin), zx, zy, E)
             if k in PATTES:
                 pattes, pas, tete, queue = PATTES[k]; cape = (lambda P, p: 1.8 * P.E * ramp(P.fx(48) - P.x, 0, 12 * P.E) * ramp(P.y, P.fy(55), P.fy(110)) * np.sin(p - P.y * .1 / P.E)) if k == "taureau" else None
                 w = [marche(P, p, pattes, pas, .7, tete, queue, cape) for p in PH]
             else: w = [flotte(P, p) if k == "mariee" else bond(P, p, 5) for p in PH]
             a = frappe(P, "bete" if k in ("loup", "buffle", "leopard", "renarde", "dragon") else "saut" if k in ("crapaud", "jiangshi") else "arme")
-        w, a = [net(i) for i in w], [net(i) for i in a]
+        w, a = (w, a) if fin else ([net(i) for i in w], [net(i) for i in a])
         for n, f in ((k, None), VARIANTES.get(k, (None, None))):
             if n:
-                for t, l in (("walk", w), ("attack", a)): Image.fromarray(np.concatenate([teinte(i, f) if f else i for i in l], 1)).save(f"{SPR}{n}{suf}_{t}.png")
-        xs = np.nonzero(P.a[P.sol - int(2 * E):P.sol, :, 3].any(0))[0]; print(f'"{k}{suf}": origin Vector2({(xs.min() + xs.max()) // 2}, {P.sol + 1}) haut {P.haut} large {np.ptp(np.nonzero(P.a[..., 3].any(0))[0])}')
+                for t, l in (("walk", w), ("attack", a)): Image.fromarray(np.concatenate([teinte(i, f) if f else i for i in l], 1)).save(f"{SPR}{'fin_' * fin}{n}{suf}_{t}.png")
+        xs = np.nonzero(P.a[P.sol - int(2 * E):P.sol, :, 3].any(0))[0]
+        if fin: return k, (int(xs.min() + xs.max()) // 2, int(P.sol) + 1), int(P.haut)
+        print(f'"{k}{suf}": origin Vector2({(xs.min() + xs.max()) // 2}, {P.sol + 1}) haut {P.haut} large {np.ptp(np.nonzero(P.a[..., 3].any(0))[0])}')
 
 
 # ---------- arme et lanterne ----------
@@ -242,5 +251,13 @@ def lanterne():
     i = Image.open(SPR + "lanterne_idle.png"); i.resize((i.width * 2, i.height * 2), 0).save(SPR + "lanterne_bulle_idle.png"); print("lanterne", i.width // 8, i.height)
 
 
+def originaux():
+    """Tous les monstres en pixels fins ; pieds et hauteurs dans scripts/fins.gd."""
+    from multiprocessing import Pool
+    with Pool() as p: l = p.starmap(monstre, [(k, True) for k in TAILLE])
+    t = [(n, o, h) for k, o, h in l for n in (k, VARIANTES.get(k, (None,))[0]) if n]
+    open(os.path.join(ICI, "scripts", "fins.gd"), "w").write("class_name Fins\n## Monstres d'origine en pixels fins : [pieds dans l'image, hauteur]. Écrit par tools/chibi.py originaux.\n\nconst T := {\n" + "".join(f'\t"{n}": [Vector2({o[0]}, {o[1]}), {h}.0],\n' for n, o, h in t) + "}\n")
+
+
 if __name__ == "__main__":
-    for k in sys.argv[1:] or ["lanterne", *TAILLE]: {"lanterne": lanterne}.get(k, lambda: monstre(k))()
+    for k in sys.argv[1:] or ["lanterne", "originaux", *TAILLE]: {"lanterne": lanterne, "originaux": originaux}.get(k, lambda: monstre(k))()
