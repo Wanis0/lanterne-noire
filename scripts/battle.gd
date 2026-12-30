@@ -7,6 +7,8 @@ signal boss_ended(won: bool)
 signal trial_ended(won: bool, reward: String)
 signal floor_cleared(floor: int, reward: Array)
 signal signed(id: String)            ## le personnage lance son pouvoir propre
+signal colosse_ended(result: Dictionary)
+signal chest_opened(got: Array, touched: bool)
 signal loot(icon: String, text: String)
 
 const HERO_ORIGIN := Vector2(100, 192)
@@ -61,11 +63,17 @@ var pause := 0.0                     ## répit entre deux étages de la tour
 var buff := {"atk": 0.0, "vitesse": 0.0, "bouclier": 0.0, "or": 0.0}     ## secondes restantes
 var classes := {}                    ## pouvoirs équipés par classe, relu à chaque image
 var arc_t := 0.0
+var boss_max := Data.BOSS_TIME       ## durée du combat en cours contre un gardien
+var elite_t := 15.0                  ## avant la prochaine élite
+var chest_t := 45.0                  ## avant le prochain coffre
+var chest: Fx.Chest
+var strikes := 0                     ## coups portés, pour la rune du météore
+var rune_t := {"sang": 0.0, "phenix": 0.0, "orage": 0.0}     ## repos des runes
 var land := {}                       ## chapitre dont on voit le paysage
 
 
 func _ready() -> void:
-	for f: String in ["arc", "lame", "touffe", "glow", "spark", "piece", "circle", "circle_p", "talisman", "glyph_feu", "glyph_eau", "glyph_foudre", "glyph_ombre", "glyph_lune", "glyph_lames", "glyph_bois", "arc_b", "lame_b"]:
+	for f: String in ["arc", "lame", "touffe", "glow", "spark", "piece", "circle", "circle_p", "talisman", "glyph_feu", "glyph_eau", "glyph_foudre", "glyph_ombre", "glyph_lune", "glyph_lames", "glyph_bois", "arc_b", "lame_b", "coffre"]:
 		tex[f] = load("res://assets/fx/%s.png" % f)
 	for f: String in Planches.T:
 		tex[f] = load("res://assets/fx/%s.png" % f)
@@ -113,7 +121,7 @@ func _look() -> String: return "hero_" + Game.weapon + ("" if Game.skin == "voya
 
 
 func _load_ground() -> void:
-	var g: String = Data.chapter(Game.trial_level.tour if Game.trial == "tour" else Game.stage).ground
+	var g: String = Data.chapter(Game.trial_level.tour if Game.trial == "tour" else 5 * Game.week() if Game.trial == "colosse" else Game.stage).ground
 	if Data.TRIALS.has(Game.trial):
 		g = Data.TRIALS[Game.trial].ground
 	tex.ground = load("res://assets/decor/sol_%s.png" % g)
@@ -130,6 +138,7 @@ func _travel() -> void:
 		boss = null
 	for e in alive():
 		_kill(e, false)
+	Game.guard = false
 	_load_ground()
 	_wash(Color("202030"), 0.8)
 
@@ -177,6 +186,7 @@ func _process(dt: float) -> void:
 	for p in ready:
 		p.f.call()
 	_update_spawns(dt)
+	_update_surprises(dt)
 	_update_hero(dt)
 	_update_enemies(dt)
 	pouvoirs.suit(dt)
@@ -184,7 +194,7 @@ func _process(dt: float) -> void:
 	_update_coins(dt)
 	_update_camera(dt)
 	# un gardien vite abattu ne change pas la musique ; un long combat, si
-	Son.musique("gardien" if boss and boss_time < Data.BOSS_TIME - 3.0 else str(land.ground))
+	Son.musique("gardien" if boss and boss_time < boss_max - 3.0 else str(land.ground))
 	var spot := hero.position + Vector2(-32.0 * hero.facing, -54.0 + 3.0 * sin(clock * 2.6))
 	pet.position = pet.position.lerp(spot, 1.0 - exp(-7.0 * dt))
 	pet.flip_h = hero.facing < 0.0
@@ -221,6 +231,103 @@ func _update_spawns(dt: float) -> void:
 		spawn_t = 1.0
 		for i in randi_range(2, 4):
 			_spawn(_pick(), randf() * TAU)
+		if elite_t <= 0.0 and Game.stage >= Data.ELITE_STAGE:
+			elite_t = randf_range(18.0, 30.0)
+			crown(_spawn(_pick(), randf() * TAU), Data.ELITES.keys().pick_random())
+
+
+# ---------------------------------------------------------------- élites et coffres
+## Fait d'un monstre ordinaire une élite.
+func crown(e: Actor, t: String) -> void:
+	var d: Dictionary = Data.ELITES[t]
+	e.elite(t, d.color)
+	e.hp_max *= d.hp
+	e.hp = e.hp_max
+	e.speed *= d.speed
+	e.cool = 2.0
+	if t == "dore":
+		e.life = Data.DORE_TIME
+	e.hurt_t = 9999.0                    # sa barre reste affichée
+
+
+func _update_surprises(dt: float) -> void:
+	for k: String in rune_t:
+		rune_t[k] = maxf(0.0, rune_t[k] - dt)
+	if rune_t.orage <= 0.0 and Game.rune("orage") > 0.0 and respawn <= 0.0 and not alive().is_empty():
+		rune_t.orage = 4.0
+		pouvoirs._foudroie(hero.position, Game.rune("orage"))
+	if is_instance_valid(chest) and chest.open == 0.0 and chest.t > Data.CHEST_TIME:
+		open_chest(false)
+	if boss or Game.trial != "" or respawn > 0.0:
+		return
+	elite_t -= dt
+	chest_t -= dt
+	if chest_t <= 0.0 and not is_instance_valid(chest):
+		chest_t = randf_range(70.0, 110.0)
+		drop_chest(hero.position + Vector2(randf_range(60, 120) * (1.0 if randf() < 0.5 else -1.0), randf_range(-60, 90)))
+
+
+func drop_chest(p: Vector2) -> void:
+	chest = Fx.Chest.new()
+	chest.tx = tex.coffre
+	chest.position = Vector2(p.x, clampf(p.y, NORTH + 30.0, SOUTH)).round()
+	actors.add_child(chest)
+	after(0.27, func() -> void:
+		Son.joue("impact")
+		if is_instance_valid(chest):
+			_tuft(chest.position, 5))
+
+
+func open_chest(touched: bool) -> void:
+	if not is_instance_valid(chest) or chest.open > 0.0:
+		return
+	chest.open = 0.01
+	Son.joue("recompense")
+	Son.vibre(60, 0.5)
+	var p := chest.position + Vector2(0, -24)
+	_sheet("burst_feu", p + Vector2(0, 40), 24.0)
+	_pop("glow", p, Color("ffd23a"), 0.4, 2.6, 0.6)
+	for i in 6:
+		_spark(p + Vector2(randf_range(-30, 30), randf_range(-30, 16)), Color("ffe88a"))
+	chest_opened.emit(Game.open_chest(touched), touched)
+
+
+## Le doigt touche le combat en p (écran). Vrai s'il y avait un coffre dessous.
+func tap(p: Vector2) -> bool:
+	if not is_instance_valid(chest) or chest.open > 0.0 or p.distance_to(world.position + chest.position + Vector2(0, -20)) > 40.0:
+		return false
+	open_chest(true)
+	return true
+
+
+## Le monstre doré s'échappe, le guérisseur soigne ses voisins. Vrai si le monstre a fini de bouger.
+func _elite_acts(e: Actor, dt: float) -> bool:
+	if e.trait_ == "soigneur":
+		var k := int(e.time / 2.5)
+		if int((e.time - dt) / 2.5) != k:
+			_pop("circle_p", e.position + Vector2(0, -8), Color("84f06a"), 0.3, 1.6, 0.6, 2.0)
+			for o in alive():
+				if o.position.distance_to(e.position) < 150.0 and o.hp < o.hp_max:
+					o.hp = minf(o.hp_max, o.hp + 0.2 * o.hp_max)
+					_pop("glow", o.position + Vector2(0, -o.h * 0.5), Color(0.4, 1.0, 0.5), 0.3, 0.9, 0.4)
+	if e.trait_ != "dore":
+		return false
+	e.life -= dt
+	if e.life <= 0.0:
+		_kill(e, false)
+		return true
+	var v := e.position - hero.position
+	if v.length() < 230.0:
+		var d := (v.normalized() + Vector2(0.0, 0.8 if e.position.y < NORTH + 60.0 else -0.8 if e.position.y > SOUTH - 60.0 else 0.0)).normalized()
+		e.position += d * e.speed * dt
+		e.position.y = clampf(e.position.y, NORTH, SOUTH)
+		e.face(d.x * 10.0)
+		e.play("walk", 14.0)
+		if int(clock * 8.0) != int((clock - dt) * 8.0):
+			_spark(e.position + Vector2(randf_range(-14, 14), -randf_range(4, e.h)), Color("ffe88a"))
+	else:
+		e.play("walk", 5.0)
+	return true
 
 
 func _pick() -> String:
@@ -260,12 +367,12 @@ func _dress(e: Actor) -> void:
 	var larger := 1.0
 	if not Game.options.chibi:
 		# un gardien ou un roi d'origine est doublé : ses pixels rejoignent ceux du décor
-		var n := 2.0 if giant or d.hp > 9.0 else 1.0
+		var n := 3.0 if e.colosse else 2.0 if giant or d.hp > 9.0 else 1.0
 		e.skin("fin_" + k, Data.ENEMY_ANIMS)
 		e.origin = Fins.T[k][0]
 		e.sprite.scale = Vector2.ONE * n
 		e.h = Fins.T[k][1] * n
-		larger = 1.45 if n == 1.0 else 1.2
+		larger = 1.45 if n == 1.0 else 1.7 if e.colosse else 1.2
 	else:
 		e.skin(k + ("_g" if giant else ""), Data.ENEMY_ANIMS)
 		e.origin = d.geant if giant else d.origin
@@ -287,7 +394,8 @@ func restyle() -> void:
 func _start_boss() -> void:
 	for e in alive():
 		_kill(e, false)
-	var k: String = Data.TRIALS[Game.trial].boss if Data.TRIALS.has(Game.trial) else Data.guardian(Game.trial_level.tour if Game.trial == "tour" else Game.stage)
+	var giant := Game.trial == "colosse"
+	var k: String = Game.colosse_kind() if giant else Data.TRIALS[Game.trial].boss if Data.TRIALS.has(Game.trial) else Data.guardian(Game.trial_level.tour if Game.trial == "tour" else Game.stage)
 	var big: bool = Data.ENEMIES[k].hp > 9.0
 	# le combat se joue au pied de l'horizon
 	hero.position.y = minf(hero.position.y, NORTH + 330.0)
@@ -295,7 +403,20 @@ func _start_boss() -> void:
 	boss = _place(k, Vector2(hero.position.x + 150.0 * side, maxf(NORTH + 90.0, hero.position.y - 130.0)), 1.0 if big else Data.GIANT, Data.ENEMIES[k].hp if big else Data.GIANT_HP)
 	boss.boss = true
 	boss.cool = 1.5
-	boss_time = Data.BOSS_TIME
+	if giant:
+		boss.colosse = true
+		boss.elite("", Data.CLASSES[Game.colosse_fear()].color)
+		boss.mat.set_shader_parameter("elite", 0.3)
+		_dress(boss)
+	boss_max = Data.COLOSSE_TIME if giant else Data.BOSS_TIME
+	boss_time = boss_max
+	if Game.team_boss >= 0:
+		Game.guard = true
+	if Game.rune("aube") > 0.0:
+		for id: String in Game.loadout:
+			if id != "":
+				cooldowns[id] = 0.0
+		buff.atk = maxf(buff.atk, Game.rune("aube"))
 	shake = 7.0
 	_wash(Color("30101c"), 0.9)
 	_smoke(boss.position + Vector2(0, -40), 2.0)
@@ -312,6 +433,12 @@ func _boss_failed() -> void:
 		boss = null
 		b.dead = true
 		_smoke(b.position + Vector2(0, -50), 1.6)
+	Game.guard = false
+	if Game.trial == "colosse":
+		var r := Game.end_colosse()
+		_load_ground()
+		colosse_ended.emit(r)
+		return
 	if Game.trial != "":
 		if Game.trial != "tour":
 			Game.tries[Game.trial] -= 1
@@ -343,6 +470,7 @@ func start_trial(id: String) -> void:
 	for e in alive():
 		_kill(e, false)
 	Game.trial = id
+	Game.bars = 0
 	trial_kind = id
 	_load_ground()
 
@@ -423,14 +551,14 @@ func _update_hero(dt: float) -> void:
 		hero.play("idle", 8.0)
 		return
 	var v := target.position - hero.position
-	if v.length() < 270.0 and Game.auto and sign_cd <= 0.0 and (boss or alive().size() > 4):
+	if v.length() < 270.0 and Game.auto and sign_cd <= 0.0 and Game.defi != "muet" and (boss or alive().size() > 4):
 		_cast(SIGN)
 		return
 	if v.length() < 270.0 and Game.auto:
 		# la technique prête depuis le plus longtemps passe d'abord
 		var next := ""
 		for id: String in Game.loadout:
-			if Game.spell_unlocked(id) and cooldowns[id] <= 0.0 and (next == "" or last_cast.get(id, -9.0) < last_cast.get(next, -9.0)):
+			if Game.usable(id) and cooldowns[id] <= 0.0 and (next == "" or last_cast.get(id, -9.0) < last_cast.get(next, -9.0)):
 				next = id
 		if next != "":
 			_cast(next)
@@ -485,8 +613,14 @@ func _strike(target: Actor) -> void:
 		if d.length() < r and (spin or d.normalized().dot(dir) > 0.1):
 			hurt(e, w.power * (1.6 if combo == 0 else 1.0), Color.WHITE, dir * (70.0 if spin else 45.0))
 	_tuft(hero.position + dir * 16.0, 3)
+	strikes += 1
+	if Game.rune("meteore") > 0.0 and strikes % 12 == 0:
+		_meteor(_targets(1)[0], {"power": Game.rune("meteore")})
 	if combo == 0:
 		shake = maxf(shake, 2.0 * w.size)
+		if Game.rune("fracas") > 0.0:
+			_sheet("seisme", hero.position, 26.0, 0.5)
+			_area(hero.position, 96.0, Game.rune("fracas"), Color("e0b080"), 50.0)
 
 
 ## Brins d'herbe arrachés par la course et les coups.
@@ -508,7 +642,7 @@ func can_cast() -> bool: return casting == "" and busy <= 0.0 and respawn <= 0.0
 
 
 func cast_by_hand(id: String) -> void:
-	if can_cast() and (sign_cd <= 0.0 if id == SIGN else Game.spell_unlocked(id) and cooldowns[id] <= 0.0):
+	if can_cast() and (sign_cd <= 0.0 and Game.defi != "muet" if id == SIGN else Game.usable(id) and cooldowns[id] <= 0.0):
 		_cast(id)
 
 
@@ -561,12 +695,17 @@ func _area(p: Vector2, r: float, power: float, c: Color, push := 0.0, freeze := 
 			hurt(e, power, c, d.normalized() * push, true)
 
 
-func _release(id: String) -> void:
+func _release(id: String, again := false) -> void:
 	if id == SIGN:
 		pouvoirs.signature(Game.skin, Game.signature_mult())
 		return
 	var s := Data.SPELLS[id].duplicate() as Dictionary
 	s.power *= Game.skill_mult(id)
+	if not again and randf() < Game.rune("echo"):
+		after(0.55, func() -> void:
+			if respawn <= 0.0:
+				_pop("circle_p", hero.position + Vector2(0, -18), Data.RUNES.echo.color, 0.3, 1.1, 0.4, 5.0)
+				_release(id, true))
 	match id:
 		"feu":
 			_wash(Color("ff5a10"), 0.42)
@@ -750,7 +889,12 @@ func hurt(e: Actor, power: float, c: Color, push: Vector2, art := false) -> void
 	var crit := randf() < Game.crit_chance()
 	power *= randf_range(0.9, 1.1) * (Game.crit_power() if crit else 1.0) * (1.5 if buff.atk > 0.0 else 1.0)
 	if e.boss:
-		power *= 1.0 + Game.boost("boss")
+		power *= 1.0 + Game.boost("boss") + (Data.COLOSSE_WEAK * classes.get(Game.colosse_fear(), 0) if e.colosse else 0.0)
+	if e.boss or e.trait_ != "":
+		power *= 1.0 + Game.rune("geant")
+	if crit and rune_t.sang <= 0.0 and Game.rune("sang") > 0.0 and respawn <= 0.0:
+		rune_t.sang = 0.1
+		hero.hp = minf(hero.hp_max, hero.hp + Game.rune("sang") * hero.hp_max)
 	if e.frozen > 0.0 and classes.givre > 2:
 		power *= 1.5
 	var v := Game.attack_l() + Big.of(power)
@@ -780,7 +924,25 @@ func hurt(e: Actor, power: float, c: Color, push: Vector2, art := false) -> void
 			at = Vector2(at.x, hero.position.y - randf_range(84.0, 112.0))
 		numbers.add(at + Vector2(0, -12), _amount(v), c, crit)
 	if e.hp <= 0.0:
-		_kill(e, true)
+		if e.colosse:
+			_break_bar(e)
+		else:
+			_kill(e, true)
+
+
+## Une barre du colosse cède : la suivante est plus dure, et ce qui dépasse l'entame.
+func _break_bar(e: Actor) -> void:
+	while e.hp <= 0.0:
+		var over := -e.hp
+		Game.bars += 1
+		var u := e.unit
+		e.unit = Game.foe_hp_l()
+		e.hp = e.hp_max - over * pow(10.0, u - e.unit)
+	shake = maxf(shake, 6.0)
+	Son.joue("lettre")
+	var p := e.position + Vector2(0, -e.h * 0.5)
+	_sheet("burst_ombre", p + Vector2(randf_range(-40, 40), 40), 22.0)
+	_pop("circle", e.position, Data.CLASSES[Game.colosse_fear()].color, 0.4, 2.0, 0.5, 2.0)
 
 
 ## Foudre x3 : un critique saute sur l'ennemi le plus proche.
@@ -811,8 +973,18 @@ func _kill(e: Actor, reward: bool) -> void:
 	if not reward:
 		return
 	Son.joue("mort")
-	var g := Big.ZERO if Game.trial != "" else Game.foe_gold_l() + (Big.of(12.0) if e.boss else 0.0) + (Big.of(3.0) if buff.or > 0.0 else 0.0)
-	var n := 18 if e.boss else 3
+	if Game.rune("hate") > 0.0:
+		for id: String in cooldowns:
+			cooldowns[id] = maxf(0.0, cooldowns[id] - Game.rune("hate"))
+	var rich := 1.0
+	if not e.boss and randf() < Game.rune("moisson"):
+		rich = 10.0
+		_pop("glow", mid, Color("ffd23a"), 0.3, 1.6, 0.4)
+	if e.trait_ != "":
+		rich *= Data.ELITES[e.trait_].or
+		_elite_falls(e)
+	var g := Big.ZERO if Game.trial != "" else Game.foe_gold_l() + (Big.of(12.0) if e.boss else 0.0) + (Big.of(3.0) if buff.or > 0.0 else 0.0) + Big.of(rich)
+	var n := 18 if e.boss else 10 if rich > 1.0 else 3
 	for i in n:
 		coins.append({"p": e.position, "from": e.position, "z": 12.0, "v": Vector2.from_angle(randf() * TAU) * randf_range(20, 90 if e.boss else 55), "vz": randf_range(70, 130), "t": 0.0, "g": g - Big.of(n)})
 	if e == boss:
@@ -827,6 +999,7 @@ func _kill(e: Actor, reward: bool) -> void:
 				_sheet("burst_ombre" if i % 4 == 1 else "burst_feu", p + Vector2(0, 40), 20.0)
 				_spark(p, Color(1, 0.9, 0.6), 2.0))
 		Game.count("boss")
+		Game.guard = false
 		Game.add_xp(Game.foe_xp() * 10.0)
 		if Game.trial == "tour":
 			var f: int = Game.trial_level.tour
@@ -854,6 +1027,29 @@ func _kill(e: Actor, reward: bool) -> void:
 		Game.changed.emit()
 
 
+## Dernier geste d'une élite, et son butin.
+func _elite_falls(e: Actor) -> void:
+	Son.vibre(80, 0.5)
+	Game.count("elite")
+	Game.jade += Data.ELITE_JADE
+	loot.emit("jade", "Élite : jade +%d" % Data.ELITE_JADE)
+	if Game.rune_open(0) and (randf() < Data.ELITE_RUNE or Game.runes.is_empty()):
+		loot.emit("rune", Game.gift("rune", 1.0))
+		_pop("circle_p", e.position + Vector2(0, -30), Color("c86aff"), 0.3, 1.8, 0.7, 4.0)
+	_spark(e.position + Vector2(0, -30), Data.ELITES[e.trait_].color, 2.0)
+	if e.trait_ == "explosif":
+		var p := e.position
+		after(0.12, func() -> void:
+			Son.joue("feu")
+			shake = maxf(shake, 6.0)
+			_sheet("burst_feu", p + Vector2(0, 40), 20.0, 2.0)
+			_pop("glow", p + Vector2(0, -20), Color(1.0, 0.5, 0.12), 0.8, 3.4, 0.5)
+			_area(p, 110.0, 8.0, Color("ffb030"), 120.0)
+			if hero.position.distance_to(p) < 80.0 and respawn <= 0.0 and buff.bouclier <= 0.0:
+				hero.hp = maxf(minf(hero.hp, 0.05 * hero.hp_max), hero.hp - 0.15 * hero.hp_max)
+				hero.hit_flash())
+
+
 func _update_enemies(dt: float) -> void:
 	for e in enemies:
 		e.tick(dt)
@@ -875,6 +1071,8 @@ func _update_enemies(dt: float) -> void:
 			continue
 		if e.tenu > 0.0:
 			e.tenu -= dt
+			continue
+		if e.trait_ != "" and _elite_acts(e, dt):
 			continue
 		e.cool -= dt
 		var v := hero.position - e.position
@@ -920,10 +1118,25 @@ func _enemy_hit(e: Actor, v: Vector2) -> void:
 	var s := _sheet("griffes", hero.position + Vector2(-26.0 * signf(v.x), 6), 26.0, 2.0 if e.boss else 1.0)
 	s.flip_h = v.x < 0.0
 	Son.joue("griffe")
-	var dmg := Game.foe_atk_l() + Big.of((3.0 if e.boss else 1.0) * (0.3 if buff.bouclier > 0.0 else 1.0) * randf_range(0.9, 1.1))
+	if randf() < Game.rune("miroir"):
+		_pop("circle_p", hero.position + Vector2(0, -30), Data.RUNES.miroir.color, 0.8, 1.3, 0.3)
+		return
+	if Game.rune("epine") > 0.0:
+		_spark(e.position + Vector2(0, -e.h * 0.4), Data.RUNES.epine.color)
+		hurt(e, Game.rune("epine"), Data.RUNES.epine.color, Vector2.ZERO)
+	var dmg := Game.foe_atk_l() + Big.of((3.0 if e.boss else 1.5 if e.trait_ != "" else 1.0) * (0.3 if buff.bouclier > 0.0 else 1.0) * randf_range(0.9, 1.1))
 	hero.hp -= Big.val(minf(dmg - hero.unit, 3.0))
+	if e.colosse:                        # une minute pleine : le colosse blesse, il n'achève pas
+		hero.hp = maxf(hero.hp, 0.1 * hero.hp_max)
 	hero.hit_flash()
 	numbers.add(hero.position + Vector2(0, -90), _amount(dmg), Color("ff5a48"), false)
+	if hero.hp <= 0.0 and Game.rune("phenix") > 0.0 and rune_t.phenix <= 0.0:
+		rune_t.phenix = Game.rune("phenix")
+		hero.hp = 0.5 * hero.hp_max
+		_sheet("colonne", hero.position, 18.0)
+		_wash(Color("ff8a20"), 0.6)
+		Son.joue("retour")
+		_area(hero.position, 120.0, 6.0, Color("ffb030"), 160.0)
 	if hero.hp <= 0.0:
 		_hero_down()
 
@@ -988,6 +1201,14 @@ func _draw_front() -> void:
 	for e in enemies:
 		if not e.dead and not e.boss and e.hurt_t > 0.0:
 			_life(e, 46.0, Color("e23a30"))
+			if e.trait_ != "":
+				var d: Dictionary = Data.ELITES[e.trait_]
+				Style.write(front, e.position + Vector2(-60, -e.h - 16.0), d.name, "cerne", d.color, HORIZONTAL_ALIGNMENT_CENTER, 120.0)
+	if is_instance_valid(chest) and chest.open == 0.0 and chest.t > 0.5:
+		var p := chest.position + Vector2(0, -44.0 - 3.0 * absf(sin(clock * 4.0)))
+		Style.write(front, p + Vector2(-60, 0), "Touche !", "cerne", Color("ffe88a"), HORIZONTAL_ALIGNMENT_CENTER, 120.0)
+		front.draw_rect(Rect2(p + Vector2(-20, 4), Vector2(40, 4)), Color("140c18"))
+		front.draw_rect(Rect2(p + Vector2(-19, 5), Vector2(roundf(38.0 * (1.0 - chest.t / Data.CHEST_TIME)), 2)), Color("ffd23a"))
 
 
 func _life(a: Actor, w: float, c: Color) -> void:

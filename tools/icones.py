@@ -76,6 +76,27 @@ LOTUS = "........k........|.......kwk.......|......kwpwk......|...kk.kwpwk.kk...
 RONCES = "......k..........|.....kk.....k....|....klk....kk....|....klk...klk....|...kllk...klk...k|...klgk..kllk..kk|..kllgk..klgk.klk|..klggk.kllgk.klk|k.klggk.klggkkllk|kkllggkkklggkklgk|klklgggklggdkllgk|kllkggdklggdklggk|klgkggdkggddklgdk|klggkgdkgdddkggdk|kggggkkdkkddkgddk|.kkkkkkkkkkkkkkk."
 FAUX = "....kkkkkkk......|..kkwwwwwwwkk....|.kwwccccccwwwkkk.|kwcckkkkkkcccwbbk|kck......kkccbnk.|kk.........kbnkk.|...........kbnk..|..........kbnk...|.........kbnk....|........kbnk.....|.......kbnk......|......kbnk.......|.....kbnk........|....kbnk.........|...kbnk..........|...kkk..........."
 
+COFFRE = "...kkkkkkkkkkkkkkkk...|..kbbbyybbbbbbyybbbk..|.kbllbyybllllbyybllbk.|kbllbbyybbbbbbyybbllbk|kbbbbbyybbbbbbyybbbbbk|kbnnnnyynnnnnnyynnnnbk|kkkkkkkkkkyykkkkkkkkkk|kyyyyyyyykyykyyyyyyyyk|kbbbbbyybkwykbyybbbbbk|kbllllyylkkkklyyllllbk|kbbbbbyybbbbbbyybbbbbk|kbllllyyllllllyyllllbk|kbnnnnyynnnnnnyynnnnbk|kooooooooooooooooooook|.kkkkkkkkkkkkkkkkkkkk."
+COFFRE_O = "...kkkkkkkkkkkkkkkk...|..knnnyynnnnnnyynnnk..|.knddnyynddddnyynddnk.|kndddnyynddddnyyndddnk|knnnnnyynnnnnnyynnnnnk|kkkkkkkkkkkkkkkkkkkkkk|kywyyowywwyywyoywyyywk|kyoywwyyoyywwyyywoywyk|kyyyyyyyyyyyyyyyyyyyyk|kbbbbbyybkyykbyybbbbbk|kbllllyylkkkklyyllllbk|kbbbbbyybbbbbbyybbbbbk|kbllllyyllllllyyllllbk|kbnnnnyynnnnnnyynnnnbk|kooooooooooooooooooook|.kkkkkkkkkkkkkkkkkkkk."
+BOUSSOLE = ".....kkkkkk.....|...kkyyyyyykk...|..kyyppppppyyk..|.kyppppkkppppyk.|.kyppppkrkpppyk.|kyppppkrrkppppyk|kyppppkrkpppppyk|kypppkrrkpppppyk|kyppppkbbkppppyk|kyppppkbkpppppyk|kypppkbbkpppppyk|.kyppkbkpppppyk.|.kyppkkppppppyk.|..kyyppppppyyk..|...kkooooookk...|.....kkkkkk....."
+MASQUE = "kk............kk|kwk..........kwk|kwwk........kwwk|.kwwk.kkkk.kwwk.|.kwbbkrrrrkbbwk.|..kbbrrrrrrbbk..|...krrrrrrrrk...|..krrkkrrkkrrk..|..krkyykkyykrk..|..krrkkrrkkrrk..|..krrrrkkrrrrk..|..kddrrrrrrddk..|...kdkwkkwkdk...|...kdkkkkkkdk...|....kddddddk....|.....kkkkkk....."
+FANION = "...kk...........|..kyyk..........|..kbrkkkkkkkk...|..kbrrrrrrrrrk..|..kbrwwrrrwwrk..|..kbrrwwrwwrk...|..kbrrrwwwrk....|..kbrrwwrwwrk...|..kbrwwrrrwwrk..|..kbddddddddddk.|..kbkkkkkkkkkk..|..kbk...........|..kbk...........|..kbk...........|.kkbkk..........|.knnnk.........."
+PIERRE = "....kkkkkkkk....|..kkllllllllkk..|.klllggggggggsk.|.kllgggggggggsk.|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|.kgggggggggggsk.|.kssggggggggssk.|..kkssssssssdk..|....kkkkkkkk...."
+SIGNES = {
+    "echo": "xxxxxxx|x.....x|x.xxx.x|x.x.x.x|x.x...x|x.xxxxx|x......", "sang": "...x...|..xxx..|..xxx..|.xxxxx.|.x.xxx.|.xx.xx.|..xxx..", "epine": "x..x..x|.x.x.x.|..xxx..|xxxxxxx|..xxx..|.x.x.x.|x..x..x",
+    "meteore": "......x|....xx.|..xxx..|.xxxx..|xx.xx..|x..xx..|xxxx...", "phenix": "x..x..x|xx.x.xx|xxxxxxx|.xxxxx.|..xxx..|.xx.xx.|.x...x.", "hate": "x..x...|xx.xx..|.xx.xx.|..xx.xx|.xx.xx.|xx.xx..|x..x...",
+    "moisson": "..xxx..|.x...x.|x.xxx.x|x.x.x.x|x.xxx.x|.x...x.|..xxx..", "geant": "x.....x|xx...xx|.xxxxx.|.x.x.x.|.xxxxx.|..x.x..|..x.x..", "orage": "....xx.|...xx..|..xx...|.xxxxx.|...xx..|..xx...|.xx....",
+    "miroir": "...x...|..x.x..|.x..xx.|x..xxxx|.x..xx.|..x.x..|...x...", "fracas": "xxxxxxx|...x...|..xx...|...xx..|..x.x..|.x...x.|x.....x", "aube": "...x...|x..x..x|.x...x.|..xxx..|.xxxxx.|.......|xxxxxxx"}
+
+
+def rune(k, coul, c=17):
+    """Pierre gravée : le signe brille dans la couleur de la rune."""
+    a = grille(PIERRE, dict(l="a8aabf", g="6d6f88", s="484a62", d="34364a")); r = np.array(hx(coul), float)
+    for y, l in enumerate(SIGNES[k].split("|")):
+        for x, q in enumerate(l):
+            if q == "x": a[y + 4, x + 4, :3] = np.clip(r * .55 + 115, 0, 255) if y < 3 else r; a[y + 5, x + 4] = a[y + 5, x + 4] if y < 6 and SIGNES[k].split("|")[y + 1][x] == "x" else (*hx("2a2c40"), 255)
+    return pose(a, c)
+
 
 def tout():
     r = lambda n, i, z=(0, 0, 1, 1): I.icone(image(n, i, z), 34); g = lambda t, **p: pose(grille(t, p), 17)
@@ -94,6 +115,15 @@ def tout():
     PHENIX = grille("....k......k....|...krk....krk...|...krrk..krrk.k.|.k.krok..korkkrk|krkkrok..kokkrrk|krrkroykkyokkork|korrkoyyyyokroyk|koorkoywwyokooyk|kyookywkkwykoyyk|.kyookwkkwkooyk.|..kyyokwwkoyyk..|...kkyykkyykk...|.....kyyyyk.....|....koykkyok....|....kok..kok....|.....k....k.....", b); I.save(pose(PHENIX, 16), "ic_renaissance")
     t = dict(y="f5b92c", r="c0302c", w="f2dcc0", b="5c3008"); I.save(pose(grille(TOUR, t), 16), "ic_tour"); I.save(np.asarray(Image.fromarray(pose(grille(TOUR, t), 20)).resize((40, 40), 0)), "tour_g")
     I.save(pose(grille(LISTE, dict(p="f2e4c4", q="c0a67c", b="8a6a44", v="3f9a3a", r="e8dcc0")), 16), "ic_missions"); I.save(pose(grille(ARBRE, dict(g="3fa04a", l="b0e878", d="1c5a30", b="8a5a30", n="3a5a40")), 16), "ic_talents")
+
+    # coffre, runes, voyages, colosse, défis
+    c = dict(b="9a5a2c", l="b87a40", n="6a3a1c", y="f5b92c", w="fff4bc", o="5a2f18", d="3a1e12"); f, o = grille(COFFRE, c), grille(COFFRE_O, c); h = o.shape[0]; w = f.shape[1]
+    a = np.zeros((h, w * 2, 4), np.uint8); a[h - f.shape[0]:, :w] = f; a[:, w:] = o; Image.fromarray(a).save("assets/fx/coffre.png"); I.save(pose(f, 22), "coffre"); I.save(pose(o, 22), "coffre_g")
+    for m in re.finditer(r'"(\w+)": \{"name": "[^"]+", "desc": "[^"]+", "v": [^}]*Color\("(\w+)"\)', open("scripts/data.gd").read()): I.save(rune(m[1], m[2]), "rune_" + m[1])
+    I.save(rune("echo", "c86aff"), "rune"); I.save(np.asarray(Image.fromarray(rune("echo", "c86aff", 18)).resize((40, 40), 0)), "rune_g"); I.save(grille(PIERRE, dict(l="d8b0ff", g="9a5ad8", s="6a34a4", d="4a2478"))[1:15, 1:15], "rune_p")
+    t = np.asarray(Image.open("assets/ui/obj_arme_2.png").convert("RGBA")); I.save(I.icone(t, 14), "objet_p"); I.save(t, "objet_g"); I.save(t, "objet")
+    I.save(pose(grille(BOUSSOLE, dict(y="f5b92c", o="9a5a0e", p="f2e4c4", r="e0402c", b="3a6ad0")), 16), "ic_expeditions"); I.save(pose(grille(MASQUE, dict(w="f2e4c4", b="b09a78", r="c0302c", d="7a1820", y="ffde5e")), 16), "ic_colosse")
+    I.save(pose(grille(FANION, dict(y="ffde5e", b="a8784a", r="c0302c", w="fff4d8", d="7a1820", n="6a4428")), 16), "ic_defis"); I.save(rune("orage", "ffe14a", 16), "ic_runes")
 
 
 if __name__ == "__main__": tout()

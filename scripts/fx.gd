@@ -108,6 +108,28 @@ class Bolt extends Node2D:
 				draw_line((pts[i] / 2.0).round() * 2.0, (pts[i + 1] / 2.0).round() * 2.0, w[1], w[0])
 
 
+class Chest extends Node2D:
+	## Coffre tombé du ciel : il s'ouvre seul au bout d'un moment, plus tôt et mieux si on le touche.
+	var tx: Texture2D
+	var t := 0.0
+	var open := 0.0
+
+	func _process(dt: float) -> void:
+		t += dt
+		if open > 0.0:
+			open += dt
+			modulate.a = 1.0 - smoothstep(0.8, 1.2, open)
+			if open > 1.2:
+				queue_free()
+		queue_redraw()
+
+	func _draw() -> void:
+		var z := maxf(0.0, 90.0 - t * 330.0) + (absf(sin(t * 6.0)) * 5.0 if fmod(t, 2.0) > 1.4 and open == 0.0 else 0.0)
+		draw_rect(Rect2(-20, -2, 40, 6), Color(0.02, 0.05, 0.08, 0.38))
+		var s := Vector2(tx.get_width() / 2.0, tx.get_height())
+		draw_texture_rect_region(tx, Rect2((Vector2(-s.x, -s.y * 2.0 - z) / 2.0).round() * 2.0, s * 2.0), Rect2(Vector2(s.x if open > 0.0 else 0.0, 0), s))
+
+
 class Leaf extends Sprite2D:
 	## Brin projeté, qui retombe en tournant.
 	var t := 0.0

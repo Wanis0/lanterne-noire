@@ -184,6 +184,65 @@ const GEAR := {
 }
 const DRAW_COST := 10
 
+## Runes : six places, deux par pièce d'équipement, ouvertes par l'étape la plus haute. Chacune change le combat (voir battle.gd).
+## v : force au niveau 1, p : gain par niveau ; u : unité écrite (« % » : fraction).
+const SOCKETS := [10, 15, 25, 40, 60, 90]
+const RUNE_MAX := 10
+const RUNES := {
+	"echo": {"name": "Écho", "desc": "%s de chances qu'un pouvoir se relance aussitôt.", "v": 0.10, "p": 0.02, "u": "%", "color": Color("c86aff")},
+	"sang": {"name": "Sang", "desc": "Tes critiques te rendent %s de ta vie.", "v": 0.010, "p": 0.002, "u": "%", "color": Color("ff4a5a")},
+	"epine": {"name": "Épines", "desc": "Qui te frappe reçoit %s fois ton attaque.", "v": 2.0, "p": 0.5, "u": "", "color": Color("84dc5c")},
+	"meteore": {"name": "Météore", "desc": "Un coup d'arme sur douze appelle un météore de %s fois ton attaque.", "v": 4.0, "p": 1.0, "u": "", "color": Color("ff7a1c")},
+	"phenix": {"name": "Phénix", "desc": "Un coup mortel te laisse à mi-vie, une fois toutes les %s s.", "v": 90.0, "p": -6.0, "u": "", "color": Color("ffb03a")},
+	"hate": {"name": "Hâte", "desc": "Chaque ennemi vaincu avance tes pouvoirs de %s s.", "v": 0.10, "p": 0.02, "u": "", "color": Color("5af0e6")},
+	"moisson": {"name": "Moisson", "desc": "%s de chances qu'un ennemi laisse dix fois plus d'or.", "v": 0.04, "p": 0.005, "u": "%", "color": Color("ffd23a")},
+	"geant": {"name": "Tueur de géants", "desc": "Dégâts +%s aux gardiens et aux élites.", "v": 0.25, "p": 0.05, "u": "%", "color": Color("e0a050")},
+	"orage": {"name": "Éclair dormant", "desc": "Toutes les quatre secondes, un éclair de %s fois ton attaque.", "v": 6.0, "p": 1.5, "u": "", "color": Color("ffe14a")},
+	"miroir": {"name": "Miroir", "desc": "%s de chances d'annuler un coup reçu.", "v": 0.12, "p": 0.02, "u": "%", "color": Color("b4c8ff")},
+	"fracas": {"name": "Fracas", "desc": "Un coup d'arme sur trois fait trembler le sol : %s fois ton attaque.", "v": 1.5, "p": 0.3, "u": "", "color": Color("c08a5a")},
+	"aube": {"name": "Aube", "desc": "Devant un gardien, tes pouvoirs sont prêts et ton attaque passe à x1,5 pendant %s s.", "v": 4.0, "p": 1.0, "u": "", "color": Color("fff4bc")},
+}
+
+## Élites : un monstre à trait. hp, speed, or : multiples d'un monstre ordinaire.
+const ELITES := {
+	"rapide": {"name": "Rapide", "hp": 4.0, "speed": 1.9, "or": 6.0, "color": Color("5af0e6")},
+	"blinde": {"name": "Blindé", "hp": 10.0, "speed": 0.7, "or": 8.0, "color": Color("9ab4e0")},
+	"explosif": {"name": "Explosif", "hp": 5.0, "speed": 1.1, "or": 6.0, "color": Color("ff7a1c")},
+	"soigneur": {"name": "Guérisseur", "hp": 6.0, "speed": 0.9, "or": 6.0, "color": Color("84f06a")},
+	"dore": {"name": "Doré", "hp": 7.0, "speed": 1.25, "or": 25.0, "color": Color("ffd23a")},
+}
+const ELITE_STAGE := 4               ## première étape où l'on en croise
+const ELITE_JADE := 1
+const ELITE_RUNE := 0.12             ## chance de laisser une rune, une fois la première place ouverte
+const DORE_TIME := 14.0              ## le monstre doré fuit, puis disparaît
+const CHEST_TIME := 10.0             ## le coffre s'ouvre seul après ce délai ; touché avant, il donne le double
+
+## Expéditions : un personnage qu'on ne joue pas part quelques heures. n : quantité rapportée ; aime : effets de personnage qui donnent +50 %.
+const EXPEDITIONS := {
+	"marche": {"name": "Route des marchands", "h": 1, "kind": "or", "n": 900.0, "aime": ["or", "xp"], "icon": "or", "stage": 1},
+	"ruines": {"name": "Ruines noyées", "h": 2, "kind": "objet", "n": 6.0, "aime": ["spd", "atk"], "icon": "obj_arme_3", "stage": 1},
+	"source": {"name": "Haute source", "h": 4, "kind": "jade", "n": 60.0, "aime": ["hp", "or"], "icon": "jade", "stage": 1},
+	"stele": {"name": "Stèles perdues", "h": 4, "kind": "rune", "n": 2.0, "aime": ["crit", "critp", "tech"], "icon": "rune", "stage": 10},
+	"cratere": {"name": "Cratère endormi", "h": 8, "kind": "braise", "n": 2.0, "aime": ["atk", "tech"], "icon": "braise", "stage": 60},
+}
+const EXPE_SLOTS := [1, 1, 30, 80]   ## étape qui ouvre chaque départ
+
+## Colosse de la semaine : une minute, des barres de vie qui se suivent. La barre n vaut un gardien de l'étape 5n.
+const COLOSSES := ["taureau", "dragon_jade", "taureau_os", "dragon"]
+const COLOSSE_TIME := 60.0
+const COLOSSE_JADE := 10             ## par barre nouvelle dans la semaine
+const COLOSSE_WEAK := 0.35           ## dégâts en plus par pouvoir équipé de la classe qu'il craint
+
+## Défis : une renaissance sous contrainte. Réussi, il donne un bonus définitif, multiplié à chaque niveau.
+const DEFIS := {
+	"classe": {"name": "Voie unique", "desc": "Seule la classe de ton premier pouvoir agit.", "k": "tech", "mul": 1.25, "gain": "Dégâts des pouvoirs x1,25", "icon": "ic_techniques"},
+	"muet": {"name": "Silence", "desc": "Aucun pouvoir, seulement ton arme.", "k": "atk", "mul": 1.4, "gain": "Attaque x1,4", "icon": "obj_arme_4"},
+	"oubli": {"name": "Oubli", "desc": "Tes talents ne comptent plus.", "k": "xp", "mul": 1.25, "gain": "Expérience x1,25", "icon": "ic_talents"},
+	"nu": {"name": "Dépouillement", "desc": "Ni équipement ni runes.", "k": "or", "mul": 1.6, "gain": "Or x1,6", "icon": "ic_equipement"},
+	"verre": {"name": "Peau de verre", "desc": "Ta vie est divisée par dix.", "k": "hp", "mul": 1.6, "gain": "Vie x1,6", "icon": "obj_habit_0"},
+}
+const DEFI_MAX := 10
+
 ## Tenues : un effet chacune, à gagner en jouant. need : [condition, valeur] ; « jade » se paie.
 const SKINS := {
 	"voyage": {"name": "Tenue de voyage", "boost": {"xp": 0.10}, "need": ["", 0]},
@@ -229,14 +288,18 @@ const QUESTS := [
 	{"text": "Attaque au niveau 50", "kind": "atk", "n": 50, "jade": 80, "panel": "entrainement"},
 	{"text": "Atteindre le chapitre 3", "kind": "stage", "n": 11, "jade": 150, "panel": ""},
 	{"text": "Posséder deux personnages", "dit": "Chaque personnage a son pouvoir. Va voir l'onglet Persos.", "kind": "skin", "n": 2, "jade": 100, "panel": "tenues"},
+	{"text": "Envoyer une expédition", "dit": "Ceux que tu ne joues pas s'ennuient. Envoie-les au loin, ils rapporteront.", "kind": "expe", "n": 1, "jade": 80, "panel": "expeditions"},
 	{"text": "Équiper deux pouvoirs d'une classe", "dit": "Deux pouvoirs de la même classe s'entraident. Trois, encore plus.", "kind": "classe", "n": 2, "jade": 100, "panel": "techniques"},
 	{"text": "Atteindre l'étape 25", "kind": "stage", "n": 25, "jade": 200, "panel": ""},
+	{"text": "Poser une rune", "dit": "Les élites laissent des runes. Glisses-en une dans ton équipement.", "kind": "rune", "n": 1, "jade": 100, "panel": "runes"},
 	{"text": "Réussir cinq percées", "kind": "rank", "n": 5, "jade": 200, "panel": "percee"},
 	{"text": "Posséder quatre personnages", "kind": "skin", "n": 4, "jade": 250, "panel": "tenues"},
 	{"text": "Posséder dix personnages", "kind": "skin", "n": 10, "jade": 600, "panel": "tenues"},
 	{"text": "Atteindre l'étape 50", "kind": "stage", "n": 50, "jade": 300, "panel": ""},
+	{"text": "Briser 5 barres du colosse", "dit": "Un colosse passe chaque semaine. Une minute pour l'entamer.", "kind": "colosse", "n": 5, "jade": 200, "panel": "colosse"},
 	{"text": "Gravir 10 étages de la tour", "dit": "La tour n'a pas de toit. Monte tant que tu tiens.", "kind": "floor", "n": 10, "jade": 200, "panel": "royaume"},
 	{"text": "Renaître une fois", "dit": "Revenir au début n'est pas perdre : les braises restent.", "kind": "birth", "n": 1, "jade": 400, "panel": "renaissance"},
+	{"text": "Réussir un défi", "dit": "Renaître les mains liées rend plus fort pour toujours.", "kind": "defi", "n": 1, "jade": 500, "panel": "defis"},
 	{"text": "Atteindre l'étape 100", "kind": "stage", "n": 100, "jade": 500, "panel": ""},
 	{"text": "Gravir 50 étages de la tour", "kind": "floor", "n": 50, "jade": 500, "panel": "royaume"},
 ]
@@ -263,6 +326,9 @@ const MISSIONS := {
 	"draw": {"text": "Faire %d invocations", "n": 20, "icon": "ic_invocation"},
 	"trial": {"text": "Réussir %d épreuves", "n": 3, "icon": "ic_royaume"},
 	"floor": {"text": "Gravir %d étages de la tour", "n": 5, "icon": "ic_tour"},
+	"elite": {"text": "Vaincre %d élites", "n": 10, "icon": "ic_colosse"},
+	"coffre": {"text": "Ouvrir %d coffres", "n": 5, "icon": "coffre"},
+	"expe": {"text": "Envoyer %d expéditions", "n": 2, "icon": "ic_expeditions"},
 }
 const MISSIONS_DAY := 5
 const MISSION_JADE := 40
@@ -280,6 +346,12 @@ const FEATS := {
 	"cast": {"text": "Lancer %s pouvoirs", "goals": [50, 500, 2500, 10000], "icon": "ic_techniques"},
 	"sign": {"text": "Lancer %s fois un pouvoir propre", "goals": [10, 100, 500], "icon": "ic_tenues"},
 	"draw": {"text": "Faire %s invocations", "goals": [50, 200, 1000], "icon": "ic_invocation"},
+	"elite": {"text": "Vaincre %s élites", "goals": [10, 50, 200, 1000], "icon": "ic_colosse"},
+	"coffre": {"text": "Ouvrir %s coffres", "goals": [5, 25, 100, 400], "icon": "coffre"},
+	"expe": {"text": "Envoyer %s expéditions", "goals": [3, 15, 50, 150], "icon": "ic_expeditions"},
+	"rune": {"text": "Trouver %s runes différentes", "goals": [3, 6, 9, 12], "icon": "ic_runes", "fin": true},
+	"colosse": {"text": "Briser %s barres du colosse en un combat", "goals": [3, 6, 10, 20, 40], "icon": "ic_colosse"},
+	"defi": {"text": "Réussir %s défis", "goals": [1, 3, 5, 10, 25], "icon": "ic_defis"},
 	"spell": {"text": "Connaître %s pouvoirs", "goals": [6, 10, 15, 21], "icon": "tome", "fin": true},
 	"skin": {"text": "Posséder %s personnages", "goals": [3, 6, 10, 15, 21], "icon": "ic_heros", "fin": true},
 }

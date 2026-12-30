@@ -31,7 +31,21 @@ var skins := {"voyage": 1}           ## tenue : niveau
 var skin := "voyage"
 var skills := {}                     ## id : {"l": niveau, "n": exemplaires}
 var auto := true
-var loadout := ["feu", "foudre", "lune", "eau", "lames", "ombre"]     ## les six pouvoirs équipés, "" pour une case vide
+var teams := [["feu", "foudre", "lune", "eau", "lames", "ombre"], ["feu", "foudre", "lune", "eau", "lames", "ombre"], ["feu", "foudre", "lune", "eau", "lames", "ombre"]]     ## trois équipes de six pouvoirs, "" pour une case vide
+var team := 0
+var team_boss := -1                  ## équipe appelée devant les gardiens, -1 : la même
+var guard := false                   ## un gardien est là
+var loadout: Array:                  ## les six pouvoirs de l'équipe qui joue
+	get: return teams[active_team()]
+	set(v): teams[active_team()] = v
+var runes := {}                      ## id : {"l": niveau, "n": exemplaires en trop}
+var socket := ["", "", "", "", "", ""]
+var expe := []                       ## départs en cours : {"d": lieu, "s": personnage, "t": heure du retour}
+var colosse := {"week": 0, "bars": 0, "record": 0}
+var bars := 0                        ## barres brisées dans le combat en cours
+var defi := ""                       ## défi en cours
+var defis := {"classe": 0, "muet": 0, "oubli": 0, "nu": 0, "verre": 0}     ## niveaux réussis
+var won_defi := ""                   ## défi réussi à l'instant, à annoncer
 var peak := 1                        ## plus haute étape, renaissances comprises : ce qui est débloqué le reste
 var peak_level := 1
 var peak_rank := 0
@@ -40,12 +54,12 @@ var braises := 0
 var births := 0
 var perks := {"atk": 0, "hp": 0, "or": 0, "xp": 0, "elan": 0}
 var talents := {}                    ## "branche_case" : points placés
-var today := {"kill": 0, "boss": 0, "cast": 0, "sign": 0, "buy": 0, "draw": 0, "trial": 0, "floor": 0}
-var today_done := {"kill": false, "boss": false, "cast": false, "sign": false, "buy": false, "draw": false, "trial": false, "floor": false, "all": false}
+var today := {"kill": 0, "boss": 0, "cast": 0, "sign": 0, "buy": 0, "draw": 0, "trial": 0, "floor": 0, "elite": 0, "coffre": 0, "expe": 0}
+var today_done := {"kill": false, "boss": false, "cast": false, "sign": false, "buy": false, "draw": false, "trial": false, "floor": false, "elite": false, "coffre": false, "expe": false, "all": false}
 var feats := {}                      ## succès : palier déjà reçu
 var quest := 0
 var quest_kills := 0
-var stats := {"kill": 0, "boss": 0, "draw_gear": 0, "draw_skill": 0, "trial": 0, "cast": 0, "sign": 0, "buy": 0, "draw": 0}
+var stats := {"kill": 0, "boss": 0, "draw_gear": 0, "draw_skill": 0, "trial": 0, "cast": 0, "sign": 0, "buy": 0, "draw": 0, "elite": 0, "coffre": 0, "expe": 0}
 var blessings := {}                  ## id : fin de l'effet (heure Unix)
 var day := ""
 var day_index := 0
@@ -56,9 +70,13 @@ var trial := ""                      ## épreuve en cours
 var options := {"chiffres": true, "secousses": true, "discrets": false, "chibi": false, "eco": false, "vibrations": true, "musique": 2, "bruits": 2}
 var offline := {}                    ## gains à annoncer au démarrage
 var _t := 0.0
+var _new := {}                       ## partie neuve, pour repartir de zéro avant de lire une copie
 
 
 func _ready() -> void:
+	for k: String in KEYS:
+		var v: Variant = get(k)
+		_new[k] = v.duplicate(true) if v is Dictionary or v is Array else v
 	load_game()
 	new_day()
 	apply_options()
@@ -84,23 +102,25 @@ func now() -> float: return Time.get_unix_time_from_system()
 func fight_stage() -> int:
 	if trial == "":
 		return stage
+	if trial == "colosse":
+		return 5 * (bars + 1)
 	return int(trial_level.tour) + Data.TOWER if trial == "tour" else 1 + int(trial_level[trial]) * 2
 
 
 func power_l() -> float: return rank * Big.of(Data.RANK_POWER) + Big.of(1.0 + 0.02 * (level - 1))
-func attack_l() -> float: return 1.0 + _trained_l("atk") + power_l() + perk_l("atk") + Big.of((1.0 + gear_bonus("arme")) * (1.0 + boost("atk")) * (1.5 if blessed("b_atk") else 1.0))
-func hp_l() -> float: return 2.0 + _trained_l("hp") + power_l() + perk_l("hp") + Big.of((1.0 + gear_bonus("habit")) * (1.0 + boost("hp")))
+func attack_l() -> float: return 1.0 + _trained_l("atk") + power_l() + perk_l("atk") + defi_l("atk") + Big.of((1.0 + gear_bonus("arme")) * (1.0 + boost("atk")) * (1.5 if blessed("b_atk") else 1.0))
+func hp_l() -> float: return (1.0 if defi == "verre" else 2.0) + defi_l("hp") + _trained_l("hp") + power_l() + perk_l("hp") + Big.of((1.0 + gear_bonus("habit")) * (1.0 + boost("hp")))
 func attack_speed() -> float: return 1.5 * (1.0 + 0.04 * levels.spd) * Data.WEAPONS[weapon].speed * (1.0 + boost("spd"))
 func crit_chance() -> float: return minf(1.0, 0.10 + 0.004 * levels.crit + boost("crit"))
 func crit_power() -> float: return 2.0 + 0.02 * levels.crit + boost("critp")
 func recovery() -> float: return 0.03 + 0.001 * levels.rec + boost("rec")
-func gold_l() -> float: return Big.of((1.0 + gear_bonus("pendentif")) * (1.0 + boost("or")) * (2.0 if blessed("b_or") else 1.0)) + perk_l("or")
+func gold_l() -> float: return Big.of((1.0 + gear_bonus("pendentif")) * (1.0 + boost("or")) * (2.0 if blessed("b_or") else 1.0)) + perk_l("or") + defi_l("or")
 func foe_hp_l() -> float: return Big.of(28.0) + (fight_stage() - 1) * Big.of(Data.FOE_HP)
 func foe_atk_l() -> float: return Big.of(3.0) + (fight_stage() - 1) * Big.of(Data.FOE_ATK)
 func foe_gold_l() -> float: return Big.of(6.0) + gold_l() + (fight_stage() - 1) * Big.of(Data.FOE_GOLD)
-func foe_xp() -> float: return (1.0 + 0.2 * fight_stage()) * (1.0 + boost("xp")) * (1.0 + Data.PERKS.xp.mul * int(perks.xp)) * (2.0 if blessed("b_xp") else 1.0)
+func foe_xp() -> float: return (1.0 + 0.2 * fight_stage()) * (1.0 + boost("xp")) * (1.0 + Data.PERKS.xp.mul * int(perks.xp)) * Big.val(defi_l("xp")) * (2.0 if blessed("b_xp") else 1.0)
 func skill_level(id: String) -> int: return skills[id].l if skills.has(id) else 1
-func skill_mult(id: String) -> float: return (1.0 + 0.15 * (skill_level(id) - 1)) * (1.0 + boost("tech"))
+func skill_mult(id: String) -> float: return Big.val(defi_l("tech")) * (1.0 + 0.15 * (skill_level(id) - 1)) * (1.0 + boost("tech"))
 func might_l() -> float: return Big.add(attack_l() + Big.of(8.0 * attack_speed()), hp_l())
 func xp_need() -> float: return floorf(8.0 * pow(level, 1.35) + 6.0)
 func perk_l(id: String) -> float: return int(perks[id]) * Big.of(Data.PERKS[id].mul)
@@ -112,13 +132,33 @@ func known() -> Array: return Data.SPELLS.keys().filter(spell_unlocked)
 func cooldown(id: String) -> float: return Data.SPELLS[id].cd * maxf(0.4, 1.0 - boost("cd"))
 func signature_cd() -> float: return Data.SIGNATURE_CD * maxf(0.4, 1.0 - boost("cd"))
 ## Le pouvoir propre grandit avec le niveau du personnage.
-func signature_mult() -> float: return (1.0 + 0.1 * (int(skins.get(skin, 1)) - 1)) * (1.0 + boost("tech")) * (1.0 + boost("sign"))
+func signature_mult() -> float: return Big.val(defi_l("tech")) * (1.0 + 0.1 * (int(skins.get(skin, 1)) - 1)) * (1.0 + boost("tech")) * (1.0 + boost("sign"))
+
+
+## Un pouvoir connu et permis par le défi en cours.
+func usable(id: String) -> bool:
+	if not spell_unlocked(id) or defi == "muet":
+		return false
+	if defi == "classe":
+		for o: String in loadout:
+			if spell_unlocked(o):
+				return Data.SPELLS[o].cl == Data.SPELLS[id].cl
+	return true
+
+
+# --- équipes ---
+func active_team() -> int: return team_boss if guard and team_boss >= 0 else team
+
+
+func use_team(i: int) -> void:
+	team = clampi(i, 0, teams.size() - 1)
+	changed.emit()
 
 
 func class_count(cl: String) -> int:
 	var n := 0
 	for id: String in loadout:
-		n += int(id != "" and Data.SPELLS[id].cl == cl and spell_unlocked(id))
+		n += int(id != "" and Data.SPELLS[id].cl == cl and usable(id))
 	return n
 
 
@@ -195,7 +235,7 @@ func braises_spent() -> int:
 	return n
 
 
-func start_stage() -> int: return clampi(1 + int(Data.PERKS.elan.mul) * int(perks.elan), 1, maxi(1, int(peak * 0.6)))
+func start_stage() -> int: return 1 if defi != "" else clampi(1 + int(Data.PERKS.elan.mul) * int(perks.elan), 1, maxi(1, int(peak * 0.6)))
 
 
 func buy_perk(id: String) -> bool:
@@ -230,6 +270,191 @@ func be_reborn() -> int:
 	return b
 
 
+# --- défis ---
+func defi_goal(id: String) -> int: return 50 + 15 * int(defis[id])
+func defi_open() -> bool: return births > 0
+
+
+## Bonus définitifs gagnés aux défis sur la clé k.
+func defi_l(k: String) -> float:
+	var l := 0.0
+	for id: String in Data.DEFIS:
+		if Data.DEFIS[id].k == k:
+			l += int(defis[id]) * Big.of(Data.DEFIS[id].mul)
+	return l
+
+
+## Renaît sous contrainte. Renvoie les braises gagnées, 0 si c'est refusé.
+func start_defi(id: String) -> int:
+	if defi != "" or not defi_open() or not can_be_reborn() or trial != "" or int(defis[id]) >= Data.DEFI_MAX:
+		return 0
+	defi = id
+	return be_reborn()
+
+
+func quit_defi() -> void:
+	defi = ""
+	changed.emit()
+
+
+# --- runes ---
+func rune_open(i: int) -> bool: return peak >= Data.SOCKETS[i]
+func rune_level(id: String) -> int: return int(runes[id].l) if runes.has(id) else 0
+func rune_need(id: String) -> int: return rune_level(id) + 1
+func rune_value(id: String, l: int) -> float: return Data.RUNES[id].v + Data.RUNES[id].p * (maxi(1, l) - 1)
+func runes_ready() -> bool: return runes.keys().any(func(id: String) -> bool: return can_carve(id)) or socket.find("") in range(Data.SOCKETS.filter(func(s: int) -> bool: return peak >= s).size()) and runes.keys().any(func(id: String) -> bool: return not socket.has(id))
+
+
+## Force d'une rune posée, 0 si elle n'agit pas.
+func rune(id: String) -> float:
+	var i := socket.find(id)
+	return rune_value(id, rune_level(id)) if i >= 0 and defi != "nu" and rune_open(i) else 0.0
+
+
+func rune_text(id: String, l: int) -> String:
+	var v := rune_value(id, l) * (100.0 if Data.RUNES[id].u == "%" else 1.0)
+	var t := (str(roundi(v)) if absf(v - roundf(v)) < 0.001 else ("%.2f" % v).trim_suffix("0")).replace(".", ",")
+	return Data.RUNES[id].desc % (t + " %" if Data.RUNES[id].u == "%" else t)
+
+
+## Pose une rune ; déjà posée ailleurs, elle change de place avec celle qui s'y trouve.
+func set_rune(id: String, i: int) -> bool:
+	if not runes.has(id) or i < 0 or i >= socket.size() or not rune_open(i):
+		return false
+	var old := socket.find(id)
+	if old >= 0:
+		socket[old] = socket[i]
+	socket[i] = id
+	changed.emit()
+	return true
+
+
+func drop_rune(id: String) -> void:
+	if socket.has(id):
+		socket[socket.find(id)] = ""
+		changed.emit()
+
+
+func can_carve(id: String) -> bool: return runes.has(id) and rune_level(id) < Data.RUNE_MAX and int(runes[id].n) >= rune_need(id)
+
+
+func carve(id: String) -> bool:
+	if not can_carve(id):
+		return false
+	runes[id].n -= rune_need(id)
+	runes[id].l += 1
+	changed.emit()
+	return true
+
+
+# --- butin commun aux coffres, aux expéditions et au colosse ---
+## Verse n unités et renvoie ce qu'on en dit.
+func gift(kind: String, n: float) -> String:
+	var t := ""
+	match kind:
+		"or":
+			var l := foe_gold_l() + Big.of(n)
+			purse = Big.add(purse, l)
+			t = "Or +%s" % Big.text(l)
+		"jade":
+			jade += roundf(n)
+			t = "Jade +%d" % roundi(n)
+		"braise":
+			braises += maxi(1, roundi(n))
+			t = "Braises +%d" % maxi(1, roundi(n))
+		"rune":
+			var names := []
+			for i in maxi(1, roundi(n)):
+				var id: String = Data.RUNES.keys().pick_random()
+				_gain(runes, id)
+				if not names.has(Data.RUNES[id].name):
+					names.append(Data.RUNES[id].name)
+			t = "Rune : %s" % names[0] if maxi(1, roundi(n)) == 1 else "Runes +%d" % roundi(n)
+		"objet":
+			var o := odds(draw_level("gear"))
+			for i in maxi(1, roundi(n)):
+				_gain(gear, "%s_%d" % [Data.GEAR.keys().pick_random(), _roll(o)])
+			t = "Équipement +%d" % maxi(1, roundi(n))
+	changed.emit()
+	return t
+
+
+## Contenu d'un coffre : [icône, texte]. double : touché à temps.
+func open_chest(double: bool) -> Array:
+	var kinds := ["or", "or", "jade", "objet"] + (["rune"] if rune_open(0) else [])
+	var k: String = kinds.pick_random()
+	count("coffre")
+	return [k, gift(k, {"or": 40.0, "jade": 6.0, "objet": 2.0, "rune": 1.0}[k] * (2.0 if double else 1.0))]
+
+
+# --- expéditions ---
+func expe_slots() -> int: return Data.EXPE_SLOTS.filter(func(s: int) -> bool: return peak >= s).size()
+func away(id: String) -> bool: return expe.any(func(e: Dictionary) -> bool: return e.s == id)
+func expe_left(i: int) -> float: return maxf(0.0, float(expe[i].t) - now())
+func expe_likes(d: String, id: String) -> bool: return Data.EXPEDITIONS[d].aime.any(func(k: String) -> bool: return Data.SKINS[id].boost.has(k))
+func expe_free() -> Array: return skins.keys().filter(func(id: String) -> bool: return id != skin and not away(id))
+
+
+## Quantité rapportée par ce personnage.
+func expe_gain(d: String, id: String) -> float:
+	var n: float = Data.EXPEDITIONS[d].n * (1.0 + 0.1 * (int(skins.get(id, 1)) - 1)) * (1.5 if expe_likes(d, id) else 1.0)
+	return n * (1.0 + peak / 60.0) if d == "cratere" else n
+
+
+func send(d: String, id: String) -> bool:
+	if expe.size() >= expe_slots() or not expe_free().has(id) or peak < Data.EXPEDITIONS[d].stage:
+		return false
+	expe.append({"d": d, "s": id, "t": now() + Data.EXPEDITIONS[d].h * 3600.0})
+	count("expe")
+	changed.emit()
+	save_game()
+	return true
+
+
+## Encaisse un retour : [sorte, texte], vide si l'on revient trop tôt.
+func welcome(i: int) -> Array:
+	if i < 0 or i >= expe.size() or expe_left(i) > 0.0:
+		return []
+	var e: Dictionary = expe.pop_at(i)
+	var k: String = Data.EXPEDITIONS[e.d].kind
+	var r := [k, gift(k, floorf(expe_gain(e.d, e.s) + 0.001))]
+	save_game()
+	return r
+
+
+## Rappelle un personnage avant l'heure, sans butin.
+func recall(i: int) -> void:
+	if i >= 0 and i < expe.size():
+		expe.remove_at(i)
+		changed.emit()
+
+
+# --- colosse de la semaine ---
+func week() -> int: return int((Time.get_unix_time_from_datetime_string(Time.get_date_string_from_system()) / 86400 + 3) / 7)
+func colosse_kind() -> String: return Data.COLOSSES[week() % Data.COLOSSES.size()]
+func colosse_fear() -> String: return Data.CLASSES.keys()[week() % Data.CLASSES.size()]
+
+
+## Fin du combat : seules les barres nouvelles de la semaine paient.
+func end_colosse() -> Dictionary:
+	var old := int(colosse.bars)
+	var r := {"bars": bars, "best": bars > int(colosse.record), "jade": 0, "rune": 0, "braise": 0}
+	if bars > old:
+		r.jade = (bars - old) * Data.COLOSSE_JADE
+		r.rune = bars / 5 - old / 5
+		r.braise = (bars / 10 - old / 10) * 2
+		colosse.bars = bars
+		colosse.record = maxi(int(colosse.record), bars)
+		for k: String in ["jade", "rune", "braise"]:
+			if r[k] > 0:
+				gift(k, r[k])
+	bars = 0
+	trial = ""
+	changed.emit()
+	save_game()
+	return r
+
+
 ## Attaque et vie : +5 % par niveau, et un palier x2 tous les 25 niveaux.
 func _trained_l(id: String) -> float: return levels[id] * Big.of(1.05) + int(levels[id] / Data.STEP) * Big.of(2.0)
 func next_step(id: String) -> int: return (int(levels[id] / Data.STEP) + 1) * Data.STEP
@@ -253,6 +478,8 @@ func gear_value(slot: String, r: int) -> float:
 ## Pièce portée : effet entier. Pièces possédées : 12 % de leur effet.
 func gear_bonus(slot: String) -> float:
 	var b := 0.0
+	if defi == "nu":
+		return b
 	for r in 6:
 		b += gear_value(slot, r) * (1.0 if worn[slot] == r else 0.12)
 	return b
@@ -276,7 +503,7 @@ func boost(k: String) -> float:
 	var b := 0.0
 	for id: String in skins:
 		b += skin_value(id, k) * (1.0 if id == skin else 0.2)
-	for id: String in talents:
+	for id: String in talents if defi != "oubli" else {}:
 		var n := talent_node(id)
 		if n.k == k:
 			b += n.v * int(talents[id])
@@ -319,7 +546,7 @@ func take_skin(id: String) -> bool:
 
 
 func wear_skin(id: String) -> void:
-	if skins.has(id):
+	if skins.has(id) and not away(id):
 		skin = id
 		changed.emit()
 
@@ -446,13 +673,7 @@ func summon(kind: String, n: int) -> Array:
 	var pool := known()
 	for i in n:
 		if kind == "gear":
-			var o := odds(draw_level(kind))
-			var x := randf()
-			var r := 0
-			while r < 5 and x > o[r]:
-				x -= o[r]
-				r += 1
-			got.append("%s_%d" % [Data.GEAR.keys().pick_random(), r])
+			got.append("%s_%d" % [Data.GEAR.keys().pick_random(), _roll(odds(draw_level(kind)))])
 			_gain(gear, got[-1])
 		else:
 			got.append(pool.pick_random())
@@ -460,6 +681,15 @@ func summon(kind: String, n: int) -> Array:
 		stats["draw_" + kind] += 1
 	changed.emit()
 	return got
+
+
+func _roll(o: Array) -> int:
+	var x := randf()
+	var r := 0
+	while r < 5 and x > o[r]:
+		x -= o[r]
+		r += 1
+	return r
 
 
 func _gain(d: Dictionary, k: String, first := 0) -> void:
@@ -541,11 +771,15 @@ func quest_progress() -> int:
 		"classe": return Data.CLASSES.keys().map(class_count).max()
 		"floor": return int(trial_level.tour) - 1
 		"birth": return births
+		"rune": return socket.filter(func(s: String) -> bool: return s != "").size()
+		"colosse": return int(colosse.record)
+		"defi": return _sum(defis)
 		"worn": return int(worn.arme >= 0)
 		"skin": return skins.size()
 	return int(stats[quest_def().kind])
 
 
+func _sum(d: Dictionary) -> int: return d.values().reduce(func(a: int, b: int) -> int: return a + int(b), 0)
 func quest_done() -> bool: return quest_progress() >= int(quest_def().n)
 
 
@@ -561,6 +795,9 @@ func claim_quest() -> int:
 
 func new_day() -> void:
 	var d := Time.get_date_string_from_system()
+	if int(colosse.week) != week():
+		colosse.week = week()
+		colosse.bars = 0
 	if d != day:
 		day = d
 		day_taken = false
@@ -613,6 +850,9 @@ func feat_value(id: String) -> int:
 		"rank": return peak_rank
 		"floor": return int(trial_level.tour) - 1
 		"birth": return births
+		"rune": return runes.size()
+		"colosse": return int(colosse.record)
+		"defi": return _sum(defis)
 		"spell": return known().size()
 		"skin": return skins.size()
 	return int(stats.get(id, 0))
@@ -675,6 +915,10 @@ func next_stage() -> void:
 	if fresh:
 		peak = best
 		jade += 10
+	if defi != "" and best >= defi_goal(defi):
+		defis[defi] += 1
+		won_defi = defi
+		defi = ""
 	kills = 0
 	farming = false
 	stage_changed.emit()
@@ -691,7 +935,7 @@ func travel(s: int) -> void:
 
 
 ## Une épreuve se paie d'une entrée ; la tour est toujours ouverte.
-func can_enter(id: String) -> bool: return id == "tour" or int(tries[id]) > 0
+func can_enter(id: String) -> bool: return id in ["tour", "colosse"] or int(tries[id]) > 0
 
 
 ## Ce que rapporte l'étage f : [jade, braises].
@@ -733,29 +977,108 @@ func apply_options() -> void:
 
 
 # --- sauvegarde : fichier temporaire puis renommage, pour survivre à une coupure ---
-const KEYS := ["purse", "best_hit", "skins", "skin", "jade", "stage", "best", "farming", "weapon", "levels", "level", "xp", "rank", "gear", "worn", "skills", "auto", "quest", "quest_kills", "stats", "blessings", "day", "day_index", "day_taken", "tries", "trial_level", "options", "loadout", "peak", "peak_level", "peak_rank", "braises", "births", "perks", "talents", "today", "today_done", "feats"]
+const KEYS := ["purse", "best_hit", "skins", "skin", "jade", "stage", "best", "farming", "weapon", "levels", "level", "xp", "rank", "gear", "worn", "skills", "auto", "quest", "quest_kills", "stats", "blessings", "day", "day_index", "day_taken", "tries", "trial_level", "options", "teams", "team", "team_boss", "runes", "socket", "expe", "colosse", "defi", "defis", "peak", "peak_level", "peak_rank", "braises", "births", "perks", "talents", "today", "today_done", "feats"]
 
 
 func save_game() -> void:
 	if not save_enabled:
 		return
-	var f := FileAccess.open(SAVE + ".tmp", FileAccess.WRITE)
-	if f == null:
-		return
-	var d := {"v": 4, "time": now()}
+	_write(SAVE, JSON.stringify(_state()))
+
+
+func _state() -> Dictionary:
+	var d := {"v": 5, "time": now()}
 	for k: String in KEYS:
 		d[k] = get(k)
-	f.store_string(JSON.stringify(d))
+	return d
+
+
+func _write(path: String, t: String) -> void:
+	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(t)
 	f.close()
-	DirAccess.rename_absolute(SAVE + ".tmp", SAVE)
+	DirAccess.rename_absolute(path + ".tmp", path)
+
+
+# --- copie de la partie : un code à garder ailleurs ou à porter sur un autre appareil ---
+const CODE := "LN1"
+const BEFORE := "user://sauvegarde_avant.json"     ## la partie remplacée par une copie
+
+
+func to_code() -> String:
+	var raw := JSON.stringify(_state()).to_utf8_buffer()
+	var t := Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_DEFLATE))
+	return "%s.%s.%s" % [CODE, t, t.md5_text().left(8)]
+
+
+## Lit un code sans rien changer : la partie qu'il contient, ou un dictionnaire vide.
+func from_code(t: String) -> Dictionary:
+	for c: String in [" ", "\n", "\r", "\t"]:
+		t = t.replace(c, "")
+	var p := t.split(".")
+	if p.size() != 3 or p[0] != CODE or p[1].length() > 400_000 or p[1].md5_text().left(8) != p[2]:
+		return {}
+	var raw := Marshalls.base64_to_raw(p[1]).decompress_dynamic(4_000_000, FileAccess.COMPRESSION_DEFLATE)
+	var j := JSON.new()
+	if raw.is_empty() or j.parse(raw.get_string_from_utf8()) != OK or not j.data is Dictionary or not j.data.has("stage"):
+		return {}
+	return j.data
+
+
+## Remplace la partie ; l'ancienne reste dans BEFORE.
+func replace_with(d: Dictionary) -> void:
+	_write(BEFORE, JSON.stringify(_state()))
+	_restart(d)
+
+
+func has_before() -> bool: return FileAccess.file_exists(BEFORE)
+
+
+func take_back() -> void:
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(BEFORE)) if has_before() else null
+	if d is Dictionary:
+		DirAccess.remove_absolute(BEFORE)
+		_restart(d)
+
+
+func _restart(d: Dictionary) -> void:
+	for k: String in KEYS:
+		set(k, _new[k].duplicate(true) if _new[k] is Dictionary or _new[k] is Array else _new[k])
+	trial = ""
+	kills = 0
+	guard = false
+	d.time = now()                       # pas de gains d'absence à chaque collage
+	restore(d)
+	offline = {}
+	new_day()
+	apply_options()
+	save_game()
 
 
 func load_game() -> void:
 	if not FileAccess.file_exists(SAVE):
 		return
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
-	if not d is Dictionary:
-		return
+	if d is Dictionary:
+		restore(d)
+
+
+## Une liste de n clés connues de « book », chacune une seule fois, "" pour le reste.
+func _slots(v: Variant, book: Dictionary, n: int) -> Array:
+	var l := []
+	for i in n:
+		var id := str(v[i]) if v is Array and i < v.size() else ""
+		l.append(id if book.has(id) and not l.has(id) else "")
+	return l
+
+
+## Relit une partie, en écartant tout ce qui n'a pas la bonne forme.
+func restore(d: Dictionary) -> void:
+	if d.has("loadout") and not d.has("teams"):      # avant la version 5 : une seule équipe
+		var one := _slots(d.loadout, Data.SPELLS, Data.SLOTS)
+		teams = [one, one.duplicate(), one.duplicate()]
 	for k: String in KEYS:
 		if not d.has(k):
 			continue
@@ -778,13 +1101,18 @@ func load_game() -> void:
 						feats[id] = maxi(0, int(v[id]))
 			elif v is Dictionary:
 				_merge(cur, v)
-		elif cur is Array:                   # les pouvoirs équipés : chacun une seule fois
-			if v is Array:
-				var l := []
-				for i in Data.SLOTS:
-					var id := str(v[i]) if i < v.size() else ""
-					l.append(id if Data.SPELLS.has(id) and not l.has(id) else "")
-				set(k, l)
+		elif cur is Array:
+			if not v is Array:
+				continue
+			match k:
+				"teams":
+					for i in teams.size():
+						if i < v.size():
+							teams[i] = _slots(v[i], Data.SPELLS, Data.SLOTS)
+				"socket":
+					socket = _slots(v, Data.RUNES, Data.SOCKETS.size())
+				"expe":
+					expe = v.filter(func(e: Variant) -> bool: return e is Dictionary and Data.EXPEDITIONS.has(e.get("d")) and Data.SKINS.has(e.get("s")) and (e.get("t") is float or e.get("t") is int)).slice(0, Data.EXPE_SLOTS.size())
 		elif cur is String:
 			set(k, str(v))
 		elif cur is bool:
@@ -806,7 +1134,32 @@ func load_game() -> void:
 	rank = maxi(0, rank)
 	if int(d.get("v", 1)) < 4:           # deux quêtes ajoutées au milieu de la liste
 		quest += int(quest >= 11) + int(quest >= 14)
+	if int(d.get("v", 1)) < 5:           # quatre autres : expédition, rune, colosse, défi
+		quest += int(quest >= 15) + int(quest >= 17) + int(quest >= 21) + int(quest >= 23)
 	quest = clampi(quest, 0, Data.QUESTS.size())
+	team = clampi(team, 0, teams.size() - 1)
+	team_boss = clampi(team_boss, -1, teams.size() - 1)
+	for i in socket.size():
+		if not runes.has(socket[i]):
+			socket[i] = ""
+	for id: String in runes.keys():
+		if not Data.RUNES.has(id):
+			runes.erase(id)
+			continue
+		runes[id].l = mini(int(runes[id].l), Data.RUNE_MAX)
+	var gone := [skin]                   # un départ par personnage, jamais celui qu'on joue
+	expe = expe.filter(func(e: Dictionary) -> bool:
+		if gone.has(e.s) or not skins.has(e.s):
+			return false
+		gone.append(e.s)
+		e.t = minf(float(e.t), now() + Data.EXPEDITIONS[e.d].h * 3600.0)
+		return true)
+	if not Data.DEFIS.has(defi):
+		defi = ""
+	for k: String in defis:
+		defis[k] = clampi(int(defis[k]), 0, Data.DEFI_MAX)
+	for k: String in colosse:
+		colosse[k] = maxi(0, int(colosse[k]))
 	peak = maxi(peak, best)
 	peak_level = maxi(peak_level, level)
 	peak_rank = maxi(peak_rank, rank)
@@ -825,16 +1178,16 @@ func load_game() -> void:
 		worn[k] = clampi(int(worn[k]), -1, 5)
 		if worn[k] >= 0 and not gear.has("%s_%d" % [k, worn[k]]):
 			worn[k] = -1
-	var away := clampf(now() - float(d.get("time", now())), 0.0, 8.0 * 3600.0)
-	if away > 120.0:
-		offline = {"time": away, "gold": Big.of(away * 0.2) + foe_gold_l(), "xp": away * 0.2 * foe_xp()}
+	var gap := clampf(now() - float(d.get("time", now())), 0.0, 8.0 * 3600.0)
+	if gap > 120.0:
+		offline = {"time": gap, "gold": Big.of(gap * 0.2) + foe_gold_l(), "xp": gap * 0.2 * foe_xp()}
 
 
 func _merge(cur: Dictionary, v: Dictionary) -> void:
 	var open: bool = cur.is_empty()          # gear, skills, blessings : clés libres mais vérifiées
 	for k: String in v:
 		if v[k] is Dictionary:
-			if (k in Data.SPELLS or _is_gear(k)) and v[k].has("l") and v[k].has("n"):
+			if (k in Data.SPELLS or k in Data.RUNES or _is_gear(k)) and v[k].has("l") and v[k].has("n"):
 				cur[k] = {"l": maxi(1, int(v[k].l)), "n": maxi(0, int(v[k].n))}
 		elif cur.has(k):
 			cur[k] = bool(v[k]) if cur[k] is bool else int(v[k])

@@ -5,6 +5,9 @@ uniform float amount = 0.0;
 uniform vec4 edge : source_color = vec4(1.0, 0.55, 0.15, 1.0);
 uniform float ink = 0.0;
 uniform float dissolve = 0.0;
+// élite : liseré d'un pixel et corps teinté
+uniform vec4 aura : source_color = vec4(1.0);
+uniform float elite = 0.0;
 
 varying float voile;
 
@@ -20,6 +23,15 @@ void fragment() {
 	float l = dot(c.rgb, vec3(0.35, 0.5, 0.15));
 	c.rgb = mix(c.rgb, flash.rgb * (0.35 + 1.1 * l), amount);
 	c.rgb = mix(c.rgb, vec3(0.035, 0.03, 0.05), ink);
+	if (elite > 0.0) {
+		float beat = 0.75 + 0.25 * sin(TIME * 7.0);
+		c.rgb = mix(c.rgb, aura.rgb * (0.25 + 1.1 * l), 0.38 * elite);
+		if (c.a < 0.5 && dissolve <= 0.0) {
+			vec2 e = TEXTURE_PIXEL_SIZE;
+			float m = max(max(texture(TEXTURE, UV + vec2(e.x, 0.0)).a, texture(TEXTURE, UV - vec2(e.x, 0.0)).a), max(texture(TEXTURE, UV + vec2(0.0, e.y)).a, texture(TEXTURE, UV - vec2(0.0, e.y)).a));
+			if (m > 0.5) c = vec4(aura.rgb * beat, 1.0);
+		}
+	}
 	if (dissolve > 0.0) {
 		if (n < dissolve) discard;
 		if (n < dissolve + 0.14) c.rgb = edge.rgb;

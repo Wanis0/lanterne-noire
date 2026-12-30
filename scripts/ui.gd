@@ -4,7 +4,7 @@ extends Control
 ## rubans, butin, bulle et flèche de la petite lanterne qui guide.
 
 const NAV := ["entrainement", "techniques", "equipement", "percee", "royaume", "quetes", "invocation"]
-const NAMES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "presence": "Présence", "carte": "Carte", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître"}
+const NAMES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "presence": "Présence", "carte": "Carte", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis"}
 const SLOT := 42.0
 
 var battle: Battle
@@ -47,7 +47,7 @@ var tex := {}
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	for n: String in ["or", "jade", "tome", "or_p", "jade_p", "tome_p", "pt_crane", "filet", "fleche", "horloge", "fermer", "auto", "anneau", "voile", "onde", "point", "sceau", "queue", "ruban_rouge", "pt_deplacer", "pt_repeter", "pt_avancer", "pt_menu", "case", "braise_p"]:
+	for n: String in ["or", "jade", "tome", "or_p", "jade_p", "tome_p", "pt_crane", "filet", "fleche", "horloge", "fermer", "auto", "anneau", "voile", "onde", "point", "sceau", "queue", "ruban_rouge", "pt_deplacer", "pt_repeter", "pt_avancer", "pt_menu", "case", "braise_p", "rune_p", "objet_p"]:
 		tex[n] = load("res://assets/ui/%s.png" % n)
 	for id: String in Data.SPELLS:
 		tex["spell_" + id] = load("res://assets/ui/spell_%s.png" % id)
@@ -90,6 +90,8 @@ func _ready() -> void:
 		if Game.trial == "tour":
 			if shows.is_empty():
 				_show("encre", "ÉTAGE %d" % Game.trial_level.tour, Data.ENEMIES[battle.boss.kind].name, "", 0.9)
+		elif Game.trial == "colosse":
+			_show("encre", "COLOSSE", Data.ENEMIES[battle.boss.kind].name, "", 1.5)
 		else:
 			_show("encre", "GARDIEN", Data.ENEMIES[battle.boss.kind].name, "", 1.5))
 	battle.floor_cleared.connect(func(f: int, g: Array) -> void:
@@ -99,6 +101,21 @@ func _ready() -> void:
 			Son.joue("victoire")
 			_loot("braise", "Braises +%d" % g[1])
 			_show("or", "Étage %d" % f, "+%d jade, +%d braises" % g, "", 1.8))
+	battle.chest_opened.connect(func(got: Array, touched: bool) -> void:
+		_loot(got[0], got[1])
+		band(("Touché à temps, double part ! " if touched else "") + got[1]))
+	battle.colosse_ended.connect(func(r: Dictionary) -> void:
+		var t := PackedStringArray()
+		for k: Array in [["jade", "jade"], ["rune", "rune"], ["braise", "braises"]]:
+			if r[k[0]] > 0:
+				t.append("+%d %s" % [r[k[0]], k[1]])
+				_loot(k[0], "%s +%d" % [(k[1] as String).capitalize(), r[k[0]]])
+		shows.clear()
+		if t.is_empty():
+			announce("%d barres" % r.bars, "Ta meilleure marque de la semaine reste %d" % Game.colosse.bars)
+		else:
+			Son.joue("victoire")
+			_show("or", "%s%d barres" % ["Record : " if r.best else "", r.bars], ", ".join(t), "", 3.0))
 	battle.signed.connect(func(id: String) -> void: cut = {"id": id, "t": 0.0})
 	battle.boss_ended.connect(func(won: bool) -> void:
 		if won:
@@ -106,6 +123,9 @@ func _ready() -> void:
 			_show("or", "Étape réussie", "Chapitre %d, étape %d" % [Data.chapter_of(Game.stage - 1) + 1, Game.stage - 1], "", 2.0)
 			if Game.fresh:
 				_loot("jade", "Jade +10")
+			if Game.won_defi != "":
+				reward("Défi réussi", "braise", Data.DEFIS[Game.won_defi].gain)
+				Game.won_defi = ""
 			for id: String in Data.UPGRADES:
 				if Game.fresh and Data.UPGRADES[id].stage == Game.stage:
 					_show("annonce", Data.UPGRADES[id].name, "Entraînement débloqué", "obj_" + Data.UPGRADES[id].icon, 2.6)
@@ -214,10 +234,12 @@ func _draw_banner() -> void:
 		var d := Data.ENEMIES[b.kind].name as String
 		if Game.trial == "tour":
 			d = "Étage %d, %s" % [Game.trial_level.tour, d]
+		elif Game.trial == "colosse":
+			d = "Barre %d, %s" % [Game.bars + 1, d]
 		Style.write(banner, Vector2(48, 23), d, "moyen", Color("ffb48a"), HORIZONTAL_ALIGNMENT_CENTER, 278.0)
 		Style.bar(banner, Rect2(48, 30, 278, 17), b.hp / b.hp_max, Color("e8383a"), 10)
 		Style.write(banner, Vector2(48, 42), "%s / %s" % [Big.text(b.unit + Big.of(maxf(0.0, b.hp))) if b.hp > 0.0 else "0", Big.text(b.unit + Big.of(b.hp_max))], "cerne", Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, 278.0)
-		var k := battle.boss_time / Data.BOSS_TIME
+		var k := battle.boss_time / battle.boss_max
 		Style.bar(banner, Rect2(74, 53, 214, 9), k, Color("4fc35a") if k > 0.3 else Color("ff7a2a"))
 		Style.write(banner, Vector2(292, 61), ("%.1f" % maxf(0.0, battle.boss_time)).replace(".", ","), "gras", Style.PALE if k > 0.3 else Style.ROUGE)
 		Style.put(banner, tex.pt_crane, Vector2(26, 34))
@@ -252,7 +274,7 @@ func _emblem(id: String, w: float, n: String) -> Button:
 
 func _build_side() -> void:
 	var i := 0
-	for id: String in ["presence", "missions", "talents", "heros", "tenues"]:
+	for id: String in ["presence", "missions", "talents", "expeditions", "tenues"]:
 		var b := _emblem(id, 50, "cerne")
 		b.position = Vector2(0, i * 54)
 		side.add_child(b)
@@ -323,12 +345,14 @@ func _draw_slot(s: Control, id: String) -> void:
 	if cd > 0.0:
 		Style.frame(s, tex.voile, 25, ceili(24.0 * cd / Game.cooldown(id)), Vector2(2, 2))
 		Style.write(s, Vector2(0, 26), ("%.1f" % cd).replace(".", ","), "moyen", Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, SLOT)
+	elif not Game.usable(id):
+		s.draw_rect(Rect2(2, 2, SLOT - 4, SLOT - 4), Color(Style.NUIT, 0.72))
 	elif not Game.auto and fmod(battle.clock, 0.6) < 0.4:
 		s.draw_rect(Rect2(1.5, 1.5, SLOT - 3, SLOT - 3), c, false, 1.0)
 	# un trait par pouvoir de la même classe, dès que le bonus est actif
 	var n: int = battle.classes.get(Data.SPELLS[id].cl, 0)
 	if n > 1:
-		for k in mini(n, 3):
+		for k in mini(n, 3) if Game.usable(id) else 0:
 			s.draw_rect(Rect2(SLOT / 2.0 - mini(n, 3) * 5.0 + k * 10.0 + 1.0, SLOT + 2.0, 8, 3), c)
 
 
@@ -416,9 +440,12 @@ func _process(dt: float) -> void:
 	for s: String in Game.worn:
 		forge = forge or Game.best_gear(s) != Game.worn[s]
 	dots = {"entrainement": Game.can_pay(Game.cost_l("atk")), "techniques": skill, "equipement": forge, "percee": Game.can_rank(), "royaume": Game.tries["or"] + Game.tries.jade > 0,
-		"quetes": Game.quest_done(), "invocation": Game.jade >= Data.DRAW_COST * 10, "presence": not Game.day_taken, "missions": Game.gifts(),
+		"quetes": Game.quest_done() or Game.gifts(), "invocation": Game.jade >= Data.DRAW_COST * 10, "presence": not Game.day_taken, "missions": Game.gifts(),
 		"talents": Game.talent_points() > 0, "renaissance": Data.PERKS.keys().any(func(k: String) -> bool: return Game.braises >= Game.perk_cost(k)),
-		"tenues": Data.SKINS.keys().any(Game.skin_ready)}
+		"tenues": Data.SKINS.keys().any(Game.skin_ready), "runes": Game.runes_ready(),
+		"expeditions": range(Game.expe.size()).any(func(i: int) -> bool: return Game.expe_left(i) <= 0.0) or (Game.expe.size() < Game.expe_slots() and not Game.expe_free().is_empty()), "colosse": int(Game.colosse.bars) == 0 and Game.peak > 10}
+	dots.royaume = dots.royaume or dots.expeditions or dots.colosse
+	dots.equipement = dots.equipement or dots.runes
 	for b in nav.get_children() + side.get_children():
 		b.queue_redraw()
 
@@ -466,6 +493,17 @@ func _loot(icon: String, t: String) -> void:
 	log_.append({"i": tex[icon + "_p"], "s": t, "t": 0.0})
 	if log_.size() > 4:
 		log_.pop_front()
+
+
+## Un toucher qu'aucun bouton n'a pris : peut-être un coffre.
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and popup == null and sheet.won == null:
+		battle.tap(e.position)
+
+
+## La partie vient d'être remplacée : tout l'écran est refait.
+func restart() -> void:
+	get_tree().reload_current_scene()
 
 
 func _input(e: InputEvent) -> void:

@@ -2,9 +2,9 @@ class_name Drawer
 extends PanelContainer
 ## Panneau en pixels, onglets en haut : entraînement, techniques, équipement, percée, royaume, registre, invocation...
 
-const GROUPS := [["entrainement", "techniques", "talents", "percee", "renaissance"], ["equipement", "tenues", "heros", "invocation"], ["quetes", "missions", "royaume", "presence", "carte"]]
+const GROUPS := [["entrainement", "techniques", "talents", "percee", "renaissance"], ["equipement", "runes", "tenues", "heros", "invocation"], ["quetes", "missions", "presence", "carte"], ["royaume", "expeditions", "colosse", "defis"]]
 const HEAD := 36.0
-const TITLES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invocation", "heros": "Armes", "tenues": "Persos", "presence": "Présence", "carte": "Carte", "reglages": "Réglages", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "absence": "Pendant ton absence"}
+const TITLES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équiper", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "presence": "Présence", "carte": "Carte", "reglages": "Réglages", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis", "absence": "Pendant ton absence"}
 
 var ui: Ui
 var current := ""
@@ -23,6 +23,12 @@ var place := 0                       ## case de pouvoir choisie
 var spell := "feu"                   ## pouvoir regardé
 var node := "0_0"                    ## talent regardé
 var wiping := false
+var stone := "echo"                  ## rune regardée
+var hole := 0                        ## place de rune choisie
+var trip := "marche"                 ## expédition préparée
+var envoy := ""                      ## personnage choisi pour partir
+var trying := ""                     ## défi à confirmer
+var copy := {}                       ## partie lue dans le presse-papiers, à confirmer
 
 
 func _ready() -> void:
@@ -66,6 +72,8 @@ func open(id: String) -> void:
 	Son.joue("ouvrir")
 	current = id
 	wiping = false
+	trying = ""
+	copy = {}
 	visible = true
 	rebuild()
 	scroll.scroll_vertical = 0
@@ -87,7 +95,7 @@ func layout(s: Vector2) -> Rect2:
 		size = Vector2(384, clampf(body.get_combined_minimum_size().y + (98.0 if extra.visible else 58.0), 180.0, s.y - 24))
 		position = Vector2(s.x - ui.inset.size.x - 396, 12)
 		return Rect2(0, 30, s.x - (396 if current != "" else 0), s.y - 90)
-	var h := clampf(body.get_combined_minimum_size().y + (98.0 if extra.visible else 58.0), 150.0, minf(384.0, s.y * 0.47))
+	var h := clampf(body.get_combined_minimum_size().y + (98.0 if extra.visible else 58.0), 150.0, minf(424.0 if current in ["techniques", "runes", "expeditions"] else 384.0, s.y * (0.52 if current in ["techniques", "runes", "expeditions"] else 0.47)))
 	size = Vector2(s.x - 8, h)
 	position = Vector2(4, ui.nav.position.y - h - 2)
 	return Rect2(0, t, s.x, position.y - t) if current != "" else Rect2(0, 0, s.x, s.y - 60.0)
@@ -230,6 +238,19 @@ func aim(i: int) -> void:
 
 
 func _techniques() -> void:
+	for i in 3:
+		var b := Style.button("Équipe %s" % ["I", "II", "III"][i], func() -> void:
+			Game.use_team(i)
+			place = 0
+			rebuild(), "actif" if Game.team == i else "sombre", "cerne")
+		b.custom_minimum_size = Vector2(70, 28)
+		extra.add_child(b)
+	var g_ := Style.button("Gardiens : %s" % ["comme avant", "équipe I", "équipe II", "équipe III"][Game.team_boss + 1], func() -> void:
+		Game.team_boss = -1 if Game.team_boss == 2 else Game.team_boss + 1
+		Game.changed.emit()
+		rebuild(), "actif" if Game.team_boss >= 0 else "sombre", "cerne")
+	g_.custom_minimum_size = Vector2(140, 28)
+	extra.add_child(g_)
 	var top := Style.row(6)
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
 	for i in Data.SLOTS:
@@ -486,6 +507,267 @@ func _equipement() -> void:
 		u.custom_minimum_size = Vector2(80, 40)
 		row.add_child(u)
 	_add(Style.card(row))
+
+
+# ---------------------------------------------------------------- runes
+func _runes() -> void:
+	var top := Style.row(4)
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	for i in Data.SOCKETS.size():
+		var b := Style.touch(Vector2(56, 60), func() -> void:
+			hole = i
+			if Game.socket[i] != "":
+				stone = Game.socket[i]
+			rebuild())
+		b.draw.connect(func() -> void:
+			var id: String = Game.socket[i]
+			b.draw_style_box(Style.box("cadre_4" if hole == i else "case", Vector2.ZERO, 6 if hole == i else 5) if Game.rune_open(i) else Style.box("p_verrou"), Rect2(6, 0, 44, 44))
+			if not Game.rune_open(i):
+				Style.write(b, Vector2(0, 26), "Ét. %d" % Data.SOCKETS[i], "texte", Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, 56.0)
+			elif id != "":
+				Style.put(b, load("res://assets/ui/rune_%s.png" % id), Vector2(28, 22))
+			Style.write(b, Vector2(0, 56), Data.GEAR.values()[i / 2].name, "texte", Style.GRIS, HORIZONTAL_ALIGNMENT_CENTER, 56.0))
+		top.add_child(b)
+	_add(top)
+	var g := GridContainer.new()
+	g.columns = 6
+	g.size_flags_horizontal = SIZE_SHRINK_CENTER
+	g.add_theme_constant_override("h_separation", 4)
+	g.add_theme_constant_override("v_separation", 2)
+	for id: String in Data.RUNES:
+		var have := Game.runes.has(id)
+		var ic: Texture2D = load("res://assets/ui/rune_%s.png" % id)
+		var b := Style.touch(Vector2(56, 52), func() -> void:
+			stone = id
+			rebuild())
+		b.draw.connect(func() -> void:
+			var on := Game.socket.has(id)
+			if on:
+				b.draw_style_box(Style.box("p_carte_or"), Rect2(6, 0, 44, 40))
+			Style.put(b, ic, Vector2(28, 20), Color.WHITE if have else Color(0.3, 0.28, 0.38))
+			Style.write(b, Vector2(0, 49), "Niv. %d" % Game.rune_level(id) if have else "-", "texte", Style.OCRE if on else Style.GRIS, HORIZONTAL_ALIGNMENT_CENTER, 56.0)
+			if Game.can_carve(id):
+				b.draw_texture(ui.tex.point, Vector2(40, 0))
+			if stone == id:
+				b.draw_rect(Rect2(5.5, -0.5, 45, 41), Color.WHITE, false, 1.0))
+		g.add_child(b)
+	_add(g)
+	var have := Game.runes.has(stone)
+	var l := Game.rune_level(stone)
+	var r := Style.row(8)
+	var c := Style.column(3)
+	c.add_child(Style.label("%s   %s" % [Data.RUNES[stone].name, "Niv. %d" % l if have else ""], "gras", (Data.RUNES[stone].color as Color).lightened(0.2)))
+	c.add_child(_text(Game.rune_text(stone, l), Style.PALE))
+	if not have:
+		c.add_child(_text("À trouver sur les élites, dans les coffres, en expédition ou chez le colosse."))
+	elif l < Data.RUNE_MAX:
+		c.add_child(_text("Niveau suivant : %s" % Game.rune_text(stone, l + 1)))
+	r.add_child(c)
+	if have:
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 5)
+		var on := Game.socket.has(stone)
+		var p := Style.button("Retirer" if on else "Poser", func() -> void:
+			if on:
+				Game.drop_rune(stone)
+			elif Game.set_rune(stone, hole):
+				for i in Game.socket.size():      # la place libre suivante est déjà choisie
+					if Game.socket[i] == "" and Game.rune_open(i):
+						hole = i
+						break
+			Son.joue("porter")
+			rebuild(), "sombre" if on else "vert")
+		p.custom_minimum_size = Vector2(88, 34)
+		p.disabled = not on and not Game.rune_open(hole)
+		if not on:
+			hint = p
+		v.add_child(p)
+		var u := Style.button("Maximum" if l >= Data.RUNE_MAX else "Graver\n%d/%d" % [Game.runes[stone].n, Game.rune_need(stone)], func() -> void:
+			if Game.carve(stone):
+				Son.joue("achat")
+				rebuild(), "or", "cerne")
+		u.custom_minimum_size = Vector2(88, 38)
+		u.disabled = not Game.can_carve(stone)
+		v.add_child(u)
+		r.add_child(v)
+	_add(Style.card(r))
+
+
+# ---------------------------------------------------------------- expéditions
+static func clock(t: float) -> String:
+	var s := ceili(t)
+	return "%d h %02d" % [s / 3600, s / 60 % 60] if s >= 3600 else "%d min %02d" % [s / 60, s % 60]
+
+
+func _expeditions() -> void:
+	_add(_text("Un personnage que tu ne joues pas part au loin, même jeu fermé. Départs : %d sur %d." % [Game.expe.size(), Game.expe_slots()]))
+	for i in Game.expe.size():
+		var e: Dictionary = Game.expe[i]
+		var d: Dictionary = Data.EXPEDITIONS[e.d]
+		var r := Style.row(8)
+		r.add_child(Style.tile("portrait_" + _worn_look(e.s), 44))
+		var c := Style.column(4)
+		c.add_child(Style.label(d.name, "gras", Style.BRUN))
+		var b := Control.new()
+		b.custom_minimum_size = Vector2(60, 13)
+		b.draw.connect(func() -> void:
+			if i >= Game.expe.size():
+				return
+			var left := Game.expe_left(i)
+			Style.bar(b, Rect2(0, 0, b.size.x, 13), 1.0 - left / (d.h * 3600.0), Color("4fc35a") if left <= 0.0 else Color("4a8ae0"))
+			Style.write(b, Vector2(0, 10), "De retour" if left <= 0.0 else clock(left), "cerne", Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, b.size.x))
+		live.append(b.queue_redraw)
+		c.add_child(b)
+		r.add_child(c)
+		var back := Game.expe_left(i) <= 0.0
+		var u := Style.button("Recevoir" if back else "Rappeler", func() -> void:
+			if Game.expe_left(i) <= 0.0:
+				var got := Game.welcome(i)
+				if not got.is_empty():
+					ui.reward("Retour d'expédition", got[0], got[1])
+			else:
+				Game.recall(i)
+				Son.joue("fermer")
+			rebuild(), "vert" if back else "sombre", "cerne")
+		u.custom_minimum_size = Vector2(84, 34)
+		r.add_child(u)
+		_add(Style.card(r, "carte_or" if back else "carte"))
+	if Game.expe.size() >= Game.expe_slots():
+		for s: int in Data.EXPE_SLOTS:
+			if Game.peak < s:
+				_add(_text("Un départ de plus à l'étape %d." % s, Style.DIM))
+				break
+		return
+	var g := Style.row(6)
+	g.alignment = BoxContainer.ALIGNMENT_CENTER
+	for id: String in Data.EXPEDITIONS:
+		var d: Dictionary = Data.EXPEDITIONS[id]
+		var open_: bool = Game.peak >= d.stage
+		var ic: Texture2D = load("res://assets/ui/%s.png" % d.icon)
+		var b := Style.touch(Vector2(66, 60), func() -> void:
+			trip = id
+			envoy = ""
+			rebuild())
+		b.draw.connect(func() -> void:
+			b.draw_style_box(Style.box("cadre_4" if trip == id else "case", Vector2.ZERO, 6 if trip == id else 5) if open_ else Style.box("p_verrou"), Rect2(11, 0, 44, 44))
+			Style.put(b, ic, Vector2(33, 22), Color.WHITE if open_ else Color(0.4, 0.38, 0.48))
+			Style.write(b, Vector2(0, 56), "%d h" % d.h if open_ else "Ét. %d" % d.stage, "texte", Style.OCRE if trip == id else Style.GRIS, HORIZONTAL_ALIGNMENT_CENTER, 66.0))
+		g.add_child(b)
+	_add(g)
+	var free := Game.expe_free()
+	if free.is_empty():
+		_add(_text("Il faut un autre personnage que celui que tu joues. L'onglet Persos dit comment les obtenir.", Style.OCRE))
+		return
+	free.sort_custom(func(a: String, b: String) -> bool: return Game.expe_gain(trip, a) > Game.expe_gain(trip, b))
+	if not free.has(envoy):
+		envoy = free[0]
+	var q := GridContainer.new()
+	q.columns = 7
+	q.size_flags_horizontal = SIZE_SHRINK_CENTER
+	for id: String in free:
+		var b := Style.touch(Vector2(48, 48), func() -> void:
+			envoy = id
+			rebuild())
+		b.add_child(Style.tile("portrait_" + _worn_look(id), 44))
+		b.get_child(0).position = Vector2(2, 2)
+		var liked := Game.expe_likes(trip, id)
+		var mark := Control.new()
+		mark.mouse_filter = MOUSE_FILTER_IGNORE
+		mark.draw.connect(func() -> void:
+			if liked:
+				Style.write(mark, Vector2(4, 44), "+50 %", "cerne", Style.VERT)
+			if envoy == id:
+				mark.draw_rect(Rect2(0.5, 0.5, 47, 47), Color("f5b92c"), false, 1.0))
+		b.add_child(mark)
+		q.add_child(b)
+	_add(q)
+	var d: Dictionary = Data.EXPEDITIONS[trip]
+	var r := Style.row(8)
+	var c := Style.column(3)
+	c.add_child(Style.label("%s, %d h" % [d.name, d.h], "gras", Style.BRUN))
+	var n := Game.expe_gain(trip, envoy)
+	var gain := {"or": "Or +%s" % Big.text(Game.foe_gold_l() + Big.of(n)), "jade": "Jade +%d" % int(n), "objet": "Équipement +%d" % int(n), "rune": "Runes +%d" % int(n), "braise": "Braises +%d" % int(n)}
+	c.add_child(_text("%s avec %s" % [gain[d.kind], Data.SKINS[envoy].name], Style.OCRE))
+	c.add_child(_text("À l'aise : effet %s" % ", ".join(d.aime.map(func(k: String) -> String: return Data.BOOSTS[k]))))
+	r.add_child(c)
+	var go := Style.button("Envoyer", func() -> void:
+		if Game.send(trip, envoy):
+			Son.joue("victoire")
+			envoy = ""
+			rebuild())
+	go.custom_minimum_size = Vector2(88, 40)
+	go.disabled = Game.peak < d.stage
+	hint = go
+	r.add_child(go)
+	_add(Style.card(r))
+
+
+# ---------------------------------------------------------------- colosse de la semaine
+func _colosse() -> void:
+	var fear := Game.colosse_fear()
+	var k := Game.colosse_kind()
+	var r := Style.row(10)
+	r.add_child(Style.tile("ic_colosse", 56))
+	var c := Style.column(4)
+	c.add_child(Style.label(Data.ENEMIES[k].name, "moyen_or"))
+	c.add_child(_text("Une minute. Brise le plus de barres possible, chacune plus dure que la précédente. Essais sans limite."))
+	r.add_child(c)
+	_add(Style.card(r, "carte_or"))
+	var w := Style.row(8)
+	w.add_child(Style.tile("cl_" + fear, 34))
+	var on := Game.class_count(fear)
+	w.add_child(_text("Il craint la classe %s : dégâts +%d %% par pouvoir équipé (%d en ce moment)." % [Data.CLASSES[fear].name, roundi(Data.COLOSSE_WEAK * 100.0), on], Style.VERT if on > 0 else Style.GRIS))
+	_add(Style.card(w))
+	var n := int(Game.colosse.bars)
+	_add(Style.card(_text("Cette semaine : %d barres\nRecord : %d barres\nBarre suivante : %d jade%s" % [n, Game.colosse.record, Data.COLOSSE_JADE, ". À la barre %d : une rune%s" % [(n / 5 + 1) * 5, " et 2 braises" if (n / 5 + 1) % 2 == 0 else ""]], Style.BRUN)))
+	var b := Style.button("Affronter", func() -> void:
+		ui.battle.start_trial("colosse")
+		close())
+	b.custom_minimum_size.y = 42
+	live.append(func() -> void: b.disabled = ui.battle.boss != null or Game.trial != "")
+	hint = b
+	_add(b)
+	_add(_text("Un autre colosse arrive chaque lundi, et les barres de la semaine repartent de zéro.", Style.DIM))
+
+
+# ---------------------------------------------------------------- défis de renaissance
+func _defis() -> void:
+	_add(_text("Un défi te fait renaître à l'étape 1 sous une contrainte. Atteins l'étape demandée : le bonus reste pour toujours."))
+	if not Game.defi_open():
+		_add(_text("À ouvrir en renaissant une première fois.", Style.OCRE))
+	for id: String in Data.DEFIS:
+		var d: Dictionary = Data.DEFIS[id]
+		var n := int(Game.defis[id])
+		var on := Game.defi == id
+		var r := Style.row(8)
+		r.add_child(Style.tile(d.icon, 42))
+		var c := Style.column(3)
+		c.add_child(Style.label("%s   %d/%d" % [d.name, n, Data.DEFI_MAX], "gras", Style.BRUN))
+		c.add_child(_text(d.desc))
+		c.add_child(_text("Terminé" if n >= Data.DEFI_MAX else "Étape %d sur %d" % [Game.best, Game.defi_goal(id)] if on else "Étape %d : %s" % [Game.defi_goal(id), d.gain], Style.VERT if on else Style.OCRE))
+		r.add_child(c)
+		var b := Style.button("Abandonner" if on else "Confirmer" if trying == id else "Relever", func() -> void:
+			if on:
+				Game.quit_defi()
+				Son.joue("fermer")
+			elif trying != id:
+				trying = id
+			else:
+				trying = ""
+				var g := Game.start_defi(id)
+				if g > 0:
+					close()
+					ui.battle.celebrate()
+					ui.reward(d.name, "braise", "Le défi commence : %d braises" % g)
+					return
+			rebuild(), "sombre" if on else "actif" if trying == id else "vert", "cerne")
+		b.custom_minimum_size = Vector2(88, 36)
+		live.append(func() -> void: b.disabled = not on and (Game.defi != "" or not Game.defi_open() or not Game.can_be_reborn() or n >= Data.DEFI_MAX or Game.trial != "" or ui.battle.boss != null))
+		if hint == null and not on:
+			hint = b
+		r.add_child(b)
+		_add(Style.card(r, "carte_or" if on else "carte"))
+	_add(_text("Un défi se relève à partir de l'étape %d et rapporte aussi les braises de la renaissance." % Data.REBIRTH, Style.DIM))
 
 
 # ---------------------------------------------------------------- percée
@@ -825,7 +1107,7 @@ func _tenues() -> void:
 		b.draw.connect(func() -> void:
 			if look == id:
 				b.draw_rect(Rect2(t.position - Vector2(1.5, 1.5), Vector2(47, 47)), Color("f5b92c"), false, 1.0)
-			var s := "Choisi" if id == Game.skin else "Niv. %d" % Game.skins[id] if own else "Prêt !" if Game.skin_ready(id) else "-"
+			var s := "Choisi" if id == Game.skin else "En route" if Game.away(id) else "Niv. %d" % Game.skins[id] if own else "Prêt !" if Game.skin_ready(id) else "-"
 			Style.write(b, Vector2(0, 58), s, "texte", Style.OCRE if id == Game.skin else Style.VERT if s == "Prêt !" else Style.GRIS, HORIZONTAL_ALIGNMENT_CENTER, b.size.x))
 		g.add_child(b)
 	_add(g)
@@ -859,7 +1141,7 @@ func _tenues() -> void:
 	pad.size_flags_vertical = SIZE_EXPAND_FILL
 	c.add_child(pad)
 	var v := Style.row(4)
-	var a := Style.button("Choisi" if look == Game.skin else "Jouer" if own else "Obtenir", func() -> void:
+	var a := Style.button("Choisi" if look == Game.skin else "En route" if Game.away(look) else "Jouer" if own else "Obtenir", func() -> void:
 		if own:
 			Game.wear_skin(look)
 			Son.joue("porter")
@@ -871,7 +1153,7 @@ func _tenues() -> void:
 	v.add_child(a)
 	if not own:
 		hint = a
-	live.append(func() -> void: a.disabled = look == Game.skin or not (own or Game.skin_ready(look)))
+	live.append(func() -> void: a.disabled = look == Game.skin or Game.away(look) or not (own or Game.skin_ready(look)))
 	if own:
 		var full: bool = Game.skins[look] >= Data.SKIN_MAX
 		var u := Style.button("Maximum" if full else "Améliorer\n%s jade" % Game.fmt(Game.skin_cost(look)), func() -> void:
@@ -891,6 +1173,8 @@ func _worn_look(id: String) -> String: return Game.weapon + ("" if id == "voyage
 
 
 func _process(_dt: float) -> void:
+	if current == "expeditions" and int(ui.battle.clock * 2.0) != int((ui.battle.clock - _dt) * 2.0):
+		refresh()
 	if current == "tenues":
 		for p: Control in body.find_children("*", "Panel", true, false):
 			if p.has_meta("vif"):
@@ -974,6 +1258,36 @@ func _reglages() -> void:
 		b.custom_minimum_size.x = 60
 		r.add_child(b)
 		_add(Style.card(r))
+	_add(Style.label("Copie de ma partie", "moyen_or"))
+	_add(_text("Ta partie n'existe que sur cet appareil. Le code la contient en entier : colle-le dans une note, un message, ou dans le jeu sur un autre appareil."))
+	var two := Style.row(5)
+	var cp := Style.button("Copier le code", func() -> void:
+		var t := Game.to_code()
+		DisplayServer.clipboard_set(t)
+		Son.joue("achat")
+		ui.band("Code copié : %d caractères" % t.length()), "vert", "cerne")
+	cp.name = "Copier"
+	var pa := Style.button("Coller un code", func() -> void:
+		read_copy(DisplayServer.clipboard_get()), "or", "cerne")
+	for b: Button in [cp, pa]:
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = 34
+		two.add_child(b)
+	_add(two)
+	if not copy.is_empty():
+		_add(Style.card(_text("Ce code contient : étape %d, niveau %d, %d personnages.\nIl remplacera ta partie actuelle (étape %d, niveau %d)." % [int(copy.get("best", copy.stage)), int(copy.get("level", 1)), (copy.get("skins", {}) as Dictionary).size() if copy.get("skins") is Dictionary else 1, Game.best, Game.level], Style.PALE), "carte_or"))
+		var ok := Style.button("Remplacer ma partie", func() -> void:
+			var d := copy
+			copy = {}
+			Game.replace_with(d)
+			ui.restart(), "actif", "cerne")
+		ok.custom_minimum_size.y = 34
+		_add(ok)
+	if Game.has_before():
+		var un := Style.button("Reprendre la partie d'avant la copie", func() -> void:
+			Game.take_back()
+			ui.restart(), "sombre", "cerne")
+		_add(un)
 	_add(Style.button("Toucher encore pour tout effacer et quitter" if wiping else "Effacer ma partie", func() -> void:
 		if wiping:
 			Game.wipe()
@@ -981,6 +1295,15 @@ func _reglages() -> void:
 		wiping = true
 		rebuild(), "actif" if wiping else "sombre", "cerne" if wiping else "moyen"))
 	_add(_text("Effets en pixels : pixelfx, Patch et Hugo Duprez, licence MIT.", Style.DIM))
+
+
+## Vérifie un code collé ; rien ne change avant la confirmation.
+func read_copy(t: String) -> void:
+	copy = Game.from_code(t)
+	if copy.is_empty():
+		Son.joue("echec")
+		ui.band("Aucun code valable dans le presse-papiers")
+	rebuild()
 
 
 func _absence() -> void:

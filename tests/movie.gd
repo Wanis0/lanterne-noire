@@ -10,65 +10,84 @@ func _ready() -> void:
 	Game.best = 14
 	Game.farming = false
 	Game.level = 24
-	Game.quest = 16
+	Game.quest = 21
 	Game.peak = 62
 	Game.peak_level = 90
-	Game.loadout = ["feu", "foudre", "lune", "", "", ""]
-	Game.trial_level.tour = 9
+	Game.births = 1
+	Game.skins = {"voyage": 1, "duelliste": 2, "long": 1, "bambou": 3, "selene": 1}
+	Game.skin = "duelliste"
+	Game.teams = [["feu", "tornade", "pilier", "lune", "soleil", "foudre"], ["ombre", "cranes", "mains", "lune", "soleil", "feu"], ["feu", "eau", "foudre", "lune", "lames", "bambou"]]
 	Game.levels = {"atk": 66, "hp": 90, "spd": 14, "crit": 14, "rec": 10}
 	seed(5)
 	var m: Control = load("res://scenes/main.tscn").instantiate()
 	add_child(m)
 	var ui: Ui = m.ui
+	var b: Battle = ui.battle
 	Game.auto = true
-	await _wait(5.0)
-	for id: String in ["tornade", "pilier", "soleil"]:          # trois du feu et des astres : deux bonus
-		ui.sheet.spell = id
-		ui.sheet.place = 3 + ["tornade", "pilier", "soleil"].find(id)
-		ui.sheet.open("techniques")
-		await _wait(0.7)
-		Game.equip_spell(id, ui.sheet.place)
-		ui.sheet.rebuild()
-		await _wait(0.8)
-	ui.sheet.close()
-	await _wait(5.0)
-	ui.sheet.open("talents")
-	for id: String in ["0_0", "0_0", "0_0", "0_1", "0_1", "0_1", "0_2", "1_0", "1_0", "1_0", "1_1"]:
-		ui.sheet.node = id
-		Game.learn(id)
-		ui.sheet.rebuild()
-		await _wait(0.25)
-	await _wait(0.7)
-	ui.sheet.close()
-	for l: Array in [["duelliste", "jian"], ["long", "guandao"], ["pretresse", "baton"], ["selene", "jian"]]:
-		Game.skins[l[0]] = 1
-		Game.skin = l[0]
-		Game.equip(l[1])
-		ui.battle.sign_cd = 0.8
-		await _wait(3.6)
-	Game.kills = 0
-	Game.today.kill = 500
-	ui.sheet.open("missions")
+	Game.farming = true
+	b.elite_t = 999.0
+	b.chest_t = 999.0
+	await _wait(2.0)
+	for t: String in Data.ELITES:                              # une élite de chaque sorte
+		var e := b._place(b._pick(), b.hero.position + Vector2(-120 if t in ["blinde", "dore"] else 120, 30), 1.0, 25.0)
+		b.crown(e, t)
+		await _wait(2.6)
+	b.drop_chest(b.hero.position + Vector2(70, 80))
 	await _wait(1.8)
-	ui.sheet.open("royaume")
+	b.open_chest(true)
+	await _wait(2.4)
+	Game.runes = {"echo": {"l": 5, "n": 9}, "meteore": {"l": 4, "n": 0}, "orage": {"l": 3, "n": 0}, "sang": {"l": 1, "n": 0}}
+	for i in 4:
+		ui.sheet.stone = ["echo", "meteore", "orage", "sang"][i]
+		ui.sheet.hole = i
+		ui.sheet.open("runes")
+		await _wait(0.6)
+		Game.set_rune(ui.sheet.stone, i)
+		ui.sheet.rebuild()
+		await _wait(0.6)
+	ui.sheet.close()
+	await _wait(5.0)
+	ui.sheet.trip = "source"
+	ui.sheet.open("expeditions")
+	await _wait(1.6)
+	Game.send("source", "bambou")
+	ui.sheet.rebuild()
+	await _wait(1.4)
+	Game.expe[0].t = Game.now() - 1.0
+	ui.sheet.rebuild()
 	await _wait(1.0)
-	ui.battle.start_trial("tour")
-	ui.sheet.close()
-	await _wait(8.0)
-	ui.battle.hero.hp = 0.001
-	Game.levels.hp = 0
-	while Game.trial != "" or ui.battle.boss != null:
-		await _wait(0.1)
-	Game.best = 62
-	Game.braises = 0
-	await _wait(1.5)
-	ui.sheet.open("renaissance")
+	var got := Game.welcome(0)
+	ui.reward("Retour d'expédition", got[0], got[1])
 	await _wait(1.8)
-	var n := Game.be_reborn()
+	ui.popup.queue_free()
+	ui.popup = null
+	Game.use_team(0)
+	ui.sheet.open("techniques")
+	await _wait(1.0)
+	Game.use_team(1)
+	ui.sheet.rebuild()
+	await _wait(1.0)
+	Game.team_boss = 1
+	Game.use_team(0)
+	ui.sheet.rebuild()
+	await _wait(1.0)
+	ui.sheet.open("colosse")
+	await _wait(1.8)
 	ui.sheet.close()
-	ui.battle.celebrate()
-	ui.reward("Renaissance", "braise", "%d braises" % n)
-	await _wait(2.5)
+	while b.boss != null:
+		await _wait(0.1)
+	b.start_trial("colosse")
+	await _wait(12.0)
+	b.boss_time = 0.05
+	await _wait(2.6)
+	ui.sheet.open("defis")
+	await _wait(2.0)
+	ui.sheet.open("reglages")
+	await _wait(0.1)
+	ui.sheet.read_copy(Game.to_code())
+	await _wait(0.1)
+	ui.sheet.scroll.scroll_vertical = 330
+	await _wait(2.2)
 	get_tree().quit()
 
 

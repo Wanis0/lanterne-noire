@@ -19,6 +19,7 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 | Vérifier la progression sans fin | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- infini 2000` |
 | Mesurer la progression avec renaissances | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- infini 500 renaissance` |
 | Mesurer les dégâts des pouvoirs | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- pouvoirs equipes` (ou `propres`) |
+| Contrôler élites, coffres, runes et colosse en combat | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- surprises` |
 | Contrôler l'interface au doigt | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- ecran` |
 | Jouer la défaite | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- jian 90 30` |
 | Captures d'écran | `godot --path . --fixed-fps 60 --resolution 1170x2532 res://tests/capture.tscn -- DOSSIER ÉTAPE SECONDES` |
@@ -83,6 +84,16 @@ Tout se règle dans `scripts/data.gd` :
 - `REBIRTH`, `PERKS` : étape minimale et bonus permanents de la renaissance. Objets, pouvoirs, talents, personnages et jade restent.
 - `TOWER`, `FLOOR_JADE`, `FLOOR_BIG` : difficulté et gains de la tour, gros lot tous les dix étages.
 - `MISSIONS`, `FEATS` : missions du jour et succès, payés en jade.
+- `ELITES` : monstres à trait particulier, un toutes les 18 à 30 secondes. Leur comportement est dans `scripts/battle.gd` (`_elite_acts`, `_elite_falls`). `CHEST_TIME` : temps pour toucher un coffre avant qu'il s'ouvre seul.
+- `RUNES`, `SOCKETS` : douze runes, six places ouvertes par l'étape. Un effet lit sa force avec `Game.rune("nom")`, zéro si la rune n'est pas posée.
+- `EXPEDITIONS`, `EXPE_SLOTS` : voyages des personnages non joués, comptés à l'horloge, jeu fermé compris.
+- `COLOSSES` : un par semaine, une minute, chaque barre vaut cinq étapes de plus. Seules les barres nouvelles de la semaine paient.
+- `DEFIS` : renaissances sous contrainte, bonus permanents.
+- Équipes : `Game.teams`, trois jeux de six pouvoirs. `Game.team_boss` désigne celle qui affronte les gardiens.
+
+## Copie de la partie
+
+Réglages, « Copier le code » : la sauvegarde entière, compressée, avec un contrôle qui refuse un code abîmé (`Game.to_code`, `Game.from_code`). Coller un code demande une confirmation, et la partie remplacée reste récupérable.
 
 ## Progression sans fin
 

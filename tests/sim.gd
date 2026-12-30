@@ -1,6 +1,6 @@
 extends Node
 ## Partie automatique accélérée : mesure le rythme et contrôle les règles.
-## godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- regles | ecran | infini 1000 | jian 240 | jian 90 30
+## godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- regles | ecran | surprises | infini 1000 | jian 240 | jian 90 30
 
 func check(ok: bool, what: String) -> void:
 	print("%s %s" % ["ok   " if ok else "ÉCHEC", what])
@@ -38,6 +38,10 @@ func _ready() -> void:
 		return
 	if a[0] == "pouvoirs":
 		await _powers(a)
+		get_tree().quit()
+		return
+	if a[0] == "surprises":
+		await _surprises()
 		get_tree().quit()
 		return
 	if a[0] == "ecran":
@@ -109,6 +113,12 @@ func _play(b: Battle, t: float) -> void:
 	for i in 3:
 		while Game.learn("%d_%d" % [i, clampi(range(5).filter(func(k: int) -> bool: return Game.can_learn("%d_%d" % [i, k])).max() if range(5).any(func(k: int) -> bool: return Game.can_learn("%d_%d" % [i, k])) else 0, 0, 4)]):
 			pass
+	if Game.expe.is_empty() and not Game.expe_free().is_empty():
+		Game.send("source", Game.expe_free()[0])
+	for id: String in Game.runes:
+		Game.carve(id)
+		if not Game.socket.has(id) and Game.socket.has(""):
+			Game.set_rune(id, Game.socket.find(""))
 	for m: String in Game.missions() + ["all"]:
 		Game.claim_mission(m)
 	for m: String in Data.FEATS:
@@ -118,6 +128,84 @@ func _play(b: Battle, t: float) -> void:
 			b.start_trial(id)
 	if Game.farming and fmod(t, 20.0) < 0.5:
 		b.retry_boss()
+
+
+func _until(f: Callable, n: int) -> bool:
+	for i in n:
+		if f.call():
+			return true
+		await get_tree().process_frame
+	return f.call()
+
+
+## Élites, coffres, runes et colosse dans un vrai combat.
+func _surprises() -> void:
+	Game.peak = 100
+	Game.stage = 10
+	Game.best = 10
+	Game.farming = true
+	Game.levels.atk = 60
+	Game.levels.hp = 90
+	add_child(load("res://scenes/main.tscn").instantiate())
+	var b: Battle = get_child(0).battle
+	b.elite_t = 9999.0
+	b.chest_t = 9999.0
+	await _frames(60)
+	for t: String in Data.ELITES:
+		var e := b._place("loup", b.hero.position + Vector2(90, 20), 1.0, 1.0)
+		b.crown(e, t)
+		var n: int = Game.stats.elite
+		var ok: bool = await _until(func() -> bool: return int(Game.stats.elite) > n, 1500)
+		check(ok, "élite %s vaincue" % Data.ELITES[t].name)
+	var e := b._place("loup", b.hero.position + Vector2(900, 0), 1.0, 1e9)
+	b.crown(e, "dore")
+	e.life = 1.0
+	var n: int = Game.stats.elite
+	await _until(func() -> bool: return not is_instance_valid(e) or e.dead, 120)
+	check(int(Game.stats.elite) == n, "monstre doré enfui, rien gagné")
+	var got := []
+	b.chest_opened.connect(func(g: Array, touched: bool) -> void: got.append([g, touched]))
+	b.drop_chest(b.hero.position + Vector2(60, 40))
+	check(not b.tap(Vector2(-500, 0)) and b.tap(b.world.position + b.chest.position) and not b.tap(b.world.position + b.chest.position) and got.size() == 1 and got[0][1], "coffre ouvert au doigt, une fois : %s" % got[0][0][1])
+	await _until(func() -> bool: return not is_instance_valid(b.chest), 200)
+	b.drop_chest(b.hero.position)
+	await _until(func() -> bool: return got.size() == 2, 400)
+	check(got.size() == 2 and not got[1][1], "coffre ouvert tout seul")
+	# chaque rune tourne sans erreur ; phénix sauve d'un coup mortel
+	for i in 2:
+		for k in 6:
+			var id: String = Data.RUNES.keys()[i * 6 + k]
+			Game.runes[id] = {"l": 10, "n": 0}
+			Game.set_rune(id, k)
+		await _frames(900)
+	Game.set_rune("phenix", 0)
+	Game.stage = 60                      # la récupération ne couvre plus les coups
+	b.rune_t.phenix = 0.0
+	b._place("loup", b.hero.position, 1.0, 1e12)
+	Game.drop_rune("miroir")
+	await _until(func() -> bool:
+		b.hero.hp = 1e-9
+		return b.rune_t.phenix > 0.0, 900)
+	check(b.rune_t.phenix > 0.0 and not b.hero.dead, "rune du phénix")
+	Game.stage = 10
+	# colosse
+	var out := []
+	b.colosse_ended.connect(func(r: Dictionary) -> void: out.append(r))
+	Game.levels.hp = 400
+	Game.levels.atk = 200
+	Game.team_boss = 2
+	await _until(func() -> bool: return b.respawn <= 0.0 and b.boss == null, 300)
+	b.start_trial("colosse")
+	await _until(func() -> bool: return b.boss != null, 60)
+	check(b.boss != null and b.boss.colosse and Game.active_team() == 2 and b.boss_max == Data.COLOSSE_TIME, "colosse : %s, une minute, équipe III" % Data.ENEMIES[b.boss.kind].name)
+	await _until(func() -> bool: return not out.is_empty(), 2400)
+	check(out.size() == 1 and out[0].bars > 0 and Game.trial == "" and Game.active_team() == 0 and b.boss == null, "colosse : %d barres, %s" % [out[0].bars, out[0]])
+	# le défi du silence retient les pouvoirs
+	Game.defi = "muet"
+	await _frames(60)
+	n = Game.stats.cast + Game.stats.sign
+	await _frames(600)
+	check(Game.stats.cast + Game.stats.sign == n, "silence : aucun pouvoir lancé")
 
 
 ## Chaque pouvoir lancé une fois sur douze monstres, puis sur un gardien : dégâts en multiples de l'attaque.
@@ -407,11 +495,112 @@ func _rules_new() -> void:
 	f.close()
 	_fresh()
 	Game.load_game()
-	check(Game.quest == 16 and Game.peak == 30 and Game.peak_level == 25 and Game.loadout == ["feu", "", "", "", "", ""] and Game.perks.atk == 0 and Game.feats.is_empty(), "sauvegarde de la version 3 : quête décalée, valeurs folles écartées")
+	check(Game.quest == 17 and Game.teams[2] == Game.teams[0] and Game.peak == 30 and Game.peak_level == 25 and Game.loadout == ["feu", "", "", "", "", ""] and Game.perks.atk == 0 and Game.feats.is_empty(), "sauvegarde de la version 3 : quête décalée, valeurs folles écartées")
 	Game.save_enabled = false
 	DirAccess.remove_absolute(Game.SAVE)
 	if had != "":
 		f = FileAccess.open(Game.SAVE, FileAccess.WRITE)
+		f.store_string(had)
+		f.close()
+	_fresh()
+	_rules_more()
+
+
+## Expéditions, runes, élites, équipes, colosse, défis, copie de la partie.
+func _rules_more() -> void:
+	# équipes
+	Game.peak = 100
+	Game.use_team(1)
+	Game.equip_spell("soleil", 0)
+	check(Game.loadout[0] == "soleil" and Game.teams[0][0] == "feu", "équipes indépendantes")
+	Game.team_boss = 0
+	Game.guard = true
+	check(Game.loadout[0] == "feu", "équipe des gardiens appelée devant un gardien")
+	Game.guard = false
+	check(Game.loadout[0] == "soleil", "équipe d'origine rendue")
+	# runes
+	_fresh()
+	Game.gift("rune", 1.0)
+	check(Game.runes.size() == 1 and not Game.set_rune(Game.runes.keys()[0], 0), "rune trouvée, place encore fermée")
+	Game.peak = 20
+	Game.runes = {"echo": {"l": 1, "n": 2}, "sang": {"l": 3, "n": 0}}
+	check(Game.set_rune("echo", 0) and not Game.set_rune("sang", 2) and Game.set_rune("sang", 1) and is_equal_approx(Game.rune("echo"), 0.1) and Game.rune("orage") == 0.0, "runes posées, effets actifs")
+	Game.set_rune("sang", 0)
+	check(Game.socket.slice(0, 2) == ["sang", "echo"], "rune déjà posée : les places s'échangent")
+	check(Game.carve("echo") and Game.runes.echo == {"l": 2, "n": 0} and not Game.carve("echo"), "rune gravée une fois")
+	check(Data.RUNES.keys().all(func(id: String) -> bool: return not Game.rune_text(id, 1).contains("%s") and Game.rune_text(id, 1) != Game.rune_text(id, 10)), "douze runes décrites : %s" % Game.rune_text("sang", 1))
+	# expéditions
+	_fresh()
+	check(not Game.send("source", "voyage"), "celui qu'on joue ne part pas")
+	Game.skins = {"voyage": 1, "bambou": 1, "jade": 11, "renard": 1}
+	check(Game.expe_slots() == 2 and Game.send("source", "jade") and not Game.send("source", "jade") and not Game.send("stele", "bambou") and Game.send("marche", "bambou") and not Game.send("source", "renard"), "deux départs, un par personnage")
+	Game.wear_skin("jade")
+	check(Game.skin == "voyage" and Game.welcome(0).is_empty(), "absent injouable, retour non payé avant l'heure")
+	Game.expe[0].t = Game.now() - 1.0
+	var j := Game.jade
+	var got := Game.welcome(0)
+	check(got.size() == 2 and Game.jade == j + 180.0 and Game.expe.size() == 1 and not Game.away("jade"), "retour payé une fois : %s (niveau 11, à l'aise)" % got[1])
+	Game.recall(0)
+	check(Game.expe.is_empty(), "rappel sans butin")
+	# colosse
+	_fresh()
+	Game.new_day()
+	check(Game.week() > 2900 and int(Game.colosse.week) == Game.week(), "semaine %d" % Game.week())
+	Game.trial = "colosse"
+	Game.bars = 11
+	check(Game.fight_stage() == 60, "barre 12 : gardien de l'étape 60")
+	var r := Game.end_colosse()
+	check(r.jade == 110 and r.rune == 2 and r.braise == 2 and r.best and Game.trial == "" and Game.braises == 2, "colosse : 110 jade, 2 runes, 2 braises")
+	Game.bars = 9
+	check(Game.end_colosse().jade == 0 and Game.colosse.record == 11, "barres déjà brisées non repayées")
+	Game.colosse.week -= 1
+	Game.new_day()
+	check(Game.colosse.bars == 0 and Game.colosse.record == 11, "nouvelle semaine, record gardé")
+	# défis
+	_fresh()
+	Game.stage = 60
+	Game.best = 60
+	Game.peak = 60
+	check(Game.start_defi("muet") == 0, "défi fermé avant la première renaissance")
+	Game.births = 1
+	Game.perks.elan = 4
+	Game.skins.oni = 1
+	var a := Game.attack_l()
+	check(Game.start_defi("muet") > 0 and Game.stage == 1 and Game.class_count("feu") == 0 and not Game.usable("feu"), "défi du silence : aucun pouvoir")
+	check(Game.start_defi("nu") == 0, "un défi à la fois")
+	Game.best = 49
+	Game.stage = 49
+	Game.next_stage()
+	check(Game.defi == "" and Game.defis.muet == 1 and Game.won_defi == "muet" and Game.defi_goal("muet") == 65 and is_equal_approx(Game.attack_l() - a, Big.of(1.4)), "défi réussi : attaque x1,4 pour toujours")
+	Game.defi = "verre"
+	a = Game.hp_l()
+	Game.defi = ""
+	check(is_equal_approx(Game.hp_l() - a, 1.0), "peau de verre : vie divisée par dix")
+	Game.defi = "classe"
+	check(Game.usable("feu") and not Game.usable("eau"), "voie unique : la classe du premier pouvoir")
+	Game.defi = ""
+	# copie de la partie
+	Game.gold = 777.0
+	Game.runes = {"echo": {"l": 2, "n": 1}}
+	Game.socket[0] = "echo"
+	Game.skins.bambou = 2
+	Game.expe = [{"d": "source", "s": "bambou", "t": Game.now() + 500.0}]
+	var code := Game.to_code()
+	check(Game.from_code(code.left(40) + "x" + code.substr(41)).is_empty() and Game.from_code("bonjour").is_empty() and Game.from_code("").is_empty() and Game.from_code("LN1.AAAA." + "AAAA".md5_text().left(8)).is_empty(), "codes abîmés refusés")
+	var d := Game.from_code(" " + code.insert(50, "\n") + "\n")
+	var had := FileAccess.get_file_as_string(Game.SAVE) if FileAccess.file_exists(Game.SAVE) else ""
+	_fresh()
+	Game.save_enabled = true
+	Game.jade = 5.0
+	Game.gear = {"arme_3": {"l": 1, "n": 0}}
+	Game.replace_with(d)
+	check(is_equal_approx(Game.gold, 777.0) and Game.peak == 60 and Game.gear.is_empty() and Game.runes.echo.l == 2 and Game.socket[0] == "echo" and Game.away("bambou") and Game.defis.muet == 1 and Game.offline.is_empty(), "code de %d caractères relu en entier" % code.length())
+	Game.take_back()
+	check(Game.jade == 5.0 and Game.gear.has("arme_3") and Game.runes.is_empty() and not Game.has_before(), "partie d'avant la copie reprise")
+	Game.save_enabled = false
+	DirAccess.remove_absolute(Game.SAVE)
+	if had != "":
+		var f := FileAccess.open(Game.SAVE, FileAccess.WRITE)
 		f.store_string(had)
 		f.close()
 	_fresh()
@@ -532,6 +721,88 @@ func _screen() -> void:
 		ui.sheet.close()
 
 
+func _outside(ui: Ui) -> int:
+	var n := 0
+	for b: Control in ui.sheet.find_children("*", "Button", true, false):
+		n += int(b.is_visible_in_tree() and (b.get_global_rect().position.x < 0.0 or b.get_global_rect().end.x > ui.size.x + 0.5))
+	return n
+
+
+## Équipes, runes, expéditions, colosse, défis, copie : au doigt.
+func _more_panels(ui: Ui) -> void:
+	var out := 0
+	Game.peak = 100
+	Game.skins = {"voyage": 1, "bambou": 3, "jade": 1}
+	Game.skin = "voyage"
+	Game.expe = []
+	Game.runes = {"echo": {"l": 1, "n": 5}}
+	Game.socket = ["", "", "", "", "", ""]
+	for id: String in ["runes", "expeditions", "colosse", "defis", "reglages"]:
+		ui.sheet.open(id)
+		await _frames(4)
+		out += _outside(ui)
+	for id: String in Data.RUNES:
+		ui.sheet.stone = id
+		ui.sheet.open("runes")
+		await _frames(2)
+		out += _outside(ui)
+	check(out == 0, "nouveaux panneaux dans l'écran")
+	ui.sheet.open("techniques")
+	await _frames(4)
+	await _tap(ui.sheet.extra.get_child(1))
+	check(Game.team == 1, "équipe II au toucher")
+	await _tap(ui.sheet.extra.get_child(0))
+	ui.sheet.stone = "echo"
+	ui.sheet.hole = 0
+	ui.sheet.open("runes")
+	await _frames(4)
+	await _tap(_button(ui, "Poser"))
+	await _tap(_button(ui, "Graver"))
+	check(Game.socket[0] == "echo" and Game.runes.echo.l == 2, "rune posée et gravée au toucher")
+	ui.sheet.trip = "marche"
+	ui.sheet.envoy = "bambou"
+	ui.sheet.open("expeditions")
+	await _frames(4)
+	ui.sheet.scroll.scroll_vertical = 999
+	await _frames(2)
+	await _tap(_button(ui, "Envoyer"))
+	check(Game.expe.size() == 1 and Game.expe[0].s == "bambou", "expédition envoyée au toucher")
+	Game.expe[0].t = Game.now() - 1.0
+	ui.sheet.open("expeditions")
+	await _frames(4)
+	await _tap(_button(ui, "Recevoir"))
+	check(Game.expe.is_empty() and ui.popup != null, "retour encaissé au toucher")
+	await _tap(ui.popup)
+	Game.best = 70
+	Game.stage = 70
+	Game.births = 1
+	Game.defi = ""
+	ui.sheet.open("defis")
+	await _frames(4)
+	await _tap(_button(ui, "Relever"))
+	check(Game.defi == "" and _button(ui, "Confirmer") != null, "le défi demande une confirmation")
+	await _tap(_button(ui, "Confirmer"))
+	check(Game.defi == "classe" and Game.stage == 1, "défi relevé au toucher")
+	await _tap(ui.popup)
+	Game.quit_defi()
+	var code := Game.to_code()
+	ui.sheet.open("reglages")
+	await _frames(4)
+	ui.sheet.read_copy("n'importe quoi")
+	await _frames(4)
+	check(_button(ui, "Remplacer") == null, "code faux : rien à confirmer")
+	ui.sheet.read_copy(code)
+	await _frames(4)
+	check(_button(ui, "Remplacer") != null and _outside(ui) == 0, "code valable : confirmation demandée")
+	ui.sheet.close()
+	await _until(func() -> bool: return ui.battle.boss == null and ui.battle.respawn <= 0.0, 600)
+	ui.battle.drop_chest(ui.battle.hero.position + Vector2(50, 60))
+	var p: Vector2 = (ui.battle.world.position + ui.battle.chest.position + Vector2(0, -16)) * (get_child(0).box as Control).scale.x
+	var n: int = Game.stats.coffre
+	await _press(p)
+	check(int(Game.stats.coffre) == n + 1, "coffre ouvert d'un vrai toucher")
+
+
 func _button(ui: Ui, t: String) -> Button:
 	for b: Button in ui.sheet.body.find_children("*", "Button", true, false):     # sans les onglets
 		if b.is_visible_in_tree() and b.text.begins_with(t):
@@ -617,8 +888,11 @@ func _new_panels(ui: Ui) -> void:
 	check(Game.births == n and Game.best == 80, "la renaissance demande une confirmation")
 	await _tap(_button(ui, "Toucher encore"))
 	check(Game.births == n + 1 and Game.best < 80 and Game.braises > 0, "renaissance au toucher : étape %d, %d braises" % [Game.stage, Game.braises])
-	Game.gold = 1000.0
 	await _tap(ui.popup)
+	await _more_panels(ui)
+	Game.gold = 1000.0
+	if ui.popup:
+		await _tap(ui.popup)
 	await _frames(10)
 	check(ui.popup == null, "annonce fermée au toucher")
 
@@ -629,7 +903,10 @@ func _frames(n: int) -> void:
 
 
 func _tap(c: Control) -> void:
-	var p: Vector2 = c.get_global_rect().get_center() * (get_child(0).box as Control).scale.x
+	await _press(c.get_global_rect().get_center() * (get_child(0).box as Control).scale.x)
+
+
+func _press(p: Vector2) -> void:
 	for down: bool in [true, false]:
 		var e := InputEventMouseButton.new()
 		e.button_index = MOUSE_BUTTON_LEFT

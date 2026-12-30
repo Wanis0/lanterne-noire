@@ -21,6 +21,13 @@ func _ready() -> void:
 		Game.talents = {"0_0": 10, "0_1": 4, "1_0": 5, "2_0": 1}
 		Game.loadout = ["feu", "tornade", "pilier", "lune", "soleil", "ombre"]
 		Game.trial_level.tour = 27
+		Game.births = 1
+		Game.skins = {"voyage": 1, "renard": 2, "jade": 3, "bambou": 4, "oni": 1, "nuit": 2}
+		Game.runes = {"echo": {"l": 4, "n": 3}, "sang": {"l": 3, "n": 9}, "orage": {"l": 2, "n": 1}, "geant": {"l": 1, "n": 0}, "meteore": {"l": 5, "n": 2}, "miroir": {"l": 1, "n": 1}}
+		Game.socket = ["echo", "sang", "orage", "geant", "", ""]
+		Game.expe = [{"d": "ruines", "s": "renard", "t": Game.now() + 4100.0}, {"d": "source", "s": "jade", "t": Game.now() - 5.0}]
+		Game.colosse = {"week": Game.week(), "bars": 7, "record": 12}
+		Game.defis.muet = 2
 	Game.farming = false
 	Game.level = 3 + Game.stage * 2
 	Game.quest = mini(Game.stage, Data.QUESTS.size())
@@ -72,6 +79,21 @@ func _ready() -> void:
 		Game.quest = 1
 		Game.levels.atk = 1
 		name_ = "bulle"
+	if a.has("elites"):                      # une élite de chaque sorte et un coffre
+		m.battle.spawn_t = 999.0
+		m.battle.elite_t = 999.0
+		Game.auto = false
+		for i in 5:
+			var e: Actor = m.battle._place(Data.ENEMIES.keys()[i], m.battle.hero.position + Vector2.from_angle(i * TAU / 5.0 - 0.6) * Vector2(125, 150), 1.0, 9999.0)
+			m.battle.crown(e, Data.ELITES.keys()[i])
+			e.speed = 0.0
+			e.life = 99.0
+			e.modulate.a = 1.0
+		m.battle.drop_chest(m.battle.hero.position + Vector2(-60, 60))
+		name_ = "elites"
+	if a.has("geant"):
+		m.battle.start_trial("colosse")
+		name_ = "geant"
 	if a.has("rang"):                        # combat figé : un monstre derrière le héros, un devant
 		Game.auto = false
 		m.battle.spawn_t = 999.0

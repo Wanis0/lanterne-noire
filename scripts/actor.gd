@@ -38,6 +38,9 @@ var hurt_t := 0.0                    ## temps restant d'affichage de la barre de
 var rush := false                    ## course éclair : silhouette d'encre
 var roam := Vector2.ZERO
 var glace: Fx.Sheet
+var trait_ := ""                     ## élite : clé de Data.ELITES
+var life := 0.0                      ## temps restant d'un monstre de passage, 0 : il reste
+var colosse := false                 ## trois fois plus grand
 
 
 func setup(k: String, o: Vector2, defs: Dictionary, sh: float) -> void:
@@ -59,6 +62,12 @@ func skin(k: String, defs: Dictionary) -> void:
 		anims[a] = {"tex": load("res://assets/sprites/%s_%s.png" % [k, a]), "n": defs[a]}
 	if anim != "":
 		sprite.texture = anims[anim].tex
+
+
+func elite(t: String, c: Color) -> void:
+	trait_ = t
+	mat.set_shader_parameter("aura", c)
+	mat.set_shader_parameter("elite", 1.0)
 
 
 func play(a: String, speed: float, loop := true, restart := false) -> void:
