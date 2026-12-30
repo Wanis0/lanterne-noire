@@ -5,10 +5,13 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from scipy import ndimage as nd
 from pix import *
-from flat import Flat, Big
-from hero import GOLD, FLAME, STEEL, RED, PAPER, LACQ, WOOD, weapon
+from flat import Big
 
-BAMBOO = ramp("0c1412", "1c3428", "2a4c34", "42704a", "7a9c5c")
+GOLD = ramp("2a160c", "6e401a", "a86a24", "e0a83c", "ffe08a")
+FLAME = ramp("2c0c0c", "8c2418", "cc4824", "f08c34", "ffdc80")
+RED = ramp("240810", "5c1420", "8c2028", "c0392f", "e2653f")
+PAPER = ramp("3a2010", "9a7030", "c89c48", "ecd07c", "fff0b8")
+
 
 A = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
 for d in ("fx", "decor", "ui"):
@@ -239,63 +242,6 @@ def ground():
     im.save(f"{A}/decor/ground.png")
 
 
-def props():
-    rng = np.random.default_rng(3)
-    c = Big(104, 178, 52, 168)                            # bouquet de bambous
-    for x, h, l, b in ((-15, 128, -7, -.2), (13, 140, 9, -.16), (-24, 88, -13, -.14), (-3, 156, 2, -.02), (22, 100, 14, .02), (5, 74, 5, .04)):
-        n = int(h / 15); prev = (x, 0); q = rng.uniform(.75, 1.1)
-        joints = []
-        for i in range(1, n + 1):
-            t = i / n; p = (x + l * t * t, -h * t)
-            c.limb([prev, (p[0], p[1] + 1)], [(3.1 - t) * q, (2.9 - t) * q], BAMBOO, bias=b, tex="line", dirn=8, fr=.35, am=.12)
-            c.limb([(p[0] - 2.8 * q + t, p[1] + 1), (p[0] + 2.8 * q - t, p[1] + 1)], [.55, .55], BAMBOO, line=False, flat=4)
-            c.limb([(p[0] - 2.4 * q + t, p[1] + 2), (p[0] + 2.4 * q - t, p[1] + 2)], [.4, .4], BAMBOO, line=False, flat=0)
-            joints.append((p, t)); prev = p
-        for p, t in joints:
-            if t > .3:
-                for s_ in (-1, 1) if rng.random() < .75 else (rng.choice([-1, 1]),):
-                    ex, ey = p[0] + s_ * rng.uniform(5, 10), p[1] - rng.uniform(2, 7)
-                    c.stroke([p, (ex, ey)], "2a4c34", np.ones((c.h, c.w), bool)); c.a |= c.rgb.any(2)
-                    for _ in range(2):                       # feuilles lancéolées, retombantes
-                        a = rng.uniform(-.3, 1.0); L = rng.uniform(11, 18); d = s_ if rng.random() < .8 else -s_
-                        q1 = (ex + d * cos(a) * L, ey + sin(a) * L); m = ((ex + q1[0]) / 2, (ey + q1[1]) / 2 - 2)
-                        c.poly([(ex, ey), (m[0], m[1] - 2.2), q1, (m[0], m[1] + 2)], BAMBOO, R=1.4, bias=b + rng.uniform(-.2, .16), cast=.06)
-    for x in np.arange(-30, 31, 5):                     # herbes au pied
-        h = rng.uniform(5, 15); c.poly([(x - 2.4, 2), (x + rng.uniform(-6, 6), -h - 2), (x + 2.4, 2)], BAMBOO, R=1.4, bias=rng.uniform(-.24, .02), cast=.05)
-    c.image().save(f"{A}/decor/bambou.png")
-    ST = ramp("0e1020", "20263a", "3a4258", "5c667e", "94a0b4")
-    MOSS = ramp("0e201c", "1e3c2c", "325a38", "527c44", "86a85c")
-    c = Big(66, 114, 21, 105)                             # potence laquée et lampions
-    c.poly([(-10, 2), (-8, -3), (-6, -4), (-5, -8), (6, -8), (7, -4), (9, -2), (10, 2)], ST, R=3, tex="fur", am=.14)
-    c.limb([(0, -6), (0, -90)], [2.3, 2.1], LACQ, tex="line", dirn=4, fr=.45, am=.15)
-    for y in (-9, -30, -78): c.limb([(-2.4, y), (2.4, y)], [.9, .9], GOLD)
-    c.limb([(-8, -84), (12, -86), (25, -90), (35, -95)], [1.9, 1.9, 1.6, 1], LACQ, tex="line", dirn=80, fr=.35, am=.15)
-    c.limb([(33, -94), (37, -98), (35, -101)], [1.2, 1, .6], GOLD)
-    c.poly([(-3, -90), (-4, -95), (0, -101), (4, -95), (3, -90)], GOLD, R=2.4)
-    c.limb([(1, -64), (9, -71), (18, -85)], [1.2, 1.3, 1.1], LACQ)
-    for x, y, q in ((29, -72, 2.2), (29, -49, 1.7)):
-        c.limb([(x + .3, y - 8 * q / 2), (x + .3, y - 9.4 * q)], [.5, .5], GOLD)
-        c.ell(x + .5, y, 5 * q, 4.3 * q, FLAME, bias=.10)
-        for u in (-.72, -.28, .28, .72):
-            c.limb([(x + .5 + u * 4 * q, y - 3.8 * q), (x + .5 + u * 6.4 * q, y), (x + .5 + u * 4 * q, y + 3.8 * q)], [.35] * 3, FLAME, flat=1, line=False)
-        c.ell(x + .5, y + .5, 1.7 * q, 2 * q, FLAME, flat=4, line=False)
-        for v in (-4.3 * q, 4.3 * q):
-            c.limb([(x - 1.6 * q, y + v), (x + 2 * q, y + v)], [1.3, 1.3], GOLD)
-    for k in (-2, -.6, .8, 2.2): c.lock([(29.4 + k * .5, -41), (29.4 + k, -34), (29.4 + k * 1.2, -28 + abs(k))], .9, RED, line=False)
-    c.poly([(24, -94), (33, -93), (33, -86), (30, -82), (28, -86), (25, -82)], RED, R=2, tex="line", dirn=10, fr=.3, am=.15) if False else None
-    c.shag([(-10, 1), (-9, -3), (-5, -5), (-3, -1), (-5, 3)], MOSS, amp=1, step=2, R=2, line=False)
-    c.image().save(f"{A}/decor/lanterne.png")
-    c = Big(60, 42, 30, 35)                               # rocher moussu, à facettes
-    c.poly([(-24, 0), (-21, -12), (-13, -20), (-3, -27), (8, -24), (17, -15), (23, -8), (25, 0), (11, 3), (-12, 3)], ST, R=10, tex="fur", am=.10)
-    c.poly([(8, -24), (17, -15), (23, -8), (25, 0), (11, 3), (5, -8)], ST, R=6, bias=-.14, line=False, tex="fur", am=.1)
-    c.poly([(-21, -12), (-13, -20), (-9, -10), (-13, 2), (-24, 0)], ST, R=6, bias=-.06, line=False, tex="fur", am=.1)
-    c.limb([(5, -20), (3, -12), (7, -6), (4, 1)], [.45, .5, .5, .3], ST, flat=0, line=False); c.limb([(-13, -18), (-9, -10), (-13, -2)], [.4, .5, .3], ST, flat=0, line=False)
-    c.shag([(-20, -13), (-12, -21), (-3, -28), (9, -25), (13, -19), (5, -19), (0, -21), (-5, -15), (-10, -16), (-15, -10)], MOSS, amp=1.6, step=2.4, R=4, line=False, tex="fur", am=.2)
-    c.shag([(-25, 1), (-20, -5), (-12, -3), (-6, 2), (-14, 4)], MOSS, amp=1.2, step=2, R=2.4, line=False, tex="fur", am=.2)
-    for x in (-24, -21, 19, 22, 24, 13): c.poly([(x - 1, 3), (x + rng.uniform(-3, 3), -rng.uniform(4, 9)), (x + 1, 3)], BAMBOO, R=1.2)
-    c.image().save(f"{A}/decor/rocher.png")
-
-
 # ---------- interface ----------
 def ink(name, W, H, seed, fade=.5):
     """Coup de pinceau à l'encre : bords fibreux, extrémités sèches."""
@@ -355,21 +301,6 @@ def icons():
     im = c.image(None); d = Image.open(f"{A}/fx/circle.png").resize((26, 26), Image.LANCZOS)
     t = Image.new("RGBA", (26, 26), (225, 80, 235, 0)); t.putalpha(d.getchannel("A").point(lambda v: 255 if v > 120 else 0)); im.alpha_composite(t, (1, 1))
     im.alpha_composite(Image.open(f"{A}/fx/talisman.png").resize((13, 22), 0), (8, 3)); im.save(f"{A}/ui/spell_ombre.png")
-    # pièce, attaque, vie, vitesse
-    c = Canvas(16, 16, 8, 8); c.ell(-.5, -.5, 6.3, 6.3, GOLD, bias=.02); c.ell(-.5, -.5, 3.4, 3.4, GOLD, bias=-.12)
-    c.rect(-2, -2, 3, 3, "3a1c10"); c.image().save(f"{A}/ui/or.png")
-    c = Canvas(24, 24, 12, 12); c.curve([(-5, 9), (-7, 2), (-2, -2), (-2, -10), (3, -4), (5, -6), (7, 3), (4, 9), (0, 10)], FLAME, R=6, bias=.02); c.image().save(f"{A}/ui/up_atk.png")
-    # armes : dessin réduit pour tenir en diagonale dans une case
-    for k, o, z in (("jian", -13, .82), ("baton", 0, .62), ("guandao", -8, .5)):
-        c = Flat(80, 80, 40, 40); weapon(c, k, o * .7, -o * .7, 45, 1.0 if k == "jian" else .85 if k == "baton" else .72)
-        im = c.image(); im = im.crop(im.getbbox()); q = Image.new("RGBA", (56, 56))
-        q.paste(im, ((56 - im.width) // 2, (56 - im.height) // 2)); q.save(f"{A}/ui/arme_{k}.png")
-    c = Canvas(24, 24, 12, 12); c.curve([(0, -5), (5, -9), (10, -5), (8, 2), (0, 9), (-8, 2), (-10, -5), (-5, -9)], RED, R=6, bias=.04); c.rect(-6, -5, 2, 2, "ffffff"); c.image().save(f"{A}/ui/up_vie.png")
-    c = Canvas(24, 24, 12, 12)
-    W = ramp("1c4a4c", "2f8a80", "58c4a4", "a8f0cc", "ffffff")
-    for k, (y, l) in enumerate(((-6, 8), (0, 10), (6, 6))):
-        c.limb([(-10, y + 1), (l - 4, y), (l, y - 2.5), (l - 1, y - 4.5)], [.8, 1.8, 1.6, .9], W)
-    c.image().save(f"{A}/ui/up_vit.png")
 
 
 def app_icon():
@@ -407,6 +338,6 @@ if __name__ == "__main__":
     burst(("1c0838", "44147c", "8a28c8", "dc50f0", "ffb0ff", "ffffff"), "burst_ombre", seed=9)
     burst(("1e1c2c", "343246", "545268", "7c7a92", "a8a6ba", "d0d0dc"), "smoke", S=64, seed=13)
     meteor(); crystals(); glyphs(); glow(); circle(); talisman()
-    ground(); props()
+    ground()
     ink("ink_bar", 256, 56, 2); ink("ink_small", 128, 32, 7, .6)
     frames(); icons(); app_icon()

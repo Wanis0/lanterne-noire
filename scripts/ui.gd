@@ -142,7 +142,7 @@ func _build_top() -> void:
 	portrait.mouse_filter = MOUSE_FILTER_IGNORE
 	var face := AtlasTexture.new()
 	face.atlas = load("res://assets/sprites/hero_jian_idle.png")
-	face.region = Rect2(52, 42, 34, 34)
+	face.region = Rect2(53, 47, 34, 34)
 	portrait.draw.connect(func() -> void:
 		var c := Vector2(22, 22)
 		portrait.draw_circle(c, 22, Color("120a1c"))
