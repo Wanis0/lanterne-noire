@@ -94,14 +94,14 @@ const DRAW_COST := 10
 
 ## Tenues : un effet chacune, à gagner en jouant. need : [condition, valeur] ; « jade » se paie.
 const SKINS := {
-	"voyage": {"name": "Voyageur à la lanterne", "boost": {"xp": 0.10}, "need": ["", 0]},
-	"bambou": {"name": "Moine panda", "boost": {"or": 0.50}, "need": ["stage", 6]},
-	"renard": {"name": "Renarde aux trois queues", "boost": {"spd": 0.20}, "need": ["jade", 600]},
+	"voyage": {"name": "Tenue de voyage", "boost": {"xp": 0.10}, "need": ["", 0]},
+	"bambou": {"name": "Chapeau de bambou", "boost": {"or": 0.50}, "need": ["stage", 6]},
+	"renard": {"name": "Masque de renard", "boost": {"spd": 0.20}, "need": ["jade", 600]},
 	"jade": {"name": "Vagabond de jade", "boost": {"hp": 0.80}, "need": ["day", 3]},
-	"nuit": {"name": "Lame de minuit", "boost": {"crit": 0.10, "critp": 0.50}, "need": ["boss", 30]},
-	"braise": {"name": "Oni de braise", "boost": {"atk": 0.60}, "need": ["rank", 4]},
-	"lune": {"name": "Prêtresse de la lune", "boost": {"tech": 0.80}, "need": ["jade", 2500]},
-	"dragon": {"name": "Roi-dragon", "boost": {"atk": 1.0, "hp": 1.0, "or": 1.0}, "need": ["stage", 101]},
+	"nuit": {"name": "Voile de nuit", "boost": {"crit": 0.10, "critp": 0.50}, "need": ["boss", 30]},
+	"braise": {"name": "Cornes de braise", "boost": {"atk": 0.60}, "need": ["rank", 4]},
+	"lune": {"name": "Robe lunaire", "boost": {"tech": 0.80}, "need": ["jade", 2500]},
+	"dragon": {"name": "Dragon d'or", "boost": {"atk": 1.0, "hp": 1.0, "or": 1.0}, "need": ["stage", 101]},
 }
 const SKIN_MAX := 30
 const BOOSTS := {"atk": "Attaque", "hp": "Vie", "or": "Or", "xp": "Expérience", "spd": "Vitesse d'attaque", "crit": "Chance de critique", "critp": "Dégâts critiques", "tech": "Dégâts des techniques"}

@@ -44,7 +44,7 @@ L'interface est dessinée dans une petite image (390 unités de large en portrai
 
 - `art/generes/` : dessins créés avec le modèle Anima et un LoRA pixel art, ramenés à leurs vrais pixels par `tools/generation.py` : héros, armes tenues, monstres, boss, équipement, techniques, menus.
 - `tools/chibi.py` réduit chaque dessin à une trentaine de pixels (grosse tête, corps court), l'anime à cette taille, puis ajoute un contour. Les gardiens géants ont leurs planches (`_g`). Après un changement, reporter `origin` et `geant`, affichés par l'outil, dans `scripts/data.gd`.
-- `tools/heros.py` anime les personnages jouables en pixels fins, avec les trois armes. `tools/tetes.py` dessine têtes, coiffes et queues, sur les corps `art/generes/corps_<nom>.png`. Un dessin complet `art/generes/perso_<nom>.png` (128x128, pose du héros) passe avant.
+- `tools/heros.py` anime les personnages jouables en pixels fins, avec les trois armes, à partir d'un dessin complet `art/generes/perso_<nom>.png` (128x128, pose du héros).
 - Le héros est posé par `scripts/main.gd` au-dessus du combat : un pixel de son dessin vaut une unité.
 - Le combat est dessiné dans une image deux fois moins fine que l'interface : un pixel de monstre, de décor ou d'effet vaut deux unités (`Actor.PX`).
 - `tools/interface.py` tire les icônes des mêmes dessins, avec les mêmes gros pixels.
@@ -63,4 +63,4 @@ Personnages, équipement et icônes générés avec Anima à partir de descripti
 - Les montants (or, attaque, vie des monstres) sont gardés en logarithme (`scripts/big.gd`) : aucun plafond. Affichage : A = mille, B = million… Z, puis AA, AB…
 - Attaque et vie : +5 % par niveau, x2 tous les 25 niveaux ; chaque percée donne x2, sans dernier rang.
 - Réglages dans `scripts/data.gd` (`FOE_HP`, `FOE_ATK`, `FOE_GOLD`, `RANK_POWER`, `RANK_COST`). Après un changement, relancer `sim -- infini 2000`.
-- Personnages : table `SKINS` de `scripts/data.gd` (nom, effet, condition), hauteurs dans `HERO_H` de `scripts/battle.gd`.
+- Personnages : table `SKINS` de `scripts/data.gd` (nom, effet, condition).

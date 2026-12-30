@@ -153,7 +153,7 @@ def icones():
 
 # ---------- icônes chibi, tirées des dessins de art/generes ----------
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import chibi as C, tetes
+import chibi as C
 ROGNE = {"pendentif_0": 27, "pendentif_1": 43, "pendentif_2": 24, "pendentif_4": 14, "menu_percee": 12}    # cordons coupés
 
 
@@ -205,7 +205,7 @@ def generes():
         v = np.clip(1.15 - np.hypot(xx, yy) / 21, 0, 1) * 3; e = np.floor(v + np.tile(B4, (10, 10))[:n, :n]); f = np.array([hx(ENCRE)] * 1, float) * .6; o = np.zeros((n, n, 4)); o[..., 3] = 255; o[..., :3] = f + (np.array(hx(c)) * .62 - f) * (e / 3)[..., None] ** 1.2
         q = icone(D("sort_" + k), 34); m = q[..., 3] > 0; o = o.repeat(2, 0).repeat(2, 1); z = o[2:36, 2:36]; z[m] = q[m]; save(o, "spell_" + k)
     for n in ("entrainement", "techniques", "equipement", "percee", "royaume", "quetes", "invocation"): a = obj("menu_" + n); a = a if n != "percee" else np.where(np.mgrid[0:128, 0:128][0][..., None] > 101, 0, a).astype(np.uint8); save(icone(a, 32), "ic_" + n)
-    save(icone(np.array(tetes.voyageur()[2]), 32), "ic_heros")
+    t = D("hero_tete"); save(icone(np.where(np.mgrid[0:128, 0:128][0][..., None] > 60, 0, t).astype(np.uint8), 32), "ic_heros")
     piece = gamme(D("or"), OR); j = D("jade"); c = j[..., :3].astype(int); j = gamme(j, JADE, (j[..., 3] > 0) & ~((c[..., 0] > 1.8 * c[..., 1]) & (c[..., 0] > 90)))
     for n, a in (("or", piece), ("jade", j)):
         for s, x in ((20, ""), (14, "_p"), (40, "_g")): save(icone(a, s), n + x)
