@@ -5,6 +5,11 @@ uniform float amount = 0.0;
 uniform vec4 edge : source_color = vec4(1.0, 0.55, 0.15, 1.0);
 uniform float ink = 0.0;
 uniform float dissolve = 0.0;
+uniform vec4 rim : source_color = vec4(0.0);   // liseré clair du héros
+
+varying float voile;
+
+void vertex() { voile = COLOR.a; }
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
 
@@ -20,6 +25,11 @@ void fragment() {
 		if (n < dissolve) discard;
 		if (n < dissolve + 0.14) c.rgb = edge.rgb;
 	}
-	COLOR = c * COLOR.a;
+	if (rim.a > 0.0 && c.a < 0.1 && dissolve <= 0.0) {
+		vec2 u = TEXTURE_PIXEL_SIZE;
+		float a = max(max(texture(TEXTURE, UV + vec2(u.x, 0.0)).a, texture(TEXTURE, UV - vec2(u.x, 0.0)).a), max(texture(TEXTURE, UV + vec2(0.0, u.y)).a, texture(TEXTURE, UV - vec2(0.0, u.y)).a));
+		c = vec4(rim.rgb, rim.a * step(0.5, a));
+	}
+	COLOR = c * voile;
 	COLOR.rgb = c.rgb;
 }

@@ -4,7 +4,7 @@ extends Control
 ## rubans, butin, bulle et flèche de la petite lanterne qui guide.
 
 const NAV := ["entrainement", "techniques", "equipement", "percee", "royaume", "quetes", "invocation"]
-const NAMES := {"entrainement": "Entraîner", "techniques": "Techniques", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Héros", "presence": "Présence", "carte": "Carte"}
+const NAMES := {"entrainement": "Entraîner", "techniques": "Techniques", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Héros", "tenues": "Tenues", "presence": "Présence", "carte": "Carte"}
 const SLOT := 42.0
 
 var battle: Battle
@@ -73,10 +73,11 @@ func _ready() -> void:
 	front.mouse_filter = MOUSE_FILTER_IGNORE
 	front.draw.connect(_draw_front)
 	add_child(front)
-	gain.b = Game.might()
+	gain.b = Game.might_l()
 	battle.loot.connect(_loot)
 	Game.changed.connect(func() -> void: dirty = true)
 	Game.levelled.connect(func() -> void: announce("Niveau %d" % Game.level))
+	Game.lettered.connect(func() -> void: _show("annonce", Big.text(floorf(Game.best_hit / 3.0) * 3.0), "Tes coups gagnent une lettre !", "obj_arme_5", 2.4))
 	battle.boss_started.connect(func() -> void: _show("encre", "GARDIEN", Data.ENEMIES[battle.boss.kind].name, "", 1.5))
 	battle.boss_ended.connect(func(won: bool) -> void:
 		if won:
@@ -90,9 +91,9 @@ func _ready() -> void:
 					_show("annonce", Data.SPELLS[id].name, "Technique débloquée", "spell_" + id, 2.6)
 		else:
 			announce("Le gardien t'échappe", "Renforce-toi, puis défie-le de nouveau"))
-	battle.trial_ended.connect(func(won: bool, r: float) -> void:
+	battle.trial_ended.connect(func(won: bool, r: String) -> void:
 		if won:
-			reward("Épreuve réussie", battle.trial_kind, "%s %s" % [Game.fmt(r), battle.trial_kind], 3.0)
+			reward("Épreuve réussie", battle.trial_kind, "%s %s" % [r, battle.trial_kind], 3.0)
 		else:
 			announce("Épreuve manquée", "Reviens plus fort"))
 	if not Game.offline.is_empty():
@@ -110,7 +111,7 @@ func _build_top() -> void:
 			var x := w - 214.0 + i * 91.0
 			top.draw_style_box(Style.box("p_voile"), Rect2(x, 4, 86, 21))
 			Style.put(top, tex["or" if i == 0 else "jade"], Vector2(x + 11, 14))
-			Style.write(top, Vector2(x, 18), Game.fmt(floorf(Game.gold if i == 0 else Game.jade)), "cerne", Style.PALE, HORIZONTAL_ALIGNMENT_RIGHT, 80.0)
+			Style.write(top, Vector2(x, 18), Big.text(Game.purse if i == 0 else Big.of(floorf(Game.jade))), "cerne", Style.PALE, HORIZONTAL_ALIGNMENT_RIGHT, 80.0)
 		top.draw_style_box(Style.box("b_violet_n"), Rect2(w - 32, 1, 29, 27))
 		Style.put(top, tex.pt_menu, Vector2(w - 17.5, 13)))
 	portrait = Style.touch(Vector2(54, 54), func() -> void: sheet.toggle("heros"))
@@ -187,7 +188,7 @@ func _draw_banner() -> void:
 		var d := Data.ENEMIES[b.kind].name as String
 		Style.write(banner, Vector2(48, 23), d, "moyen", Color("ffb48a"), HORIZONTAL_ALIGNMENT_CENTER, 278.0)
 		Style.bar(banner, Rect2(48, 30, 278, 17), b.hp / b.hp_max, Color("e8383a"), 10)
-		Style.write(banner, Vector2(48, 42), "%s / %s" % [Game.fmt(maxf(0.0, ceilf(b.hp))), Game.fmt(ceilf(b.hp_max))], "cerne", Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, 278.0)
+		Style.write(banner, Vector2(48, 42), "%s / %s" % [Big.text(b.unit + Big.of(maxf(0.0, b.hp))) if b.hp > 0.0 else "0", Big.text(b.unit + Big.of(b.hp_max))], "cerne", Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, 278.0)
 		var k := battle.boss_time / Data.BOSS_TIME
 		Style.bar(banner, Rect2(74, 53, 214, 9), k, Color("4fc35a") if k > 0.3 else Color("ff7a2a"))
 		Style.write(banner, Vector2(292, 61), ("%.1f" % maxf(0.0, battle.boss_time)).replace(".", ","), "gras", Style.PALE if k > 0.3 else Style.ROUGE)
@@ -223,7 +224,7 @@ func _emblem(id: String, w: float, n: String) -> Button:
 
 func _build_side() -> void:
 	var i := 0
-	for id: String in ["presence", "heros"]:
+	for id: String in ["presence", "heros", "tenues"]:
 		var b := _emblem(id, 50, "cerne")
 		b.position = Vector2(0, i * 56)
 		side.add_child(b)
@@ -344,10 +345,10 @@ func _process(dt: float) -> void:
 		return
 	dirty = false
 	top.queue_redraw()
-	face.texture = load("res://assets/ui/portrait_%s.png" % Game.weapon)
+	face.texture = load("res://assets/ui/portrait_%s.png" % sheet._worn_look(Game.skin))
 	sheet.refresh()
-	var m := Game.might()
-	if m > gain.b * 1.0005:
+	var m := Game.might_l()
+	if m > gain.b + 0.0002:
 		gain.a = gain.b if gain.t > 1.4 else gain.a
 		gain.t = 0.0
 	gain.b = m
@@ -359,8 +360,9 @@ func _process(dt: float) -> void:
 		forge = forge or Game.gear[k].n >= Game.gear_need(k)
 	for s: String in Game.worn:
 		forge = forge or Game.best_gear(s) != Game.worn[s]
-	dots = {"entrainement": Game.cost("atk") <= Game.gold, "techniques": skill, "equipement": forge, "percee": Game.can_rank(), "royaume": Game.tries["or"] + Game.tries.jade > 0,
-		"quetes": Game.quest_done(), "invocation": Game.jade >= Data.DRAW_COST * 10, "presence": not Game.day_taken}
+	dots = {"entrainement": Game.can_pay(Game.cost_l("atk")), "techniques": skill, "equipement": forge, "percee": Game.can_rank(), "royaume": Game.tries["or"] + Game.tries.jade > 0,
+		"quetes": Game.quest_done(), "invocation": Game.jade >= Data.DRAW_COST * 10, "presence": not Game.day_taken,
+		"tenues": Data.SKINS.keys().any(Game.skin_ready)}
 	for b in nav.get_children() + side.get_children():
 		b.queue_redraw()
 
@@ -440,7 +442,7 @@ func _draw_front() -> void:
 	if gain.t < 1.4:
 		var a := 1.0 - smoothstep(1.0, 1.4, gain.t)
 		var y: float = (sheet.position.y - 40.0) if sheet.current != "" and not landscape else low.position.y - 40.0
-		_plate("Puissance %s > %s" % [Game.fmt(gain.a), Game.fmt(lerpf(gain.a, gain.b, minf(1.0, gain.t * 2.5)))], cx, y, Style.VERT, a)
+		_plate("Puissance %s > %s" % [Big.text(gain.a), Big.text(lerpf(gain.a, gain.b, minf(1.0, gain.t * 2.5)))], cx, y, Style.VERT, a)
 	if note.t < 1.4:
 		var a := 1.0 - smoothstep(1.0, 1.4, note.t)
 		var y := size.y * 0.42

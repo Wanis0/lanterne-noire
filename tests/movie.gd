@@ -27,17 +27,28 @@ func _ready() -> void:
 		Game.wear(s, Game.best_gear(s))
 	m.ui.sheet.rebuild()
 	await _wait(1.0)
+	Game.skins.renard = 1
+	m.ui.sheet.open("tenues")
+	await _wait(0.7)
+	Game.wear_skin("renard")
+	m.ui.sheet.look = "renard"
+	m.ui.sheet.rebuild()
+	await _wait(1.6)
 	m.ui.sheet.open("entrainement")
 	for i in 5:
 		await _wait(0.25)
 		Game.buy("atk", 1)
 	m.ui.sheet.close()
 	Game.equip("guandao")
+	Game.skins.braise = 1
+	Game.skin = "braise"
 	Game.stage = 16
 	Game.best = 16
 	Game.travelled.emit()
 	await _wait(4.0)
 	Game.equip("baton")
+	Game.skins.lune = 1
+	Game.skin = "lune"
 	Game.stage = 22
 	Game.best = 22
 	Game.levels.atk = 104

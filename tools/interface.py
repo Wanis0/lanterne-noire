@@ -199,7 +199,7 @@ def generes():
     save(icone(gamme(gamme(veste, ("0a2458", "14469a", "2a74d8", "62aaf8"), tv), ("8aa0c0", "d8e8ff", "ffffff"), galon(veste, tv)), 40), "obj_habit_2")
     save(icone(gamme(robe, ("2c1450", "4e2688", "7a42c4", "a878ec"), tr), 40), "obj_habit_3")
     save(icone(gamme(gamme(robe, ("7a4406", "b8740e", "eaa422", "ffd45a"), tr), ("c8b088", "fff0cc", "ffffff"), galon(robe, tr)), 40), "obj_habit_4")
-    save(icone(gamme(gamme(robe, ("4a0610", "860e18", "cc2220", "f4583c"), tr), ("b8740e", "f5b92c", "ffe88a"), galon(robe, tr)), 40), "obj_habit_5")
+    save(icone(gamme(gamme(robe, ("4a0610", "860e18", "cc2220", "f4583c"), tr), ("b8740e", "f5b92c", "ffe88a"), galon(robe, tr)), 40), "obj_habit_5"); save(icone(gamme(gamme(robe, ("4a0610", "860e18", "cc2220", "f4583c"), tr), ("b8740e", "f5b92c", "ffe88a"), galon(robe, tr)), 32), "ic_tenues")
     n = 19; yy, xx = (np.mgrid[0:n, 0:n] - (n - 1) / 2) * 2; B4 = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 + .03
     for k, c in (("feu", "ff6a1c"), ("foudre", "ffd23a"), ("lune", "ff9c2c"), ("eau", "2c9cff"), ("lames", "4a7cff"), ("ombre", "b83cff")):
         v = np.clip(1.15 - np.hypot(xx, yy) / 21, 0, 1) * 3; e = np.floor(v + np.tile(B4, (10, 10))[:n, :n]); f = np.array([hx(ENCRE)] * 1, float) * .6; o = np.zeros((n, n, 4)); o[..., 3] = 255; o[..., :3] = f + (np.array(hx(c)) * .62 - f) * (e / 3)[..., None] ** 1.2

@@ -16,6 +16,7 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 | Lancer le jeu | `godot --path .` |
 | Contrôler les règles | `godot --headless --path . res://tests/sim.tscn -- regles` |
 | Mesurer le rythme (aussi `baton`, `guandao`) | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- jian 700` |
+| Vérifier la progression sans fin | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- infini 2000` |
 | Jouer la défaite | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- jian 90 30` |
 | Captures d'écran | `godot --path . --fixed-fps 60 --resolution 1170x2532 res://tests/capture.tscn -- DOSSIER ÉTAPE SECONDES` |
 | Ramener une image générée à ses vrais pixels | `python3 tools/generation.py image.png art/generes/nom.png` |
@@ -52,3 +53,10 @@ L'interface est dessinée dans une petite image (390 unités de large en portrai
 ## Crédits
 
 Personnages, équipement et icônes générés avec Anima à partir de descriptions originales, puis réduits, retouchés et animés pour ce jeu. Décors et interface dessinés pour ce jeu. Une partie des effets et les capitales des polices viennent de [pixelfx](https://github.com/patch-gg/pixelfx), de Patch et Hugo Duprez (MIT, voir `LICENCES.md`).
+
+## Progression sans fin
+
+- Les montants (or, attaque, vie des monstres) sont gardés en logarithme (`scripts/big.gd`) : aucun plafond. Affichage : A = mille, B = million… Z, puis AA, AB…
+- Attaque et vie : +5 % par niveau, x2 tous les 25 niveaux ; chaque percée donne x2, sans dernier rang.
+- Réglages dans `scripts/data.gd` (`FOE_HP`, `FOE_ATK`, `FOE_GOLD`, `RANK_POWER`, `RANK_COST`). Après un changement, relancer `sim -- infini 2000`.
+- Tenues : table `SKINS` (effet, condition). Dessins provisoires faits par `tools/chibi.py` (`TENUES`), en attendant les dessins définitifs.

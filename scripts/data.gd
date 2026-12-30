@@ -6,6 +6,14 @@ const STAGES_PER_CHAPTER := 5
 const BOSS_TIME := 30.0
 const MAX_ENEMIES := 16
 
+## Progression sans fin. Par étape : vie et attaque des monstres, or qu'ils laissent.
+## L'entraînement payé avec cet or fait gagner environ x1,35 d'attaque par étape ; la percée comble l'écart,
+## et l'expérience qu'elle demande vient toujours : aucun mur n'est définitif. Voir tests/sim.gd, « infini ».
+const FOE_HP := 1.45
+const FOE_ATK := 1.42
+const FOE_GOLD := 1.40
+const STEP := 25                     ## palier d'entraînement : x2
+
 ## boss : gardien du chapitre, à sa dernière étape. Les autres étapes sont gardées par un monstre géant.
 ## nuit : force du halo de la lanterne ; herbe : couleur des brins soulevés par la course.
 const CHAPTERS := [
@@ -26,12 +34,12 @@ const UPGRADES := {
 
 ## power : multiple de l'attaque par impact ; stage : étape de déblocage.
 const SPELLS := {
-	"feu": {"name": "Pluie de braises", "desc": "Des météores s'abattent sur les ennemis.", "cd": 6.0, "power": 2.6, "stage": 1, "color": Color("ff7a1c")},
-	"foudre": {"name": "Arc de foudre", "desc": "Six éclairs frappent au hasard.", "cd": 4.5, "power": 3.2, "stage": 2, "color": Color("ffe14a")},
-	"lune": {"name": "Lune tranchante", "desc": "Un croissant géant traverse la mêlée.", "cd": 6.5, "power": 4.2, "stage": 3, "color": Color("ffc23c")},
-	"eau": {"name": "Givre dressé", "desc": "Des cristaux jaillissent et gèlent.", "cd": 8.0, "power": 3.0, "stage": 5, "color": Color("3cc8ff")},
-	"lames": {"name": "Pluie de lames", "desc": "Des épées de lumière tombent du ciel.", "cd": 7.0, "power": 2.2, "stage": 7, "color": Color("5aa8ff")},
-	"ombre": {"name": "Sceau des ombres", "desc": "Un cercle attire et consume.", "cd": 9.5, "power": 0.9, "stage": 9, "color": Color("d23cff")},
+	"feu": {"name": "Pluie de braises", "desc": "Des météores s'abattent sur les ennemis.", "cd": 8.0, "power": 6.0, "stage": 1, "color": Color("ff7a1c")},
+	"foudre": {"name": "Arc de foudre", "desc": "Quatre éclairs frappent au hasard.", "cd": 6.0, "power": 6.2, "stage": 2, "color": Color("ffe14a")},
+	"lune": {"name": "Lune tranchante", "desc": "Un croissant géant traverse la mêlée.", "cd": 8.5, "power": 5.6, "stage": 3, "color": Color("ffc23c")},
+	"eau": {"name": "Givre dressé", "desc": "Des cristaux jaillissent et gèlent.", "cd": 11.0, "power": 4.1, "stage": 5, "color": Color("3cc8ff")},
+	"lames": {"name": "Pluie de lames", "desc": "Des épées de lumière tombent du ciel.", "cd": 9.0, "power": 5.6, "stage": 7, "color": Color("5aa8ff")},
+	"ombre": {"name": "Sceau des ombres", "desc": "Un cercle attire et consume.", "cd": 13.0, "power": 1.5, "stage": 9, "color": Color("d23cff")},
 }
 
 ## Trois héros, un par arme. speed et power se compensent ; spin : frappe tout autour à chaque coup.
@@ -69,7 +77,8 @@ const GIANT_HP := 16.0
 
 ## Rangs : chaque percée multiplie attaque et vie.
 const RANKS := ["Mortel", "Disciple", "Adepte", "Maître", "Grand maître", "Ermite", "Immortel", "Céleste", "Astre noir"]
-const RANK_POWER := 1.4
+const RANK_POWER := 2.0
+const RANK_COST := 20.0
 
 ## Équipement : trois pièces, six raretés.
 const RARITY := ["Commun", "Raffiné", "Rare", "Épique", "Légendaire", "Mythique"]
@@ -82,6 +91,21 @@ const GEAR := {
 	"pendentif": {"name": "Pendentif", "stat": "Or", "items": ["Anneau de pierre", "Anneau de jade", "Anneau d'eau", "Anneau de nuit", "Anneau solaire", "Anneau de sang"]},
 }
 const DRAW_COST := 10
+
+## Tenues : un effet chacune, à gagner en jouant. need : [condition, valeur] ; « jade » se paie.
+const SKINS := {
+	"voyage": {"name": "Tenue de voyage", "boost": {"xp": 0.10}, "need": ["", 0]},
+	"bambou": {"name": "Chapeau de bambou", "boost": {"or": 0.50}, "need": ["stage", 6]},
+	"renard": {"name": "Masque de renard", "boost": {"spd": 0.20}, "need": ["jade", 600]},
+	"jade": {"name": "Robe de jade", "boost": {"hp": 0.80}, "need": ["day", 3]},
+	"nuit": {"name": "Voile de nuit", "boost": {"crit": 0.10, "critp": 0.50}, "need": ["boss", 30]},
+	"braise": {"name": "Cornes de braise", "boost": {"atk": 0.60}, "need": ["rank", 4]},
+	"lune": {"name": "Robe lunaire", "boost": {"tech": 0.80}, "need": ["jade", 2500]},
+	"dragon": {"name": "Dragon d'or", "boost": {"atk": 1.0, "hp": 1.0, "or": 1.0}, "need": ["stage", 101]},
+}
+const SKIN_MAX := 30
+const BOOSTS := {"atk": "Attaque", "hp": "Vie", "or": "Or", "xp": "Expérience", "spd": "Vitesse d'attaque", "crit": "Chance de critique", "critp": "Dégâts critiques", "tech": "Dégâts des techniques"}
+const NEEDS := {"stage": "Atteindre l'étape %d", "rank": "Réussir %d percées", "boss": "Vaincre %d gardiens", "day": "Prendre %d cadeaux du jour", "jade": "Échanger %d jade"}
 
 ## Quêtes guides, dans l'ordre. dit : phrase de la petite lanterne ; panel : écran ouvert quand on touche une quête inachevée.
 const QUESTS := [
@@ -98,6 +122,11 @@ const QUESTS := [
 	{"text": "Réussir une percée", "dit": "Tu es prêt pour le rang suivant. Touche Percée.", "kind": "rank", "n": 1, "jade": 100, "panel": "percee"},
 	{"text": "Attaque au niveau 50", "kind": "atk", "n": 50, "jade": 80, "panel": "entrainement"},
 	{"text": "Atteindre le chapitre 3", "kind": "stage", "n": 11, "jade": 150, "panel": ""},
+	{"text": "Posséder deux tenues", "dit": "Chaque tenue a son pouvoir. Va voir l'onglet Tenues.", "kind": "skin", "n": 2, "jade": 100, "panel": "tenues"},
+	{"text": "Atteindre l'étape 25", "kind": "stage", "n": 25, "jade": 200, "panel": ""},
+	{"text": "Réussir cinq percées", "kind": "rank", "n": 5, "jade": 200, "panel": "percee"},
+	{"text": "Posséder quatre tenues", "kind": "skin", "n": 4, "jade": 250, "panel": "tenues"},
+	{"text": "Atteindre l'étape 50", "kind": "stage", "n": 50, "jade": 300, "panel": ""},
 ]
 const REPEAT := {"text": "Vaincre 200 ennemis", "kind": "kill", "n": 200, "jade": 40, "panel": ""}
 

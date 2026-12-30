@@ -2,9 +2,9 @@ class_name Drawer
 extends PanelContainer
 ## Panneau en pixels, onglets en haut : entraînement, techniques, équipement, percée, royaume, registre, invocation...
 
-const GROUPS := [["entrainement", "techniques", "percee", "heros"], ["equipement", "invocation"], ["quetes", "royaume", "presence", "carte"]]
+const GROUPS := [["entrainement", "techniques", "percee", "heros"], ["equipement", "tenues", "invocation"], ["quetes", "royaume", "presence", "carte"]]
 const HEAD := 36.0
-const TITLES := {"entrainement": "Entraîner", "techniques": "Techniques", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invocation", "heros": "Héros", "presence": "Présence", "carte": "Carte", "reglages": "Réglages", "absence": "Pendant ton absence"}
+const TITLES := {"entrainement": "Entraîner", "techniques": "Techniques", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invocation", "heros": "Héros", "tenues": "Tenues", "presence": "Présence", "carte": "Carte", "reglages": "Réglages", "absence": "Pendant ton absence"}
 
 var ui: Ui
 var current := ""
@@ -17,6 +17,7 @@ var live: Array[Callable] = []       ## mises à jour sans reconstruire
 var buy_n := 1
 var slot := "arme"
 var pick := 0
+var look := ""                       ## tenue regardée
 var won: Control
 var wiping := false
 
@@ -156,7 +157,7 @@ func _entrainement() -> void:
 		r.add_child(c)
 		var b := _pay("Améliorer", func() -> String:
 			var n := _count(id)
-			return "Maximum" if Game.room(id) == 0 else ("+%s" % Game.fmt(n) if n > 1 else ""), func() -> float: return Game.cost(id, _count(id)), func() -> void:
+			return "Maximum" if Game.room(id) == 0 else ("+%s" % Game.fmt(n) if n > 1 else ""), func() -> float: return Game.cost_l(id, _count(id)), func() -> void:
 			if Game.room(id) > 0 and not Game.buy(id, _count(id)):
 				ui.band("Pas assez d'or"))
 		r.add_child(b)
@@ -164,7 +165,7 @@ func _entrainement() -> void:
 			hint = b
 		live.append(func() -> void:
 			lv.text = "Niv. %d" % Game.levels[id]
-			d.text = Game.stat_text(id))
+			d.text = Game.stat_text(id) + ("   x2 au niv. %d" % Game.next_step(id) if u.max == 0 else ""))
 		_add(Style.card(r))
 
 
@@ -180,10 +181,10 @@ func _pay(t: String, more: Callable, price: Callable, f: Callable) -> Button:
 			return
 		Style.write(b, Vector2(0, 16), t + " " + m if m != "" else t, "cerne", Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, b.size.x)
 		var p: float = price.call()
-		var n := Game.fmt(p)
+		var n := Big.text(p)
 		var x := roundf((b.size.x - Style.width(n, "cerne") - 17.0) / 2.0)
 		b.draw_texture(coin, Vector2(x, 20))
-		Style.write(b, Vector2(x + 17, 31), n, "cerne", Color("ff9a8a") if p > Game.gold else Color("fff0b0")))
+		Style.write(b, Vector2(x + 17, 31), n, "cerne", Color("ff9a8a") if not Game.can_pay(p) else Color("fff0b0")))
 	live.append(b.queue_redraw)
 	return b
 
@@ -310,21 +311,16 @@ func _equipement() -> void:
 
 # ---------------------------------------------------------------- percée
 func _percee() -> void:
-	var next := mini(Game.rank + 1, Data.RANKS.size() - 1)
 	var h := Style.row(14)
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	var a := Style.label(Data.RANKS[Game.rank], "grand")
+	var a := Style.label(Game.rank_name(Game.rank), "grand")
 	h.add_child(a)
-	if next != Game.rank:
-		h.add_child(Style.image("pt_avancer", 24))
-		h.add_child(Style.label(Data.RANKS[next], "grand_or"))
+	h.add_child(Style.image("pt_avancer", 24))
+	h.add_child(Style.label(Game.rank_name(Game.rank + 1), "grand_or"))
 	_add(h)
-	var m := Style.label("Attaque et vie x%s" % ("%.2f" % pow(Data.RANK_POWER, Game.rank)).replace(".", ","), "gras", Style.OCRE)
+	var m := Style.label("Attaque et vie x%s   puis x%s" % [Big.text(Game.rank * Big.of(Data.RANK_POWER)), Big.text((Game.rank + 1) * Big.of(Data.RANK_POWER))], "gras", Style.OCRE)
 	m.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_add(m)
-	if next == Game.rank:
-		_add(_text("Tu as atteint le dernier rang."))
-		return
 	for i in 2:
 		var r := Style.row()
 		var l := Style.label("", "texte", Style.BRUN)
@@ -334,14 +330,14 @@ func _percee() -> void:
 		r.add_child(v)
 		_add(Style.card(r))
 		live.append(func() -> void:
-			var ok: bool = Game.level >= Game.rank_level() if i == 0 else Game.gold >= Game.rank_cost()
-			l.text = "Atteindre le niveau %d" % Game.rank_level() if i == 0 else "Offrir %s or" % Game.fmt(Game.rank_cost())
-			v.text = "Fait" if ok else (str(Game.level) if i == 0 else Game.fmt(floorf(Game.gold)))
+			var ok: bool = Game.level >= Game.rank_level() if i == 0 else Game.can_pay(Game.rank_cost_l())
+			l.text = "Atteindre le niveau %d" % Game.rank_level() if i == 0 else "Offrir %s or" % Big.text(Game.rank_cost_l())
+			v.text = "Fait" if ok else (str(Game.level) if i == 0 else Big.text(Game.purse))
 			v.add_theme_color_override("font_color", Style.VERT if ok else Style.ROUGE))
 	var b := Style.button("Tenter la percée", func() -> void:
 		if Game.rank_up():
 			ui.battle.celebrate()
-			ui.announce(Data.RANKS[Game.rank], "Attaque et vie x1,4")
+			ui.announce(Game.rank_name(Game.rank), "Attaque et vie x2")
 			rebuild())
 	b.custom_minimum_size.y = 42
 	hint = b
@@ -359,7 +355,7 @@ func _royaume() -> void:
 		var c := Style.column(4)
 		c.add_child(Style.label("%s  Niv. %d" % [t.name, Game.trial_level[id]], "gras", Style.BRUN))
 		c.add_child(_text(t.desc))
-		c.add_child(Style.label("Récompense : %s %s" % [Game.fmt(Game.trial_reward(id) * (Game.gold_mult() if id == "or" else 1.0)), id], "texte", Style.OCRE))
+		c.add_child(Style.label("Récompense : %s %s" % [Big.text(Game.trial_reward_l(id)), id], "texte", Style.OCRE))
 		r.add_child(c)
 		var b := Style.button("Entrer\n%d/%d" % [Game.tries[id], Data.TRIES], func() -> void:
 			ui.battle.start_trial(id)
@@ -396,7 +392,7 @@ func _quetes() -> void:
 		_add(Style.card(r, "carte_or" if i == Game.quest else "carte"))
 	_add(Style.label("Chronique", "moyen_or"))
 	var l := _text("", Style.BRUN)
-	live.append(func() -> void: l.text = "Puissance : %s\nÉtape la plus haute : %d\nEnnemis vaincus : %s\nGardiens vaincus : %d\nÉpreuves réussies : %d" % [Game.fmt(Game.might()), Game.best, Game.fmt(Game.stats.kill), Game.stats.boss, Game.stats.trial])
+	live.append(func() -> void: l.text = "Puissance : %s\nPlus gros coup : %s\nÉtape la plus haute : %d\nEnnemis vaincus : %s\nGardiens vaincus : %d\nÉpreuves réussies : %d" % [Big.text(Game.might_l()), Big.text(Game.best_hit), Game.best, Game.fmt(Game.stats.kill), Game.stats.boss, Game.stats.trial])
 	_add(Style.card(l))
 
 
@@ -492,7 +488,7 @@ func _heros() -> void:
 	for id: String in Data.WEAPONS:
 		var w: Dictionary = Data.WEAPONS[id]
 		var r := Style.row(9)
-		r.add_child(Style.tile("portrait_" + id, 46))
+		r.add_child(Style.tile("portrait_" + id + ("" if Game.skin == "voyage" else "_" + Game.skin), 46))
 		var c := Style.column(4)
 		c.add_child(Style.label(w.name, "gras", Style.BRUN))
 		c.add_child(_text(w.desc))
@@ -504,6 +500,91 @@ func _heros() -> void:
 		b.custom_minimum_size.x = 82
 		r.add_child(b)
 		_add(Style.card(r, "carte_or" if id == Game.weapon else "carte"))
+
+
+## Huit tenues en grille, puis celle qu'on regarde : le héros animé, son effet, sa condition.
+func _tenues() -> void:
+	if look == "":
+		look = Game.skin
+	var g := GridContainer.new()
+	g.columns = 8 if ui.landscape else 4
+	g.size_flags_horizontal = SIZE_SHRINK_CENTER
+	g.add_theme_constant_override("h_separation", 12 if not ui.landscape else 2)
+	for id: String in Data.SKINS:
+		var own := Game.skins.has(id)
+		var b := Style.touch(Vector2(76 if not ui.landscape else 44, 62), func() -> void:
+			look = id
+			rebuild())
+		var t := Style.tile("portrait_" + _worn_look(id), 44)
+		t.position.x = roundf((b.size.x - 44.0) / 2.0)
+		if not own:
+			t.modulate = Color(0.45, 0.42, 0.5)
+		b.add_child(t)
+		b.draw.connect(func() -> void:
+			if look == id:
+				b.draw_rect(Rect2(t.position - Vector2(1.5, 1.5), Vector2(47, 47)), Color("f5b92c"), false, 1.0)
+			var s := "Portée" if id == Game.skin else "Niv. %d" % Game.skins[id] if own else "Prête !" if Game.skin_ready(id) else "-"
+			Style.write(b, Vector2(0, 58), s, "texte", Style.OCRE if id == Game.skin else Style.VERT if s == "Prête !" else Style.GRIS, HORIZONTAL_ALIGNMENT_CENTER, b.size.x))
+		g.add_child(b)
+	_add(g)
+	var s: Dictionary = Data.SKINS[look]
+	var own := Game.skins.has(look)
+	var row := Style.row(8)
+	var show_ := Panel.new()
+	show_.add_theme_stylebox_override("panel", Style.box("case"))
+	show_.custom_minimum_size = Vector2(108, 84)
+	show_.mouse_filter = MOUSE_FILTER_IGNORE
+	var sheet_: Texture2D = load("res://assets/sprites/hero_%s_idle.png" % _worn_look(look))
+	show_.draw.connect(func() -> void:
+		var i := int(ui.battle.clock * 8.0) % 8
+		show_.draw_texture_rect_region(sheet_, Rect2(4, 4, 100, 76), Rect2(i * 92 + 15, 29, 50, 38), Color.WHITE if own else Color(0.5, 0.48, 0.58)))
+	show_.set_meta("vif", true)
+	row.add_child(show_)
+	var c := Style.column(3)
+	c.add_child(Style.label(s.name + ("  Niv. %d" % Game.skins[look] if own else ""), "gras", Style.BRUN))
+	for k: String in s.boost:
+		c.add_child(_text("%s +%d %%" % [Data.BOOSTS[k], roundi(Game.skin_value(look, k) * 100.0)], Style.OCRE))
+	if not own:
+		var p := Game.skin_progress(look)
+		c.add_child(_text("%s (%s)" % [Data.NEEDS[s.need[0]] % s.need[1], Game.fmt(mini(p[0], p[1]))]))
+	row.add_child(c)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	var a := Style.button("Portée" if look == Game.skin else "Porter" if own else "Obtenir", func() -> void:
+		if own:
+			Game.wear_skin(look)
+		elif Game.take_skin(look):
+			ui.battle.celebrate()
+			ui.announce(s.name, "Nouvelle tenue")
+		rebuild())
+	a.custom_minimum_size = Vector2(84, 34)
+	v.add_child(a)
+	if not own:
+		hint = a
+	live.append(func() -> void: a.disabled = look == Game.skin or not (own or Game.skin_ready(look)))
+	if own:
+		var full: bool = Game.skins[look] >= Data.SKIN_MAX
+		var u := Style.button("Maximum" if full else "Broder\n%s jade" % Game.fmt(Game.skin_cost(look)), func() -> void:
+			Game.raise_skin(look)
+			rebuild(), "or", "cerne")
+		u.custom_minimum_size = Vector2(84, 40)
+		live.append(func() -> void: u.disabled = full or Game.jade < Game.skin_cost(look))
+		v.add_child(u)
+	row.add_child(v)
+	_add(Style.card(row))
+	_add(_text("La tenue portée donne tout son effet, les autres tenues possédées 20 %."))
+
+
+## Planches et portrait d'une tenue avec l'arme du moment.
+func _worn_look(id: String) -> String: return Game.weapon + ("" if id == "voyage" else "_" + id)
+
+
+func _process(_dt: float) -> void:
+	if current == "tenues":
+		for p: Control in body.find_children("*", "Panel", true, false):
+			if p.has_meta("vif"):
+				p.queue_redraw()
 
 
 func _presence() -> void:
@@ -560,7 +641,7 @@ func _carte() -> void:
 
 
 func _reglages() -> void:
-	for o: Array in [["chiffres", "Chiffres de dégâts"], ["secousses", "Secousses de l'écran"], ["eco", "Économie d'énergie (30 images par seconde)"]]:
+	for o: Array in [["chiffres", "Chiffres de dégâts"], ["secousses", "Secousses de l'écran"], ["effets", "Effets intenses (moins de lisibilité)"], ["eco", "Économie d'énergie (30 images par seconde)"]]:
 		var r := Style.row()
 		r.add_child(_text(o[1], Style.BRUN))
 		var b := Style.button("Oui" if Game.options[o[0]] else "Non", func() -> void:
@@ -585,8 +666,11 @@ func _absence() -> void:
 	var r := Style.row(10)
 	r.alignment = BoxContainer.ALIGNMENT_CENTER
 	r.add_child(Style.image("or_g", 40))
-	r.add_child(Style.label("+%s" % Game.fmt(Game.offline.get("gold", 0.0)), "grand_or"))
+	r.add_child(Style.label("+%s" % Big.text(Game.offline.get("gold", Big.ZERO)), "grand_or"))
 	_add(Style.card(r))
+	var x := Style.label("Expérience +%s" % Game.fmt(floorf(Game.offline.get("xp", 0.0))), "gras", Style.VERT)
+	x.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add(x)
 	var b := Style.button("Recevoir", close)
 	b.custom_minimum_size.y = 42
 	_add(b)

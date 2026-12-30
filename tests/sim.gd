@@ -1,6 +1,6 @@
 extends Node
 ## Partie automatique accélérée : mesure le rythme et contrôle les règles.
-## godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- regles | ecran | jian 240 | jian 90 30
+## godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- regles | ecran | infini 1000 | jian 240 | jian 90 30
 
 func check(ok: bool, what: String) -> void:
 	print("%s %s" % ["ok   " if ok else "ÉCHEC", what])
@@ -30,6 +30,10 @@ func _ready() -> void:
 		_rules()
 		get_tree().quit()
 		return
+	if a[0] == "infini":
+		_endless(int(a[1]))
+		get_tree().quit()
+		return
 	if a[0] == "ecran":
 		await _screen()
 		get_tree().quit()
@@ -51,7 +55,7 @@ func _ready() -> void:
 	var trials := [0]
 	var out := ""
 	b.boss_ended.connect(func(won: bool) -> void: fails[0] += 0 if won else 1)
-	b.trial_ended.connect(func(won: bool, _r: float) -> void: trials[0] += int(won))
+	b.trial_ended.connect(func(won: bool, _r: String) -> void: trials[0] += int(won))
 	while t < float(a[1]):
 		await get_tree().process_frame
 		t += get_process_delta_time()
@@ -66,7 +70,7 @@ func _ready() -> void:
 			last = Game.stage
 			if last <= 6 or last % 5 == 1:
 				out += " é%d=%ds" % [last, t]
-	print("%s :%s | étape %d à %ds, niveau %d, rang %d, quête %d, boss manqués %d, épreuves gagnées %d, %s" % [a[0], out, Game.stage, t, Game.level, Game.rank, Game.quest, fails[0], trials[0], Game.levels])
+	print("%s :%s | étape %d à %ds, niveau %d, rang %d, tenue %s, coup %s, quête %d, boss manqués %d, épreuves gagnées %d, %s" % [a[0], out, Game.stage, t, Game.level, Game.rank, Game.skin, Big.text(Game.best_hit), Game.quest, fails[0], trials[0], Game.levels])
 	if lose:
 		check(falls > 1 and fails[0] > 0 and Game.stage == int(a[2]), "défaite : %d chutes, %d boss manqués, retour en répétition" % [falls, fails[0]])
 	get_tree().quit()
@@ -77,12 +81,15 @@ func _play(b: Battle, t: float) -> void:
 	for i in 40:
 		var best := "atk"
 		for id: String in Game.levels:
-			if Game.room(id) > 0 and Game.cost(id) < Game.cost(best):
+			if Game.room(id) > 0 and Game.cost_l(id) < Game.cost_l(best):
 				best = id
 		if not Game.buy(best, 1):
 			break
 	Game.claim_quest()
 	Game.rank_up()
+	for id: String in Data.SKINS:
+		if Game.skin_ready(id):
+			Game.take_skin(id)
 	if Game.jade >= 100.0:
 		Game.summon("gear" if Game.stats.draw_gear <= Game.stats.draw_skill * 2 else "skill", 10)
 		Game.fuse_all()
@@ -114,22 +121,30 @@ func _rules() -> void:
 					elif quoted and l.unicode_at(i) > 127 and not Style.font(n).has_char(l.unicode_at(i)) and not (n + l[i]) in miss:
 						miss += n + l[i] + " "
 	check(miss == "", "lettres accentuées dans les polices " + miss)
-	check(Game.fmt(999) == "999" and Game.fmt(1500) == "1,50k" and Game.fmt(2.5e6) == "2,50M" and Game.fmt(1e21) == "1,00aa", "grands nombres : %s %s" % [Game.fmt(1500), Game.fmt(1e21)])
+	check(Game.fmt(999) == "999" and Game.fmt(1500) == "1,50A" and Game.fmt(2.5e6) == "2,50B" and Game.fmt(999999) == "1,00B" and Big.text(78.0) == "1,00Z" and Big.text(81.0) == "1,00AA" and Big.text(6000.0) == "1,00BXX", "lettres : %s %s %s" % [Game.fmt(1500), Big.text(81.0), Big.text(6000.0)])
+	check(absf(Big.val(Big.add(3.0, 3.0)) - 2000.0) < 1e-6 and absf(Big.val(Big.sub(3.0, 2.0)) - 900.0) < 1e-6 and Big.sub(2.0, 2.0) == Big.ZERO and Big.add(5000.0, 2.0) == 5000.0, "additions sans plafond")
 	Game.gold = 1000.0
 	var n := Game.affordable("atk")
-	check(Game.cost("atk", n) <= 1000.0 and Game.cost("atk", n + 1) > 1000.0, "achat max")
+	check(Game.can_pay(Game.cost_l("atk", n)) and not Game.can_pay(Game.cost_l("atk", n + 1)), "achat max")
 	Game.buy("atk", n)
 	check(Game.gold >= 0.0 and Game.levels.atk == n, "or jamais négatif")
 	# aller-retour de sauvegarde, sans toucher à une vraie partie
 	var had := FileAccess.get_file_as_string(Game.SAVE) if FileAccess.file_exists(Game.SAVE) else ""
 	Game.save_enabled = true
+	Game.purse = 4321.5
+	Game.skins.renard = 3
+	Game.skin = "renard"
 	Game.stage = 7
 	Game.weapon = "guandao"
 	Game.save_game()
 	Game.stage = 1
 	Game.levels.atk = 0
 	Game.weapon = "jian"
+	Game.purse = Big.ZERO
+	Game.skins = {"voyage": 1}
+	Game.skin = "voyage"
 	Game.load_game()
+	check(Game.purse == 4321.5 and Game.skins.renard == 3 and Game.skin == "renard", "or immense et tenues relus")
 	check(Game.stage == 7 and Game.levels.atk == n and Game.weapon == "guandao", "sauvegarde relue")
 	var f := FileAccess.open(Game.SAVE, FileAccess.WRITE)
 	f.store_string("{abîmé")
@@ -149,8 +164,8 @@ func _rules() -> void:
 	f.store_string(JSON.stringify({"v": 1, "gold": 50.0, "stage": 6, "farming": false, "weapon": "baton", "levels": {"atk": 3, "hp": 4, "spd": 5}, "time": Game.now() - 3600.0}))
 	f.close()
 	Game.load_game()
-	check(Game.stage == 6 and Game.best == 6 and Game.levels.spd == 5 and Game.levels.crit == 0 and Game.weapon == "baton", "ancienne sauvegarde reprise")
-	check(Game.offline.get("gold", 0.0) > 0.0 and absf(Game.offline.time - 3600.0) < 5.0, "gains d'absence : %s en une heure" % Game.fmt(Game.offline.get("gold", 0.0)))
+	check(Game.stage == 6 and Game.best == 6 and Game.levels.spd == 5 and Game.levels.crit == 0 and Game.weapon == "baton" and is_equal_approx(Game.gold, 50.0) and Game.skins == {"voyage": 1}, "ancienne sauvegarde reprise")
+	check(Game.offline.get("gold", 0.0) > 1.0 and absf(Game.offline.time - 3600.0) < 5.0, "gains d'absence : %s en une heure" % Big.text(Game.offline.get("gold", 0.0)))
 	DirAccess.remove_absolute(Game.SAVE)
 	if had != "":
 		f = FileAccess.open(Game.SAVE, FileAccess.WRITE)
@@ -174,14 +189,24 @@ func _rules() -> void:
 	for k: String in Game.gear:
 		after += (Game.gear[k].n + 1) * pow(5.0, int(k[-1]))
 	check(is_equal_approx(before, after) and not Game.can_fuse(), "fusion : cinq pour une, rien ne se perd")
-	var atk := Game.attack()
+	var atk := Game.attack_l()
 	Game.wear("arme", Game.best_gear("arme"))
-	check(Game.attack() > atk, "arme portée : attaque %s -> %s" % [Game.fmt(atk), Game.fmt(Game.attack())])
+	check(Game.attack_l() > atk, "arme portée : attaque %s -> %s" % [Big.text(atk), Big.text(Game.attack_l())])
+	# tenues : condition, prix, effet
+	check(not Game.take_skin("braise") and not Game.take_skin("renard"), "tenue refusée sans la condition")
+	Game.rank = 4
+	Game.jade = 650.0
+	atk = Game.attack_l()
+	check(Game.take_skin("braise") and is_equal_approx(Game.attack_l() - atk, Big.of(1.6)) and Game.jade == 650.0, "tenue gagnée : attaque x1,6")
+	check(Game.take_skin("renard") and Game.jade == 50.0 and is_equal_approx(Game.attack_l() - atk, Big.of(1.12)), "tenue payée ; l'autre garde 20 %")
+	Game.jade = 100.0
+	check(Game.raise_skin("renard") and Game.jade == 0.0 and not Game.raise_skin("renard") and is_equal_approx(Game.boost("spd"), 0.22), "broderie payée une fois")
+	Game.rank = 0
 	# percée, présence, bénédiction, quête
 	check(not Game.rank_up(), "percée refusée trop tôt")
 	Game.level = 10
 	Game.gold = 1500.0
-	check(Game.rank_up() and Game.gold == 0.0 and Game.rank == 1, "percée payée une fois")
+	check(Game.rank_up() and Game.purse == Big.ZERO and Game.rank == 1, "percée payée une fois")
 	Game.new_day()
 	check(Game.claim_day() == 60 and Game.claim_day() == 0, "présence : un seul cadeau par jour")
 	check(Game.bless("b_atk") and not Game.bless("b_atk"), "bénédiction : recharge respectée")
@@ -190,6 +215,49 @@ func _rules() -> void:
 	check(Game.claim_quest() == 30 and Game.quest == 1, "quête payée une fois")
 	Game.travel(99)
 	check(Game.stage == Game.best, "pas de voyage au-delà de l'étape atteinte")
+
+
+## Des milliers d'étapes, sans affichage : même joueur, sans équipement ni jade. Mesure le rythme et cherche les murs.
+func _endless(goal: int) -> void:
+	var t := 0.0
+	var worst := 0.0
+	var since := 0.0
+	var ranks := ""
+	while Game.stage < goal and since < 24.0 * 3600.0:
+		# achats : toujours le moins cher
+		for i in 400:
+			var c := "atk" if Game.levels.atk <= Game.levels.hp else "hp"
+			for id: String in ["spd", "crit", "rec"]:
+				if Game.room(id) > 0 and Game.cost_l(id) < Game.cost_l(c):
+					c = id
+			if not Game.buy(c, 1):
+				break
+		while Game.rank_up():
+			pass
+		var hit := Game.attack_l() + Big.of(1.0 + Game.crit_chance() * (Game.crit_power() - 1.0))
+		var dps := Big.val(minf(9.0, hit - Game.foe_hp_l())) * (Game.attack_speed() + 2.2)
+		var rate := minf(2.2, dps * 2.0)
+		var hurt := Big.val(minf(9.0, Game.foe_atk_l() - Game.hp_l()))
+		var kills := Data.KILLS_PER_STAGE
+		var dt := kills / maxf(rate, 0.05) + 6.0
+		Game.earn(Game.foe_gold_l() + Big.of(kills))
+		Game.add_xp(Game.foe_xp() * kills)
+		var need := Data.GIANT_HP if Game.stage % 5 else 24.0
+		if dps * 28.0 > need and hurt * 1.9 - Game.recovery() < 1.0 / minf(28.0, need / dps):
+			dt += need / dps
+			Game.earn(Game.foe_gold_l() + Big.of(12.0))
+			Game.add_xp(Game.foe_xp() * 10.0)
+			Game.stage += 1
+			Game.best = Game.stage
+			worst = maxf(worst, since + dt)
+			since = 0.0
+			if Game.stage in [10, 20, 30, 50, 75, 100, 200, 300, 500, 1000, 2000, 5000, 10000]:
+				ranks += "\n  étape %d : %.1f h, niveau %d, rang %d, coup %s, plus longue attente %.0f min" % [Game.stage, (t + dt) / 3600.0, Game.level, Game.rank, Big.text(hit), worst / 60.0]
+				worst = 0.0
+		else:
+			since += dt
+		t += dt
+	check(Game.stage >= goal and is_finite(Game.purse) and is_finite(Game.attack_l()), "infini : étape %d%s" % [Game.stage, ranks])
 
 
 ## Vrais appuis à l'écran, en portrait puis en paysage.

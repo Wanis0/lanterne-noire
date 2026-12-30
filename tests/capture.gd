@@ -21,6 +21,11 @@ func _ready() -> void:
 		if a.has(w):
 			Game.weapon = w
 			name_ = w
+	for id: String in Data.SKINS:
+		if a.has("t_" + id):                 # t_renard : porte cette tenue
+			Game.skins[id] = 1
+			Game.skin = id
+			name_ += "_" + id
 	seed(3)
 	Game.jade += 600.0
 	Game.summon("gear", 60)
@@ -55,7 +60,7 @@ func _ready() -> void:
 		Game.levels.atk = 1
 		name_ = "bulle"
 	if a.has("absence"):
-		Game.offline = {"time": 20000.0, "gold": 125000.0}
+		Game.offline = {"time": 20000.0, "gold": 5.1, "xp": 840.0}
 		m.ui.sheet.open("absence")
 	# Pas de dessin entre deux captures (rendu logiciel lent). À lancer avec --fixed-fps ;
 	# à retirer si le jeu utilise un jour des particules GPU.
