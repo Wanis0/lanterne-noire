@@ -28,6 +28,7 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 | Ramener une image générée à ses vrais pixels | `python3 tools/generation.py image.png art/generes/nom.png` |
 | Refaire les personnages | `python3 tools/heros.py [nom...]` |
 | Ajouter un personnage depuis une image 1024 | `python3 tools/heros.py --image nom image.png` |
+| Refaire les compagnons | `python3 tools/compagnons.py [nom...]` |
 | Refaire les monstres chibi | `python3 tools/chibi.py [nom...]` |
 | Refaire les monstres d'origine, en pixels fins | `python3 tools/chibi.py originaux` |
 | Filmer les deux versions des monstres | `godot --path . --fixed-fps 30 --write-movie film.avi res://tests/versions.tscn -- [chibi]` |
@@ -63,6 +64,7 @@ L'interface est dessinée dans une petite image (390 unités de large en portrai
 - Le héros est posé par `scripts/main.gd` au-dessus du combat : un pixel de son dessin vaut une unité.
 - Décor, effets et monstres chibi : un pixel dessiné vaut deux unités (`Actor.PX`). Héros et monstres d'origine : une unité ; les gardiens et les rois sont doublés.
 - Monstres : planches `fin_*`, les dessins d'origine sans réduction ; le combat est dessiné à un pixel par unité. Le réglage « Monstres chibi » (`options.chibi`) remet les gros pixels. Pieds et hauteurs dans `scripts/fins.gd`.
+- Compagnons : dessins natifs 32x32 `art/generes/ami_<nom>.png`, faits avec Solstice 62M. `tools/compagnons.py` en déplace les pattes, les ailes et les queues pour obtenir les planches ; `scripts/ami.gd` les fait suivre et attaquer. Pour en ajouter un : le dessin (fond transparent, profil droit), une ligne dans `R`, une dans `COMPAGNONS` (`scripts/data.gd`) et son attaque dans `scripts/ami.gd`.
 - `tools/interface.py` tire les icônes des mêmes dessins, avec les mêmes gros pixels.
 - `tools/effets.py` rend les planches d'effets de pixelfx et écrit leurs points d'appui dans `scripts/planches.gd`.
 - `art/source/` : la petite lanterne, et d'anciens dessins qui ne servent plus.
@@ -72,7 +74,7 @@ L'interface est dessinée dans une petite image (390 unités de large en portrai
 
 ## Crédits
 
-Personnages, équipement et icônes générés avec Anima à partir de descriptions originales, puis réduits, retouchés et animés pour ce jeu. Décors et interface dessinés pour ce jeu. Une partie des effets et les capitales des polices viennent de [pixelfx](https://github.com/patch-gg/pixelfx), de Patch et Hugo Duprez (MIT, voir `LICENCES.md`).
+Personnages, équipement et icônes générés avec Anima à partir de descriptions originales, puis réduits, retouchés et animés pour ce jeu. Compagnons générés avec [Solstice 62M](https://github.com/thalismind/solstice-62m) de Thalis AI (Apache 2.0), puis animés pour ce jeu. Décors et interface dessinés pour ce jeu. Une partie des effets et les capitales des polices viennent de [pixelfx](https://github.com/patch-gg/pixelfx), de Patch et Hugo Duprez (MIT, voir `LICENCES.md`).
 
 ## Pouvoirs et progression
 
@@ -87,6 +89,7 @@ Tout se règle dans `scripts/data.gd` :
 - `MISSIONS`, `FEATS` : missions du jour et succès, payés en jade.
 - `ELITES` : monstres à trait particulier, un toutes les 18 à 30 secondes. Leur comportement est dans `scripts/battle.gd` (`_elite_acts`, `_elite_falls`). `CHEST_TIME` : temps pour toucher un coffre avant qu'il s'ouvre seul.
 - `RUNES`, `SOCKETS` : douze runes, six places ouvertes par l'étape. Un effet lit sa force avec `Game.rune("nom")`, zéro si la rune n'est pas posée.
+- `COMPAGNONS`, `AMI_KILLS` : huit compagnons, un seul à la fois. Il monte de niveau avec les ennemis vaincus ensemble, ou contre du jade.
 - `EXPEDITIONS`, `EXPE_SLOTS` : voyages des personnages non joués, comptés à l'horloge, jeu fermé compris.
 - `COLOSSES` : un par semaine, une minute, chaque barre vaut cinq étapes de plus. Seules les barres nouvelles de la semaine paient.
 - `DEFIS` : renaissances sous contrainte, bonus permanents.

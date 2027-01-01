@@ -56,6 +56,7 @@ var glow_mat := ShaderMaterial.new()
 var tex := {}
 var trial_kind := ""                ## dernière épreuve tentée
 var pet := Sprite2D.new()            ## la petite lanterne qui accompagne le héros
+var compagnon := Ami.new(self)       ## celui qu'on a choisi, s'il y en a un
 var pouvoirs := Pouvoirs.new(self)
 var sign_cd := 9.0                   ## recharge du pouvoir propre
 var busy := 0.0                      ## le héros est tout à son pouvoir
@@ -110,6 +111,7 @@ func _ready() -> void:
 	(pet.material as ShaderMaterial).shader = Actor.MAT
 	pet.position = hero.position
 	front.add_child(pet)
+	actors.add_child(compagnon)
 	hero.unit = Game.hp_l()
 	for id: String in Data.SPELLS:
 		cooldowns[id] = 1.2 + 0.7 * cooldowns.size()
@@ -188,6 +190,7 @@ func _process(dt: float) -> void:
 	_update_spawns(dt)
 	_update_surprises(dt)
 	_update_hero(dt)
+	compagnon.suit(dt)
 	_update_enemies(dt)
 	pouvoirs.suit(dt)
 	_update_seals(dt)
@@ -1018,6 +1021,7 @@ func _kill(e: Actor, reward: bool) -> void:
 		boss_ended.emit(true)
 		return
 	Game.count("kill")
+	Game.bond(1)
 	Game.quest_kills += 1
 	Game.add_xp(Game.foe_xp())
 	loot.emit("or", "Or +%s" % _amount(g))

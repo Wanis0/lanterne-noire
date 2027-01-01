@@ -2,9 +2,9 @@ class_name Drawer
 extends PanelContainer
 ## Panneau en pixels, onglets en haut : entraînement, techniques, équipement, percée, royaume, registre, invocation...
 
-const GROUPS := [["entrainement", "techniques", "talents", "percee", "renaissance"], ["equipement", "runes", "tenues", "heros", "invocation"], ["quetes", "missions", "presence", "carte"], ["royaume", "expeditions", "colosse", "defis"]]
+const GROUPS := [["entrainement", "techniques", "talents", "percee", "renaissance"], ["equipement", "runes", "tenues", "compagnons", "heros", "invocation"], ["quetes", "missions", "presence", "carte"], ["royaume", "expeditions", "colosse", "defis"]]
 const HEAD := 36.0
-const TITLES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équiper", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "presence": "Présence", "carte": "Carte", "reglages": "Réglages", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis", "profil": "Mon profil", "absence": "Pendant ton absence"}
+const TITLES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équiper", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "compagnons": "Amis", "presence": "Présence", "carte": "Carte", "reglages": "Réglages", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis", "profil": "Mon profil", "absence": "Pendant ton absence"}
 
 var ui: Ui
 var current := ""
@@ -18,6 +18,7 @@ var buy_n := 1
 var slot := "arme"
 var pick := 0
 var look := ""                       ## tenue regardée
+var friend := ""                     ## compagnon regardé
 var won: Control
 var place := 0                       ## case de pouvoir choisie
 var spell := "feu"                   ## pouvoir regardé
@@ -120,6 +121,7 @@ func rebuild() -> void:
 	for id: String in g:
 		var b := Style.button(TITLES[id], func() -> void: open(id), "actif" if id == current else "sombre", "cerne")
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		b.size_flags_stretch_ratio = Style.width(TITLES[id], "cerne") + 12.0      # un mot long prend plus de place
 		b.custom_minimum_size.y = 28
 		b.clip_text = true
 		b.draw.connect(func() -> void:
@@ -1010,7 +1012,8 @@ func _profil() -> void:
 		["Étages de la tour", str(Game.trial_level.tour - 1)], ["Épreuves réussies", Game.fmt(Game.stats.trial)],
 		["Record du colosse", "%d barres" % Game.colosse.record], ["Défis réussis", str(Game.defis.values().reduce(func(a: int, b: int) -> int: return a + int(b), 0))],
 		["Expéditions", Game.fmt(Game.stats.expe)], ["Pouvoirs lancés", Game.fmt(Game.stats.cast + Game.stats.sign)],
-		["Personnages", "%d/%d" % [Game.skins.size(), Data.SKINS.size()]], ["Runes trouvées", "%d/%d" % [Game.runes.size(), Data.RUNES.size()]]])
+		["Personnages", "%d/%d" % [Game.skins.size(), Data.SKINS.size()]], ["Runes trouvées", "%d/%d" % [Game.runes.size(), Data.RUNES.size()]],
+		["Compagnon", Data.COMPAGNONS[Game.ami].name if Game.ami != "" else "Aucun"], ["Compagnons", "%d/%d" % [Game.amis.size(), Data.COMPAGNONS.size()]]])
 	var d := Game.since.split("-")
 	var t := _text("", Style.DIM)
 	live.append(func() -> void: t.text = "Temps de jeu depuis le %s : %d h %02d" % ["/".join([d[2], d[1], d[0]]) if d.size() == 3 else "début", int(Game.played) / 3600, int(Game.played) / 60 % 60])
@@ -1259,6 +1262,113 @@ func _tenues() -> void:
 	_add(_text("Le personnage joué donne tout son effet, les autres personnages possédés 20 %."))
 
 
+# ---------------------------------------------------------------- compagnons
+func _compagnons() -> void:
+	if friend == "":
+		friend = Game.ami if Game.ami != "" else "chat"
+		for id: String in Data.COMPAGNONS:
+			if Game.ami == "" and Game.ami_ready(id):
+				friend = id
+				break
+	var g := GridContainer.new()
+	g.columns = 8
+	g.size_flags_horizontal = SIZE_SHRINK_CENTER
+	g.add_theme_constant_override("h_separation", 2)
+	for id: String in Data.COMPAGNONS:
+		var own := Game.amis.has(id)
+		var b := Style.touch(Vector2(44, 62), func() -> void:
+			friend = id
+			rebuild())
+		var t := Style.tile("ami_" + id, 44)
+		if not own:
+			t.modulate = Color(0.8, 0.78, 0.85) if Game.ami_ready(id) else Color(0.45, 0.42, 0.5)
+		b.add_child(t)
+		b.draw.connect(func() -> void:
+			if friend == id:
+				b.draw_rect(Rect2(-1.5, -1.5, 47, 47), Color("f5b92c"), false, 1.0)
+			var s := "Avec toi" if id == Game.ami else "Niv. %d" % Game.ami_level(id) if own else "Prêt !" if Game.ami_ready(id) else "-"
+			Style.write(b, Vector2(-2, 58), s, "texte", Style.OCRE if id == Game.ami else Style.VERT if s == "Prêt !" else Style.GRIS, HORIZONTAL_ALIGNMENT_CENTER, 48))
+		g.add_child(b)
+	_add(g)
+	var s: Dictionary = Data.COMPAGNONS[friend]
+	var own := Game.amis.has(friend)
+	var row := Style.row(8)
+	var show_ := Panel.new()
+	show_.add_theme_stylebox_override("panel", Style.box("case"))
+	show_.custom_minimum_size = Vector2(132, 128)
+	show_.mouse_filter = MOUSE_FILTER_IGNORE
+	var walk: bool = s.vol == 0.0
+	var sheets: Array = ["idle", "run"].map(func(a: String) -> Texture2D: return load("res://assets/sprites/ami_%s_%s.png" % [friend, a]))
+	show_.draw.connect(func() -> void:
+		var clock: float = ui.battle.clock
+		var run := own and fmod(clock, 6.0) > 3.0       # trois secondes de repos, trois de course
+		var i := int(clock * (14.0 if run else 7.0 if walk else 11.0)) % 8
+		show_.draw_rect(Rect2(34, 104, 64, 6), Color(0.02, 0.05, 0.08, 0.35))
+		show_.draw_texture_rect_region(sheets[int(run)], Rect2(22, 30 if walk else 20, 88, 88), Rect2(i * 44, 0, 44, 44), Color.WHITE if own else Color(0.5, 0.48, 0.58)))
+	show_.set_meta("vif", true)
+	row.add_child(show_)
+	var c := Style.column(3)
+	c.size_flags_horizontal = SIZE_EXPAND_FILL
+	c.add_child(Style.label(s.name, "gras", Style.BRUN))
+	for k: String in s.boost:
+		c.add_child(_text("%s +%d %%" % [Data.BOOSTS[k], roundi(Game.ami_value(friend, k) * 100.0)], Style.OCRE))
+	c.add_child(Style.label(s.act, "gras", (s.color as Color).lightened(0.2)))
+	c.add_child(_text(s.desc))
+	if not own:
+		var p := Game.ami_progress(friend)
+		c.add_child(_text("%s (%s)" % [Data.NEEDS[s.need[0]] % s.need[1], Game.fmt(mini(p[0], p[1]))]))
+	else:
+		c.add_child(_bond())
+	var pad := Control.new()
+	pad.size_flags_vertical = SIZE_EXPAND_FILL
+	c.add_child(pad)
+	var v := Style.row(4)
+	var a := Style.button("Renvoyer" if friend == Game.ami else "Appeler" if own else "Adopter", func() -> void:
+		if own:
+			Game.call_ami("" if friend == Game.ami else friend)
+			Son.joue("porter")
+		elif Game.adopt(friend):
+			ui.battle.celebrate()
+			ui.reward("Nouveau compagnon", "ami_" + friend, s.name)
+		rebuild(), "sombre" if friend == Game.ami else "vert")
+	a.custom_minimum_size = Vector2(84, 40)
+	v.add_child(a)
+	if not own:
+		hint = a
+	live.append(func() -> void: a.disabled = not (own or Game.ami_ready(friend)))
+	if own:
+		var full := Game.ami_level(friend) >= Data.AMI_MAX
+		var u := Style.button("Maximum" if full else "Friandise\n%s jade" % Game.fmt(Game.ami_cost(friend)), func() -> void:
+			if Game.treat_ami(friend):
+				Son.joue("achat")
+			rebuild(), "or", "cerne")
+		u.custom_minimum_size = Vector2(84, 40)
+		live.append(func() -> void: u.disabled = full or Game.jade < Game.ami_cost(friend))
+		v.add_child(u)
+	c.add_child(v)
+	row.add_child(c)
+	_add(Style.card(row))
+	_add(_text("Un compagnon se bat à tes côtés et progresse à chaque ennemi vaincu ensemble. Une friandise lui donne un niveau d'un coup. Ceux qui t'attendent gardent 20 % de leur effet."))
+
+
+## Niveau d'amitié et ce qu'il reste avant le suivant.
+func _bond() -> Control:
+	var c := Control.new()
+	c.custom_minimum_size.y = 24
+	c.mouse_filter = MOUSE_FILTER_IGNORE
+	c.draw.connect(func() -> void:
+		if not Game.amis.has(friend):
+			return
+		var full := Game.ami_level(friend) >= Data.AMI_MAX
+		Style.write(c, Vector2(0, 11), "Niveau %d" % Game.ami_level(friend), "texte", Style.PALE)
+		if not full:
+			Style.write(c, Vector2(0, 11), "%d/%d" % [Game.amis[friend].x, Game.ami_need(friend)], "texte", Style.GRIS, HORIZONTAL_ALIGNMENT_RIGHT, c.size.x)
+		c.draw_rect(Rect2(0, 16, c.size.x, 6), Color("140c18"))
+		c.draw_rect(Rect2(1, 17, roundf((c.size.x - 2.0) * (1.0 if full else minf(1.0, float(Game.amis[friend].x) / Game.ami_need(friend)))), 4), Data.COMPAGNONS[friend].color))
+	live.append(c.queue_redraw)
+	return c
+
+
 ## Planches et portrait d'une tenue avec l'arme du moment.
 func _worn_look(id: String) -> String: return Game.weapon + ("" if id == "voyage" else "_" + id)
 
@@ -1268,7 +1378,7 @@ func _process(_dt: float) -> void:
 		refresh()
 	if current == "profil" and int(ui.battle.clock * 2.0) != int((ui.battle.clock - _dt) * 2.0):
 		refresh()
-	if current == "tenues":
+	if current in ["tenues", "compagnons"]:
 		for p: Control in body.find_children("*", "Panel", true, false):
 			if p.has_meta("vif"):
 				p.queue_redraw()

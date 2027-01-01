@@ -2,6 +2,7 @@ extends Node
 ## Lance le vrai jeu, joue tout seul et prend des captures.
 ## godot --path . --resolution 1170x2532 res://tests/capture.tscn -- dossier étape secondes... [boss] [héros] [panneau]
 ## [rang] : un monstre derrière le héros et un devant ; [ruban] [gardien] [nouveau] [cadeau] [niveau] [bulle] [absence] : montre cette annonce dès le départ
+## [a_chat] : ce compagnon ; [amis] : l'attaque de chaque compagnon, photographiée comme un pouvoir
 ## [pouvoirs] ou [propres] : chaque pouvoir lancé au milieu d'une foule, photographié aux secondes données après le lancer
 
 func _ready() -> void:
@@ -26,6 +27,8 @@ func _ready() -> void:
 		Game.played = 47000.0
 		Game.best_hit = 13.4
 		Game.skins = {"voyage": 1, "renard": 2, "jade": 3, "bambou": 4, "oni": 1, "nuit": 2}
+		Game.amis = {"chat": {"l": 6, "x": 140}, "renard": {"l": 3, "x": 95}, "lanterne": {"l": 2, "x": 12}}
+		Game.ami = "renard"
 		Game.runes = {"echo": {"l": 4, "n": 3}, "sang": {"l": 3, "n": 9}, "orage": {"l": 2, "n": 1}, "geant": {"l": 1, "n": 0}, "meteore": {"l": 5, "n": 2}, "miroir": {"l": 1, "n": 1}}
 		Game.socket = ["echo", "sang", "orage", "geant", "meteore", "miroir"]
 		Game.expe = [{"d": "ruines", "s": "renard", "t": Game.now() + 4100.0}, {"d": "source", "s": "jade", "t": Game.now() - 5.0}]
@@ -46,6 +49,11 @@ func _ready() -> void:
 		if a.has("t_" + id):                 # t_renard : porte cette tenue
 			Game.skins[id] = 1
 			Game.skin = id
+			name_ += "_" + id
+	for id: String in Data.COMPAGNONS:
+		if a.has("a_" + id):                 # a_panda : ce compagnon
+			Game.amis[id] = {"l": 1, "x": 0}
+			Game.ami = id
 			name_ += "_" + id
 	if a.has("chibi"):
 		name_ += "_chibi"
@@ -117,7 +125,7 @@ func _ready() -> void:
 	# Pas de dessin entre deux captures (rendu logiciel lent). À lancer avec --fixed-fps ;
 	# à retirer si le jeu utilise un jour des particules GPU.
 	RenderingServer.render_loop_enabled = false
-	if a.has("pouvoirs") or a.has("propres"):
+	if a.has("pouvoirs") or a.has("propres") or a.has("amis"):
 		await _powers(m.battle, a)
 		get_tree().quit()
 		return
@@ -139,9 +147,10 @@ func _ready() -> void:
 func _powers(b: Battle, a: Array) -> void:
 	Game.auto = false
 	b.numbers.visible = false
-	var wanted := a.filter(func(k: String) -> bool: return Data.SPELLS.has(k) or Data.SKINS.has(k)) as Array
+	var wanted := a.filter(func(k: String) -> bool: return Data.SPELLS.has(k) or Data.SKINS.has(k) or Data.COMPAGNONS.has(k)) as Array
+	var pets := a.has("amis")
 	var own := a.has("propres")
-	for id: String in Data.SKINS.keys() if own else Data.SPELLS.keys():
+	for id: String in Data.COMPAGNONS.keys() if pets else Data.SKINS.keys() if own else Data.SPELLS.keys():
 		if not wanted.is_empty() and not wanted.has(id):
 			continue
 		for e in b.enemies:
@@ -157,10 +166,17 @@ func _powers(b: Battle, a: Array) -> void:
 			Game.changed.emit()
 		for i in 6:
 			b._place(b._pick(), b.hero.position + Vector2.from_angle(TAU * i / 6.0 + 0.4) * (110.0 + 12.0 * i), 1.0, 1e6)
-		for i in 20:
+		if pets:
+			Game.amis[id] = {"l": 1, "x": 0}
+			Game.call_ami(id)
+		for i in 50 if pets else 20:
 			b.spawn_t = 9.0
+			b.hero.cool = 9.0 if pets else b.hero.cool
+			b.compagnon.cool = 9.0
 			await get_tree().process_frame
-		if own:
+		if pets:
+			b.compagnon.cool = 0.0
+		elif own:
 			b._cast(Battle.SIGN)
 		else:
 			b._release(id)

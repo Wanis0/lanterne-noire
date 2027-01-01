@@ -105,6 +105,9 @@ func _play(b: Battle, t: float) -> void:
 	for id: String in Data.SKINS:
 		if Game.skin_ready(id):
 			Game.take_skin(id)
+	for id: String in Data.COMPAGNONS:
+		if Game.ami_ready(id):
+			Game.adopt(id)
 	if Game.jade >= 100.0:
 		Game.summon("gear" if Game.stats.draw_gear <= Game.stats.draw_skill * 2 else "skill", 10)
 		Game.fuse_all()
@@ -224,6 +227,46 @@ func _surprises() -> void:
 	b.drop_chest(b.hero.position)
 	await _until(func() -> bool: return got.size() == 2, 400)
 	check(got.size() == 2 and not got[1][1], "coffre ouvert tout seul")
+	# chaque compagnon suit le héros et attaque ; la grue soigne
+	Game.auto = false
+	for id: String in Data.COMPAGNONS:
+		Game.amis[id] = {"l": 1, "x": 0}
+		Game.call_ami(id)
+		await _frames(8)
+		var c: Ami = b.compagnon
+		c.cool = 999.0
+		for o in b.alive():
+			b._kill(o, false)
+		b.spawn_t = 999.0
+		b.hero.cool = 999.0
+		b.hero.hp = b.hero.hp_max
+		var target := b._place("loup", b.hero.position + Vector2(95, 10), 1.0, 1e9)
+		target.speed = 0.0
+		target.hp_max = target.hp
+		c.cool = 0.0
+		var hit: bool = await _until(func() -> bool:
+			b.hero.cool = 999.0
+			b.spawn_t = 999.0
+			return target.hp < target.hp_max, 240)
+		var close: bool = await _until(func() -> bool:
+			c.cool = 999.0
+			b.hero.cool = 999.0
+			return c.prey == null and c.position.distance_to(b.hero.position) < 70.0, 120)
+		check(hit and close and c.visible, "%s : touche sa cible et revient" % Data.COMPAGNONS[id].name)
+		target.hp = 0.0
+		b._kill(target, false)
+	Game.call_ami("grue")
+	await _frames(4)
+	b.hero.hp = b.hero.hp_max * 0.3
+	b.compagnon.cool = 0.0
+	await _frames(3)
+	check(b.hero.hp > b.hero.hp_max * 0.37, "la grue soigne")
+	Game.call_ami("")
+	await _frames(3)
+	check(not b.compagnon.visible, "compagnon renvoyé : il disparaît")
+	Game.auto = true
+	b.hero.cool = 0.0
+	b.spawn_t = 0.0
 	# chaque rune tourne sans erreur ; phénix sauve d'un coup mortel
 	for i in 2:
 		for k in 6:
@@ -427,6 +470,45 @@ func _rules() -> void:
 	Game.jade = 100.0
 	check(Game.raise_skin("renard") and Game.jade == 0.0 and not Game.raise_skin("renard") and is_equal_approx(Game.boost("spd"), 0.22), "broderie payée une fois")
 	Game.rank = 0
+	# compagnons : condition, effet, amitié, friandise
+	check(not Game.adopt("chat") and not Game.adopt("grue") and Game.ami == "", "compagnon refusé sans la condition")
+	Game.peak = 3
+	Game.stats.elite = 15
+	Game.jade = 850.0
+	atk = Game.attack_l()
+	var cr := Game.crit_chance()
+	check(Game.adopt("grue") and Game.jade == 50.0 and Game.adopt("renard") and is_equal_approx(Game.attack_l() - atk, Big.of(1.42 / 1.12)) and is_equal_approx(Game.boost("rec"), 0.004), "compagnons adoptés : attaque +30 %, la grue garde 20 %")
+	check(Game.adopt("chat") and not Game.adopt("chat") and Game.ami == "chat" and is_equal_approx(Game.crit_chance() - cr, 0.05), "chat adopté : critique +5 %")
+	var up := []
+	Game.bonded.connect(func(id: String) -> void: up.append(id))
+	Game.bond(59)
+	check(Game.ami_level("chat") == 1, "amitié : pas encore")
+	Game.bond(122)
+	check(Game.amis.chat == {"l": 3, "x": 1} and up == ["chat"], "amitié : deux niveaux d'un coup, le reste gardé")
+	check(not Game.treat_ami("chat"), "friandise trop chère")
+	Game.jade = 180.0
+	check(Game.treat_ami("chat") and Game.jade == 0.0 and Game.amis.chat.l == 4 and is_equal_approx(Game.ami_value("chat", "crit"), 0.065), "friandise payée une fois")
+	Game.bond(10_000_000)
+	check(Game.amis.chat == {"l": Data.AMI_MAX, "x": 0}, "amitié : s'arrête au niveau %d" % Data.AMI_MAX)
+	Game.call_ami("dragon")
+	check(Game.ami == "chat", "compagnon inconnu non appelé")
+	Game.call_ami("")
+	Game.bond(500)
+	check(Game.ami == "" and Game.amis.renard.x == 0 and is_equal_approx(Game.boost("crit"), 0.195 * 0.2), "compagnon renvoyé : il garde 20 %")
+	var held: Dictionary = Game.amis.duplicate(true)
+	Game.ami = "renard"
+	Game.save_game()
+	var code := Game.to_code()
+	Game.amis = {}
+	Game.ami = ""
+	var read := Game.from_code(code)
+	read.amis["zzz"] = {"l": 4}
+	read.amis["panda"] = 7
+	read.amis["grue"] = {"l": 9999.0, "x": -3}
+	Game.restore(read)
+	check(Game.amis.size() == held.size() and Game.amis.chat == held.chat and Game.amis.grue == {"l": Data.AMI_MAX, "x": 0} and Game.ami == "renard", "compagnons relus, valeurs folles écartées")
+	Game.amis = {}
+	Game.ami = ""
 	# percée, présence, bénédiction, quête
 	check(not Game.rank_up(), "percée refusée trop tôt")
 	Game.level = 10
@@ -548,7 +630,7 @@ func _rules_new() -> void:
 	f.close()
 	_fresh()
 	Game.load_game()
-	check(Game.quest == 17 and Game.teams[2] == Game.teams[0] and Game.peak == 30 and Game.peak_level == 25 and Game.loadout == ["feu", "", "", "", "", ""] and Game.perks.atk == 0 and Game.feats.is_empty(), "sauvegarde de la version 3 : quête décalée, valeurs folles écartées")
+	check(Game.quest == 18 and Game.teams[2] == Game.teams[0] and Game.peak == 30 and Game.peak_level == 25 and Game.loadout == ["feu", "", "", "", "", ""] and Game.perks.atk == 0 and Game.feats.is_empty(), "sauvegarde de la version 3 : quête décalée, valeurs folles écartées")
 	Game.save_enabled = false
 	DirAccess.remove_absolute(Game.SAVE)
 	if had != "":
@@ -936,6 +1018,26 @@ func _new_panels(ui: Ui) -> void:
 	await _tap(_button(ui, "Retirer"))
 	check(not Game.loadout.has("tornade"), "pouvoir retiré au toucher")
 	Game.equip_spell("feu", 0)
+	Game.amis = {}
+	Game.ami = ""
+	for id: String in Data.COMPAGNONS:
+		if id == "panda":
+			Game.amis = {"chat": {"l": 2, "x": 7}, "lanterne": {"l": 1, "x": 0}, "panda": {"l": 30, "x": 0}, "dragon": {"l": 12, "x": 400}}
+		ui.sheet.friend = id
+		ui.sheet.open("compagnons")
+		await _frames(3)
+		for b: Control in ui.sheet.find_children("*", "Button", true, false):
+			out += int(b.is_visible_in_tree() and (b.get_global_rect().position.x < 0.0 or b.get_global_rect().end.x > ui.size.x + 0.5))
+	check(out == 0, "fiches des compagnons dans l'écran")
+	Game.amis = {}
+	ui.sheet.friend = "chat"
+	ui.sheet.open("compagnons")
+	await _frames(3)
+	await _tap(_button(ui, "Adopter"))
+	check(Game.ami == "chat" and ui.popup != null, "compagnon adopté au toucher")
+	await _tap(ui.popup)
+	await _tap(_button(ui, "Renvoyer"))
+	check(Game.ami == "" and Game.amis.has("chat"), "compagnon renvoyé au toucher")
 	for id: String in ["talents", "renaissance", "missions", "royaume"]:
 		ui.sheet.open(id)
 		await _frames(4)
@@ -954,6 +1056,9 @@ func _new_panels(ui: Ui) -> void:
 	await _frames(4)
 	await _tap(_button(ui, "%d jade" % Data.MISSION_JADE))
 	check(Game.jade == j + Data.MISSION_JADE, "mission encaissée au toucher")
+	if ui.battle.boss:                   # la tour n'ouvre pas pendant un combat de gardien
+		ui.battle.flee()
+		Game.farming = false
 	ui.sheet.open("royaume")
 	await _frames(4)
 	await _tap(_button(ui, "Monter"))

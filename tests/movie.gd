@@ -1,5 +1,5 @@
 extends Node
-## Démo filmée : godot --path . --fixed-fps 30 --resolution 780x1688 --write-movie sortie.avi res://tests/movie.tscn
+## Démo filmée : godot --path . --fixed-fps 30 --resolution 780x1688 --write-movie sortie.avi res://tests/movie.tscn [-- amis]
 
 func _ready() -> void:
 	Game.save_enabled = false
@@ -27,6 +27,32 @@ func _ready() -> void:
 	Game.farming = true
 	b.elite_t = 999.0
 	b.chest_t = 999.0
+	if OS.get_cmdline_user_args().has("amis"):                 # les compagnons, l'un après l'autre
+		ui.sheet.friend = "chat"
+		Game.amis = {}
+		await _wait(1.0)
+		ui.sheet.open("compagnons")
+		await _wait(1.6)
+		Game.adopt("chat")
+		ui.reward("Nouveau compagnon", "ami_chat", Data.COMPAGNONS.chat.name)
+		ui.sheet.rebuild()
+		await _wait(1.8)
+		ui.popup.queue_free()
+		ui.popup = null
+		ui.sheet.close()
+		for id: String in Data.COMPAGNONS:
+			Game.amis[id] = {"l": 1, "x": 57}
+			Game.call_ami(id)
+			ui.announce(Data.COMPAGNONS[id].name, Data.COMPAGNONS[id].act)
+			if id == "grue":
+				b.hero.hp *= 0.5
+			await _wait(4.2)
+		for id: String in ["dragon", "panda"]:
+			ui.sheet.friend = id
+			ui.sheet.open("compagnons")
+			await _wait(3.6)
+		get_tree().quit()
+		return
 	await _wait(2.0)
 	for t: String in Data.ELITES:                              # une élite de chaque sorte
 		var e := b._place(b._pick(), b.hero.position + Vector2(-120 if t in ["blinde", "dore"] else 120, 30), 1.0, 25.0)

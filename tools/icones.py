@@ -80,6 +80,7 @@ COFFRE = "...kkkkkkkkkkkkkkkk...|..kbbbyybbbbbbyybbbk..|.kbllbyybllllbyybllbk.|k
 COFFRE_O = "...kkkkkkkkkkkkkkkk...|..knnnyynnnnnnyynnnk..|.knddnyynddddnyynddnk.|kndddnyynddddnyyndddnk|knnnnnyynnnnnnyynnnnnk|kkkkkkkkkkkkkkkkkkkkkk|kywyyowywwyywyoywyyywk|kyoywwyyoyywwyyywoywyk|kyyyyyyyyyyyyyyyyyyyyk|kbbbbbyybkyykbyybbbbbk|kbllllyylkkkklyyllllbk|kbbbbbyybbbbbbyybbbbbk|kbllllyyllllllyyllllbk|kbnnnnyynnnnnnyynnnnbk|kooooooooooooooooooook|.kkkkkkkkkkkkkkkkkkkk."
 BOUSSOLE = ".....kkkkkk.....|...kkyyyyyykk...|..kyyppppppyyk..|.kyppppkkppppyk.|.kyppppkrkpppyk.|kyppppkrrkppppyk|kyppppkrkpppppyk|kypppkrrkpppppyk|kyppppkbbkppppyk|kyppppkbkpppppyk|kypppkbbkpppppyk|.kyppkbkpppppyk.|.kyppkkppppppyk.|..kyyppppppyyk..|...kkooooookk...|.....kkkkkk....."
 MASQUE = "kk............kk|kwk..........kwk|kwwk........kwwk|.kwwk.kkkk.kwwk.|.kwbbkrrrrkbbwk.|..kbbrrrrrrbbk..|...krrrrrrrrk...|..krrkkrrkkrrk..|..krkyykkyykrk..|..krrkkrrkkrrk..|..krrrrkkrrrrk..|..kddrrrrrrddk..|...kdkwkkwkdk...|...kdkkkkkkdk...|....kddddddk....|.....kkkkkk....."
+PATTE = "....kk...kk.....|...kwyk.kwyk....|...kyyk.kyyk.kk.|.kkkyyk.kyykkwyk|kwykkk...kk.kyyk|kyyk..kkkk..kyyk|kyyk.kwyyyk.kkk.|.kkkkwyyyyykk...|..kkwyyyyyyyk...|..kwyyyyyyyyok..|..kyyyyyyyyyok..|..kyyyoooyyook..|..kooookkoooook.|...kkkk..kkkkk.."
 FANION = "...kk...........|..kyyk..........|..kbrkkkkkkkk...|..kbrrrrrrrrrk..|..kbrwwrrrwwrk..|..kbrrwwrwwrk...|..kbrrrwwwrk....|..kbrrwwrwwrk...|..kbrwwrrrwwrk..|..kbddddddddddk.|..kbkkkkkkkkkk..|..kbk...........|..kbk...........|..kbk...........|.kkbkk..........|.knnnk.........."
 PIERRE = "....kkkkkkkk....|..kkllllllllkk..|.klllggggggggsk.|.kllgggggggggsk.|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|.kgggggggggggsk.|.kssggggggggssk.|..kkssssssssdk..|....kkkkkkkk...."
 SIGNES = {
@@ -124,6 +125,7 @@ def tout():
     t = np.asarray(Image.open("assets/ui/obj_arme_2.png").convert("RGBA")); I.save(I.icone(t, 14), "objet_p"); I.save(t, "objet_g"); I.save(t, "objet")
     I.save(pose(grille(BOUSSOLE, dict(y="f5b92c", o="9a5a0e", p="f2e4c4", r="e0402c", b="3a6ad0")), 16), "ic_expeditions"); I.save(pose(grille(MASQUE, dict(w="f2e4c4", b="b09a78", r="c0302c", d="7a1820", y="ffde5e")), 16), "ic_colosse")
     I.save(pose(grille(FANION, dict(y="ffde5e", b="a8784a", r="c0302c", w="fff4d8", d="7a1820", n="6a4428")), 16), "ic_defis"); I.save(rune("orage", "ffe14a", 16), "ic_runes")
+    I.save(pose(grille(PATTE, dict(y="f2b26a", w="ffe6c0", o="b8702c")), 16), "ic_compagnons"); I.save(grille("..kk.kk...|.kwykwyk..|.kyykyykkk|kkkkkkkkyk|kykkwykkyk|kykwyyyokk|.kkyyyyok.|..kyooyok.|..kkkkkkk.", dict(y="f2b26a", w="ffe6c0", o="b8702c")), "ami_p")
 
 
 if __name__ == "__main__": tout()

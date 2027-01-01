@@ -4,7 +4,7 @@ extends Control
 ## rubans, butin, bulle et flèche de la petite lanterne qui guide.
 
 const NAV := ["entrainement", "techniques", "equipement", "percee", "royaume", "quetes", "invocation"]
-const NAMES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "presence": "Présence", "carte": "Carte", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis"}
+const NAMES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "presence": "Présence", "carte": "Carte", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis", "compagnons": "Amis"}
 const SLOT := 42.0
 
 var battle: Battle
@@ -47,7 +47,7 @@ var tex := {}
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	for n: String in ["or", "jade", "tome", "or_p", "jade_p", "tome_p", "pt_crane", "filet", "fleche", "horloge", "fermer", "auto", "anneau", "voile", "onde", "point", "sceau", "queue", "ruban_rouge", "pt_deplacer", "pt_repeter", "pt_avancer", "pt_menu", "case", "braise_p", "rune_p", "objet_p"]:
+	for n: String in ["or", "jade", "tome", "or_p", "jade_p", "tome_p", "pt_crane", "filet", "fleche", "horloge", "fermer", "auto", "anneau", "voile", "onde", "point", "sceau", "queue", "ruban_rouge", "pt_deplacer", "pt_repeter", "pt_avancer", "pt_menu", "case", "braise_p", "rune_p", "objet_p", "ami_p"]:
 		tex[n] = load("res://assets/ui/%s.png" % n)
 	for id: String in Data.SPELLS:
 		tex["spell_" + id] = load("res://assets/ui/spell_%s.png" % id)
@@ -83,6 +83,7 @@ func _ready() -> void:
 	Game.levelled.connect(func() -> void:
 		Son.joue("niveau")
 		announce("Niveau %d" % Game.level))
+	Game.bonded.connect(func(id: String) -> void: _loot("ami", "%s : niveau %d" % [Data.COMPAGNONS[id].name, Game.ami_level(id)]))
 	Game.lettered.connect(func() -> void:
 		Son.joue("lettre")
 		_show("annonce", Big.text(floorf(Game.best_hit / 3.0) * 3.0), "Tes coups gagnent une lettre !", "obj_arme_5", 2.4))
@@ -284,7 +285,7 @@ func _emblem(id: String, w: float, n: String) -> Button:
 
 func _build_side() -> void:
 	var i := 0
-	for id: String in ["presence", "missions", "talents", "expeditions", "tenues"]:
+	for id: String in ["presence", "missions", "talents", "expeditions", "tenues", "compagnons"]:
 		var b := _emblem(id, 50, "cerne")
 		b.position = Vector2(0, i * 54)
 		side.add_child(b)
@@ -453,10 +454,10 @@ func _process(dt: float) -> void:
 	dots = {"entrainement": Game.can_pay(Game.cost_l("atk")), "techniques": skill, "equipement": forge, "percee": Game.can_rank(), "royaume": Game.tries["or"] + Game.tries.jade > 0,
 		"quetes": Game.quest_done() or Game.gifts(), "invocation": Game.jade >= Data.DRAW_COST * 10, "presence": not Game.day_taken, "missions": Game.gifts(),
 		"talents": Game.talent_points() > 0, "renaissance": Data.PERKS.keys().any(func(k: String) -> bool: return Game.braises >= Game.perk_cost(k)),
-		"tenues": Data.SKINS.keys().any(Game.skin_ready), "runes": Game.runes_ready(),
+		"tenues": Data.SKINS.keys().any(Game.skin_ready), "compagnons": Data.COMPAGNONS.keys().any(Game.ami_ready), "runes": Game.runes_ready(),
 		"expeditions": range(Game.expe.size()).any(func(i: int) -> bool: return Game.expe_left(i) <= 0.0) or (Game.expe.size() < Game.expe_slots() and not Game.expe_free().is_empty()), "colosse": int(Game.colosse.bars) == 0 and Game.peak > 10}
 	dots.royaume = dots.royaume or dots.expeditions or dots.colosse
-	dots.equipement = dots.equipement or dots.runes
+	dots.equipement = dots.equipement or dots.runes or dots.compagnons
 	for b in nav.get_children() + side.get_children():
 		b.queue_redraw()
 

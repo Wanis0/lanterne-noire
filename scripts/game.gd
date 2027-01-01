@@ -6,6 +6,7 @@ signal stage_changed
 signal travelled                     ## le joueur a choisi une autre étape
 signal levelled
 signal returned                      ## de retour après une absence, jeu resté ouvert
+signal bonded(id: String)            ## le compagnon a gagné un niveau
 signal lettered                      ## les coups ont gagné une lettre
 
 const SAVE := "user://sauvegarde.json"
@@ -30,6 +31,8 @@ var gear := {}                       ## "arme_0": {"l": niveau, "n": exemplaires
 var worn := {"arme": -1, "habit": -1, "pendentif": -1}
 var skins := {"voyage": 1}           ## tenue : niveau
 var skin := "voyage"
+var amis := {}                       ## compagnon : {"l": niveau, "x": ennemis vaincus ensemble}
+var ami := ""                        ## celui qui t'accompagne
 var skills := {}                     ## id : {"l": niveau, "n": exemplaires}
 var auto := true
 var teams := [["feu", "foudre", "lune", "eau", "lames", "ombre"], ["feu", "foudre", "lune", "eau", "lames", "ombre"], ["feu", "foudre", "lune", "eau", "lames", "ombre"]]     ## trois équipes de six pouvoirs, "" pour une case vide
@@ -547,6 +550,8 @@ func boost(k: String) -> float:
 	var b := 0.0
 	for id: String in skins:
 		b += skin_value(id, k) * (1.0 if id == skin else 0.2)
+	for id: String in amis:
+		b += ami_value(id, k) * (1.0 if id == ami else 0.2)
 	for id: String in talents if defi != "oubli" else {}:
 		var n := talent_node(id)
 		if n.k == k:
@@ -562,14 +567,19 @@ func boost(k: String) -> float:
 
 
 ## Où en est la condition : [atteint, demandé].
-func skin_progress(id: String) -> Array:
-	var need: Array = Data.SKINS[id].need
+func skin_progress(id: String) -> Array: return _progress(Data.SKINS[id].need)
+func ami_progress(id: String) -> Array: return _progress(Data.COMPAGNONS[id].need)
+
+
+func _progress(need: Array) -> Array:
 	match need[0]:
 		"stage": return [peak, need[1]]
 		"rank": return [peak_rank, need[1]]
 		"boss": return [int(stats.boss), need[1]]
 		"day": return [day_index, need[1]]
 		"jade": return [int(jade), need[1]]
+		"floor": return [int(trial_level.tour) - 1, need[1]]
+		"elite", "coffre": return [int(stats[need[0]]), need[1]]
 	return [0, 0]
 
 
@@ -602,6 +612,65 @@ func raise_skin(id: String) -> bool:
 	skins[id] += 1
 	changed.emit()
 	return true
+
+
+# --- compagnons ---
+func ami_level(id: String) -> int: return int(amis[id].l) if amis.has(id) else 1
+func ami_value(id: String, k: String) -> float: return float(Data.COMPAGNONS[id].boost.get(k, 0.0)) * (1.0 + 0.1 * (ami_level(id) - 1))
+func ami_power(id: String) -> float: return Data.COMPAGNONS[id].power * (1.0 + 0.05 * (ami_level(id) - 1))
+func ami_need(id: String) -> int: return Data.AMI_KILLS * ami_level(id)
+func ami_cost(id: String) -> int: return 60 * ami_level(id)
+
+
+func ami_ready(id: String) -> bool:
+	var p := ami_progress(id)
+	return not amis.has(id) and p[0] >= p[1]
+
+
+func adopt(id: String) -> bool:
+	if not ami_ready(id):
+		return false
+	if Data.COMPAGNONS[id].need[0] == "jade":
+		jade -= Data.COMPAGNONS[id].need[1]
+	amis[id] = {"l": 1, "x": 0}
+	ami = id
+	changed.emit()
+	return true
+
+
+## « » : personne.
+func call_ami(id: String) -> void:
+	if id == "" or amis.has(id):
+		ami = id
+		changed.emit()
+
+
+## Une friandise vaut un niveau.
+func treat_ami(id: String) -> bool:
+	if not amis.has(id) or ami_level(id) >= Data.AMI_MAX or jade < ami_cost(id):
+		return false
+	jade -= ami_cost(id)
+	amis[id].l += 1
+	changed.emit()
+	return true
+
+
+## n ennemis vaincus avec le compagnon du moment.
+func bond(n: int) -> void:
+	if ami == "" or ami_level(ami) >= Data.AMI_MAX:
+		return
+	var a: Dictionary = amis[ami]
+	a.x += n
+	var up := false
+	while a.x >= ami_need(ami) and a.l < Data.AMI_MAX:
+		a.x -= ami_need(ami)
+		a.l += 1
+		up = true
+	if a.l >= Data.AMI_MAX:
+		a.x = 0
+	if up:
+		bonded.emit(ami)
+		changed.emit()
 
 
 # --- entraînement ---
@@ -820,6 +889,7 @@ func quest_progress() -> int:
 		"defi": return _sum(defis)
 		"worn": return int(worn.arme >= 0)
 		"skin": return skins.size()
+		"ami": return amis.size()
 	return int(stats[quest_def().kind])
 
 
@@ -901,6 +971,7 @@ func feat_value(id: String) -> int:
 		"defi": return _sum(defis)
 		"spell": return known().size()
 		"skin": return skins.size()
+		"ami": return amis.size()
 	return int(stats.get(id, 0))
 
 
@@ -1009,6 +1080,7 @@ func _slay(n: float) -> float:
 	purse = Big.add(purse, g)
 	add_xp(foe_xp() * n)
 	stats.kill += int(n)
+	bond(int(n))
 	quest_kills += int(n)
 	return g
 
@@ -1109,7 +1181,7 @@ func apply_options() -> void:
 
 
 # --- sauvegarde : fichier temporaire puis renommage, pour survivre à une coupure ---
-const KEYS := ["pseudo", "played", "since", "purse", "best_hit", "skins", "skin", "jade", "stage", "best", "farming", "weapon", "levels", "level", "xp", "rank", "gear", "worn", "skills", "auto", "quest", "quest_kills", "stats", "blessings", "day", "day_index", "day_taken", "tries", "trial_level", "options", "teams", "team", "team_boss", "runes", "socket", "expe", "colosse", "defi", "defis", "peak", "peak_level", "peak_rank", "braises", "births", "perks", "talents", "today", "today_done", "feats"]
+const KEYS := ["pseudo", "played", "since", "purse", "best_hit", "skins", "skin", "amis", "ami", "jade", "stage", "best", "farming", "weapon", "levels", "level", "xp", "rank", "gear", "worn", "skills", "auto", "quest", "quest_kills", "stats", "blessings", "day", "day_index", "day_taken", "tries", "trial_level", "options", "teams", "team", "team_boss", "runes", "socket", "expe", "colosse", "defi", "defis", "peak", "peak_level", "peak_rank", "braises", "births", "perks", "talents", "today", "today_done", "feats"]
 
 
 func save_game() -> void:
@@ -1119,7 +1191,7 @@ func save_game() -> void:
 
 
 func _state() -> Dictionary:
-	var d := {"v": 5, "time": now()}
+	var d := {"v": 6, "time": now()}
 	for k: String in KEYS:
 		d[k] = get(k)
 	return d
@@ -1221,6 +1293,10 @@ func restore(d: Dictionary) -> void:
 				for id: String in v:
 					if Data.SKINS.has(id):
 						skins[id] = clampi(int(v[id]), 1, Data.SKIN_MAX)
+			elif k == "amis" and v is Dictionary:
+				for id: String in v:
+					if Data.COMPAGNONS.has(id) and v[id] is Dictionary:
+						amis[id] = {"l": clampi(int(v[id].get("l", 1)), 1, Data.AMI_MAX), "x": maxi(0, int(v[id].get("x", 0)))}
 			elif k == "talents" and v is Dictionary:
 				for id: String in v:
 					var p := id.split("_")
@@ -1270,7 +1346,11 @@ func restore(d: Dictionary) -> void:
 		quest += int(quest >= 11) + int(quest >= 14)
 	if int(d.get("v", 1)) < 5:           # quatre autres : expédition, rune, colosse, défi
 		quest += int(quest >= 15) + int(quest >= 17) + int(quest >= 21) + int(quest >= 23)
+	if int(d.get("v", 1)) < 6:           # une autre : le compagnon
+		quest += int(quest >= 15)
 	quest = clampi(quest, 0, Data.QUESTS.size())
+	if not amis.has(ami):
+		ami = ""
 	team = clampi(team, 0, teams.size() - 1)
 	team_boss = clampi(team_boss, -1, teams.size() - 1)
 	for i in socket.size():

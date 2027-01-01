@@ -280,7 +280,22 @@ const SKINS := {
 }
 const SKIN_MAX := 30
 const BOOSTS := {"atk": "Attaque", "hp": "Vie", "or": "Or", "xp": "Expérience", "spd": "Vitesse d'attaque", "crit": "Chance de critique", "critp": "Dégâts critiques", "tech": "Dégâts des pouvoirs", "cd": "Recharge des pouvoirs", "sign": "Pouvoir propre", "rec": "Récupération", "boss": "Dégâts aux gardiens"}
-const NEEDS := {"stage": "Atteindre l'étape %d", "rank": "Réussir %d percées", "boss": "Vaincre %d gardiens", "day": "Prendre %d cadeaux du jour", "jade": "Échanger %d jade"}
+const NEEDS := {"stage": "Atteindre l'étape %d", "rank": "Réussir %d percées", "boss": "Vaincre %d gardiens", "day": "Prendre %d cadeaux du jour", "jade": "Échanger %d jade", "elite": "Vaincre %d élites", "coffre": "Ouvrir %d coffres", "floor": "Gravir %d étages de la tour"}
+
+## Compagnons : boost comme un personnage (plein effet à tes côtés, 20 % sinon), attaque propre toutes les « cd » secondes.
+## vol : hauteur au-dessus du sol, 0 pour ceux qui marchent ; corps : ils vont frapper eux-mêmes.
+const COMPAGNONS := {
+	"chat": {"name": "Chat de minuit", "boost": {"crit": 0.05}, "need": ["stage", 3], "cd": 2.4, "power": 1.1, "vol": 0.0, "corps": true, "act": "Griffes", "desc": "Bondit sur un ennemi et le griffe deux fois.", "color": Color("ffd23a")},
+	"lanterne": {"name": "Lanterne rouge", "boost": {"or": 0.40}, "need": ["coffre", 3], "cd": 3.6, "power": 1.2, "vol": 44.0, "corps": false, "act": "Braises", "desc": "Crache une flamme. Les ennemis touchés brûlent.", "color": Color("ff8a3a")},
+	"panda": {"name": "Panda au foulard", "boost": {"hp": 0.60}, "need": ["day", 2], "cd": 5.0, "power": 1.5, "vol": 0.0, "corps": true, "act": "Coup de ventre", "desc": "Saute dans la mêlée. Les ennemis proches restent sonnés.", "color": Color("f2c48a")},
+	"renard": {"name": "Renard aux mille queues", "boost": {"atk": 0.30}, "need": ["elite", 15], "cd": 5.5, "power": 0.5, "vol": 0.0, "corps": false, "act": "Feux follets", "desc": "Deux feux follets partent en chasse.", "color": Color("5af0e6")},
+	"grue": {"name": "Grue céleste", "boost": {"rec": 0.02}, "need": ["jade", 800], "cd": 7.0, "power": 1.6, "vol": 58.0, "corps": false, "act": "Plumes", "desc": "Te rend 8 % de ta vie. En pleine forme, elle lance ses plumes.", "color": Color("dff4ff")},
+	"fantome": {"name": "Petit revenant", "boost": {"tech": 0.50}, "need": ["floor", 10], "cd": 5.5, "power": 1.3, "vol": 38.0, "corps": false, "act": "Frisson", "desc": "Son souffle gèle un petit groupe.", "color": Color("a6ecff")},
+	"phenix": {"name": "Phénix", "boost": {"critp": 1.0}, "need": ["boss", 80], "cd": 6.0, "power": 2.4, "vol": 60.0, "corps": false, "act": "Pluie de feu", "desc": "Trois boules de feu tombent du ciel.", "color": Color("ffb030")},
+	"dragon": {"name": "Dragonnet de jade", "boost": {"atk": 0.80, "or": 0.50}, "need": ["stage", 75], "cd": 5.0, "power": 3.2, "vol": 50.0, "corps": false, "act": "Souffle de jade", "desc": "Un long souffle traverse tout ce qui se trouve devant lui.", "color": Color("7af0a0")},
+}
+const AMI_MAX := 30
+const AMI_KILLS := 60                ## ennemis à vaincre ensemble, fois le niveau, pour le suivant
 
 ## Quêtes guides, dans l'ordre. dit : phrase de la petite lanterne ; panel : écran ouvert quand on touche une quête inachevée.
 const QUESTS := [
@@ -299,6 +314,7 @@ const QUESTS := [
 	{"text": "Attaque au niveau 50", "kind": "atk", "n": 50, "jade": 80, "panel": "entrainement"},
 	{"text": "Atteindre le chapitre 3", "kind": "stage", "n": 11, "jade": 150, "panel": ""},
 	{"text": "Posséder deux personnages", "dit": "Chaque personnage a son pouvoir. Va voir l'onglet Persos.", "kind": "skin", "n": 2, "jade": 100, "panel": "tenues"},
+	{"text": "Adopter un compagnon", "dit": "Quelqu'un te suit depuis un moment. Regarde dans l'onglet Amis.", "kind": "ami", "n": 1, "jade": 100, "panel": "compagnons"},
 	{"text": "Envoyer une expédition", "dit": "Ceux que tu ne joues pas s'ennuient. Envoie-les au loin, ils rapporteront.", "kind": "expe", "n": 1, "jade": 80, "panel": "expeditions"},
 	{"text": "Équiper deux pouvoirs d'une classe", "dit": "Deux pouvoirs de la même classe s'entraident. Trois, encore plus.", "kind": "classe", "n": 2, "jade": 100, "panel": "techniques"},
 	{"text": "Atteindre l'étape 25", "kind": "stage", "n": 25, "jade": 200, "panel": ""},
@@ -365,6 +381,7 @@ const FEATS := {
 	"defi": {"text": "Réussir %s défis", "goals": [1, 3, 5, 10, 25], "icon": "ic_defis"},
 	"spell": {"text": "Connaître %s pouvoirs", "goals": [6, 10, 15, 21], "icon": "tome", "fin": true},
 	"skin": {"text": "Posséder %s personnages", "goals": [3, 6, 10, 15, 21], "icon": "ic_heros", "fin": true},
+	"ami": {"text": "Adopter %s compagnons", "goals": [1, 3, 5, 8], "icon": "ic_compagnons", "fin": true},
 }
 const FEAT_JADE := 50
 
