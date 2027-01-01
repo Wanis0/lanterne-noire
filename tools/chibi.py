@@ -97,9 +97,10 @@ class Perso:
     def fy(s, v): return s.cy.petit(v) + s.M
 
 
-def marche(P, p, pattes, pas, bob, tete=None, queue=None, mou=None):
+def marche(P, p, pattes, pas, bob, tete=None, queue=None, mou=None, ailes=()):
     """pattes : (zone, hanche, sol, phase, devant). La patte glisse au sol puis se lève pour revenir."""
     E = P.E; vis = P.a[..., 3] > 0; m = np.zeros_like(vis); arr, dev = [], []; b = round(bob * E * math.sin(2 * p) - .2)
+    for z, (ex, ey), s, amp in ailes: z = z(P.X, P.Y) & vis & ~m; m |= z; arr.append(glisse(tourne(coupe(P.a, z), amp * s * math.sin(p), (P.fx(ex), P.fy(ey))), 0. * P.x, 0. * P.x + b))
     for z, hy, sol, q, d in pattes:
         z = z(P.X, P.Y) & vis & ~m; m |= z; s, up = math.sin(p + q), max(0., math.cos(p + q)); r = ramp(P.y, P.fy(hy), P.fy(sol))
         (dev if d else arr).append(glisse(coupe(P.a, z), pas * E * s * r, b * (1 - r) - round(up * pas * E * .8) * ramp(P.y, P.fy(hy), P.fy(sol) - 2 * E)))
@@ -117,6 +118,13 @@ def bond(P, p, haut):
 def flotte(P, p):
     """Lévitation : la robe ondule de plus en plus vers le bas."""
     y0 = P.sol - P.haut * .6; return glisse(P.a, 1.7 * P.E * ramp(P.y, y0, P.sol) ** 1.5 * np.sin(p - (P.y - y0) * .22 / P.E), 0. * P.x - P.E - .9 * P.E * math.sin(p))
+
+
+def vole(P, p, ailes, bob=4):
+    """Battement : chaque aile (zone, épaule, sens, degrés) tourne autour de son épaule, le corps monte quand elles descendent."""
+    vis = P.a[..., 3] > 0; m = np.zeros_like(vis); l = []; b = round(-bob * P.E * math.sin(p + .6) * (1 if P.fin else .4) / (3 if P.fin else 1))
+    for z, (ex, ey), s, amp in ailes: z = z(P.X, P.Y) & vis & ~m; m |= z; l.append(tourne(coupe(P.a, z), amp * s * math.sin(p), (P.fx(ex), P.fy(ey))))
+    o = bouche(pile(*l, coupe(P.a, ~m)), P.a, 1); return glisse(o, 0. * P.x, 0. * P.x + b)
 
 
 def frappe(P, genre, s=1.):
@@ -176,11 +184,33 @@ PATTES = {   # (zone, hanche, sol, phase, devant), pas, tête (de, à, amplitude
     "singe": ([(boite(33, 84, 66, 118), 84, 112, 0, 0), (boite(81, 84, 105, 118), 84, 112, B, 0)], 2, None, (32, 1.2)), "goule": ([(boite(18, 82, 43, 118), 80, 112, 0, 0), (boite(70, 84, 96, 118), 80, 112, B, 0)], 2, None, None),
     "terracotta": ([(boite(10, 84, 50, 118), 82, 112, 0, 0), (boite(76, 88, 98, 118), 84, 112, B, 0)], 2, None, None), "taureau": ([(boite(28, 88, 58, 118), 86, 110, 0, 0), (boite(82, 88, 104, 118), 86, 110, B, 0)], 2, None, None),
 }
+# monstres et gardiens ajoutés : mêmes tables, en un seul endroit. roi : gardien ; saut, bete ou arme : sa façon de frapper
+NEUFS = {
+    "sanglier": dict(pattes=([(poly((38, 84), (50, 84), (57, 106), (40, 106)), 84, 104, B, 0), (poly((82, 84), (98, 88), (108, 108), (92, 108)), 86, 104, 0, 0), (poly((8, 82), (38, 84), (24, 94), (22, 108), (6, 108)), 84, 104, 0, 1), (poly((52, 78), (67, 84), (70, 110), (55, 110)), 82, 106, B, 1)], 2.6, (84, 118, .8), (20, 1.)), frappe="bete"),
+    "faucon": dict(pied=72, ailes=[(poly((-9, -2), (30, 10), (52, 22), (70, 50), (58, 77), (40, 70), (-9, 44)), (62, 60), 1, 15), (poly((136, 2), (136, 36), (98, 64), (84, 53), (86, 46), (112, 4)), (90, 55), -1, 15)], frappe="bete"),
+    "araignee": dict(pattes=([(boite(23, 79, 36, 116), 80, 108, B, 0), (boite(61, 84, 74, 116), 84, 108, 0, 0), (boite(83, 84, 96, 116), 84, 110, B, 0), (poly((0, 78), (20, 76), (12, 116), (0, 116)), 80, 108, 0, 1), (poly((37, 88), (51, 84), (46, 116), (36, 116)), 86, 110, B, 1), (poly((93, 76), (112, 82), (113, 117), (102, 117)), 80, 110, 0, 1)], 2.8, (80, 112, 1.), (36, 1.2)), frappe="bete"),
+    "bambou": dict(pattes=([(poly((20, 84), (54, 82), (62, 98), (30, 114), (14, 114)), 84, 110, 0, 0), (poly((66, 86), (78, 86), (94, 90), (103, 114), (84, 114), (80, 100), (64, 96)), 86, 110, B, 0)], 2.2, None, None), frappe="arme"),
+    "poupee": dict(pattes=([(poly((16, 92), (39, 92), (39, 104), (30, 114), (16, 114)), 92, 110, 0, 0), (poly((72, 92), (86, 96), (89, 106), (98, 108), (98, 114), (84, 114), (72, 104)), 92, 110, B, 0)], 2., None, None), frappe="saut"),
+    "corbeau": dict(pattes=([(poly((30, 103), (47, 99), (47, 114), (30, 114)), 99, 110, 0, 0), (poly((88, 102), (96, 98), (103, 114), (88, 114)), 99, 110, B, 0)], 1.8, None, None), ailes=[(poly((-2, 4), (40, 26), (54, 48), (50, 64), (30, 62), (-2, 34)), (54, 52), 1, 11), (poly((130, 8), (130, 30), (104, 64), (88, 56), (90, 42)), (88, 58), -1, 11)], frappe="arme"),
+    "juge": dict(pattes=([(poly((24, 86), (36, 88), (36, 114), (14, 114)), 88, 110, 0, 0), (poly((94, 86), (106, 86), (121, 114), (97, 114)), 88, 110, B, 0)], 1.6, None, None), frappe="arme", roi=1),
+    "scorpion": dict(miroir=1, pattes=([(poly((4, 84), (16, 82), (16, 104), (4, 104)), 84, 100, B, 0), (poly((16, 80), (31, 78), (31, 106), (14, 106)), 82, 102, 0, 0), (poly((32, 84), (46, 82), (43, 110), (31, 110)), 84, 106, B, 1), (poly((57, 94), (78, 90), (102, 103), (102, 110), (54, 110)), 90, 106, .6, 1)], 1.8, None, None), frappe="bete"),
+    "lion": dict(pattes=([(poly((46, 88), (66, 90), (70, 109), (50, 109)), 88, 106, B, 0), (poly((26, 86), (46, 86), (40, 96), (34, 111), (12, 111), (18, 96)), 86, 107, 0, 1), (poly((84, 86), (99, 84), (118, 98), (118, 111), (95, 111), (84, 103)), 86, 107, B, 1)], 2.2, (70, 106, .7), (22, 1.4)), frappe="bete"),
+    "golem": dict(pattes=([(poly((62, 88), (82, 78), (88, 98), (90, 110), (62, 110)), 84, 106, B, 0), (poly((88, 70), (102, 70), (118, 92), (118, 107), (94, 107), (89, 92)), 72, 103, 0, 0), (poly((40, 76), (58, 80), (58, 96), (48, 102), (46, 111), (16, 111), (30, 98), (30, 88)), 80, 107, 0, 1), (poly((8, 62), (44, 62), (38, 92), (8, 92)), 62, 88, B, 1)], 2., (76, 100, .6), None), frappe="bete"),
+    "cendres": dict(pied=60, pattes=([(poly((28, 96), (48, 96), (40, 108), (26, 121), (12, 121), (18, 106)), 92, 116, 0, 0), (poly((78, 96), (92, 94), (94, 106), (103, 121), (86, 121), (78, 106)), 92, 115, B, 0)], 1.6, None, None), frappe="arme", roi=1,
+        mou=lambda P, p: 1.5 * P.E * (ramp(P.fx(34) - P.x, 0, 20 * P.E) + ramp(P.x - P.fx(92), 0, 16 * P.E)) * ramp(P.y, P.fy(72), P.fy(112)) * np.sin(p - P.y * .1 / P.E)),
+    "ours": dict(pied=58, pattes=([(poly((54, 92), (82, 92), (86, 114), (54, 114)), 90, 109, 0, 0), (poly((92, 74), (112, 74), (112, 104), (92, 104)), 76, 99, B, 0), (poly((8, 84), (46, 88), (34, 100), (32, 114), (6, 114)), 86, 109, B, 1), (poly((66, 74), (86, 72), (90, 97), (66, 97)), 74, 94, 0, 1)], 2.2, (82, 116, .8), None), frappe="bete", roi=1),
+    "mante": dict(pattes=([(poly((12, 84), (48, 82), (60, 93), (40, 98), (32, 115), (12, 115)), 84, 110, 0, 0), (poly((76, 82), (94, 78), (107, 104), (107, 113), (86, 113), (76, 92)), 82, 107, B, 0)], 2., None, None), ailes=[(poly((6, 5), (62, 5), (62, 28), (50, 50), (35, 54), (24, 64), (18, 106), (6, 106)), (44, 54), 1, 5), (poly((97, 18), (124, 18), (124, 106), (107, 106), (107, 80), (97, 76)), (98, 72), -1, 5)], frappe="arme", roi=1),
+    "salamandre": dict(pattes=([(poly((96, 77), (107, 77), (107, 92), (97, 92)), 78, 90, B, 0), (poly((78, 90), (97, 86), (105, 104), (80, 104)), 88, 101, 0, 0), (poly((34, 96), (48, 94), (52, 106), (31, 106)), 95, 104, B, 1)], 2.4, (88, 116, 1.), (34, 1.8)), frappe="bete"),
+    "empereur": dict(pattes=([(poly((34, 76), (62, 78), (62, 94), (46, 104), (28, 119), (10, 119), (22, 100)), 78, 114, 0, 0), (poly((79, 74), (100, 78), (113, 100), (127, 119), (106, 119), (92, 98), (79, 94)), 78, 114, B, 0)], 2., None, None), frappe="arme", roi=1),
+}
+for k in NEUFS: TAILLE[k] = NEUFS[k].get("taille") or ((.28, [(0, .33), (50, .28), (80, .25)]) if "roi" in NEUFS[k] else (.30, [(0, .33), (60, .27)]))
 
 
 def dessin(k, brut=False):
     a = lit(GEN + k + ".png")
     if k == "jiangshi": a[113:, 10:96][a[113:, 10:96, 1] > 110] = 0          # trait de sol
+    if k in NEUFS and "miroir" in NEUFS[k]: a = a[:, ::-1].copy()
+    if k == "corbeau": a[74:94, :19] = 0                      # plume perdue
     if k == "dragon":                                         # la tête regardait en arrière : retournée vers l'avant
         a = np.pad(a, ((0, 0), (0, 24), (0, 0))); y, x = np.mgrid[0:128, 0:152]; z = y < 51; t = coupe(a, z & (x >= 62)); a[z & (x >= 58)] = 0; a[(x > 107) & (y >= 48) & (y < 84)] = 0
         t = np.roll(t[:, ::-1], 56, 1); t[:, :80] = 0; a = pile(a, t)
@@ -202,24 +232,34 @@ def yaksha(zx, zy, E):
     return P, [pose(p, 2, 4 * math.sin(p), .5, 0, -round(abs(math.sin(p)))) for p in PH], [pose(ang=-60, pen=-2, dx=-1), pose(ang=-125, pen=-3, dx=-1.5), pose(ang=8, pen=5, dx=3, bas=2), pose(ang=14, pen=4, dx=3, bas=1), pose(ang=5, pen=1.5, dx=1)]
 
 
+def balaie(a):
+    """Retire les miettes détachées du dessin par les découpes."""
+    l, n = nd.label(a[..., 3] > 0, np.ones((3, 3))); o = a.copy()
+    if n > 1: o[np.isin(l, 1 + np.nonzero(np.bincount(l.ravel())[1:] < 14)[0])] = 0
+    return o
+
+
 def monstre(k, fin=False):
     """fin : dessin d'origine à sa taille réelle, sans réduction ni contour ajouté (préfixe fin_)."""
-    zx, zy = TAILLE[k]; zx = zx if isinstance(zx, list) else [(0, zx)]; roi = k in ("taureau", "dragon")
+    zx, zy = TAILLE[k]; zx = zx if isinstance(zx, list) else [(0, zx)]; neuf = NEUFS.get(k, {}); roi = k in ("taureau", "dragon") or "roi" in neuf
     for E, suf in (((3, ""),) if fin else ((2.5, ""),) if roi else ((1, ""), (2, "_g"))):
         if fin: zx = zy = FIN
         if k == "yaksha": P, w, a = yaksha(zx, zy, E)
         else:
             P = Perso(dessin(k, fin), zx, zy, E)
-            if k in PATTES:
+            if neuf: w = [vole(P, p, neuf["ailes"]) for p in PH] if "pattes" not in neuf else [marche(P, p, neuf["pattes"][0], neuf["pattes"][1], .7, *neuf["pattes"][2:], mou=neuf.get("mou"), ailes=neuf.get("ailes", ())) for p in PH]
+            elif k in PATTES:
                 pattes, pas, tete, queue = PATTES[k]; cape = (lambda P, p: 1.8 * P.E * ramp(P.fx(48) - P.x, 0, 12 * P.E) * ramp(P.y, P.fy(55), P.fy(110)) * np.sin(p - P.y * .1 / P.E)) if k == "taureau" else None
                 w = [marche(P, p, pattes, pas, .7, tete, queue, cape) for p in PH]
             else: w = [flotte(P, p) if k == "mariee" else bond(P, p, 5) for p in PH]
-            a = frappe(P, "bete" if k in ("loup", "buffle", "leopard", "renarde", "dragon") else "saut" if k in ("crapaud", "jiangshi") else "arme")
+            a = frappe(P, neuf["frappe"] if neuf else "bete" if k in ("loup", "buffle", "leopard", "renarde", "dragon") else "saut" if k in ("crapaud", "jiangshi") else "arme")
+        if neuf: w, a = [balaie(i) for i in w], [balaie(i) for i in a]
         w, a = (w, a) if fin else ([net(i) for i in w], [net(i) for i in a])
         for n, f in ((k, None), VARIANTES.get(k, (None, None))):
             if n:
                 for t, l in (("walk", w), ("attack", a)): Image.fromarray(np.concatenate([teinte(i, f) if f else i for i in l], 1)).save(f"{SPR}{'fin_' * fin}{n}{suf}_{t}.png")
         xs = np.nonzero(P.a[P.sol - int(2 * E):P.sol, :, 3].any(0))[0]
+        if "pied" in neuf: xs = np.array([round(P.fx(neuf["pied"]))] * 2)
         if fin: return k, (int(xs.min() + xs.max()) // 2, int(P.sol) + 1), int(P.haut)
         print(f'"{k}{suf}": origin Vector2({(xs.min() + xs.max()) // 2}, {P.sol + 1}) haut {P.haut} large {np.ptp(np.nonzero(P.a[..., 3].any(0))[0])}')
 

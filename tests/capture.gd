@@ -3,6 +3,7 @@ extends Node
 ## godot --path . --resolution 1170x2532 res://tests/capture.tscn -- dossier étape secondes... [boss] [héros] [panneau]
 ## [rang] : un monstre derrière le héros et un devant ; [ruban] [gardien] [nouveau] [cadeau] [niveau] [bulle] [absence] : montre cette annonce dès le départ
 ## [a_chat] : ce compagnon ; [amis] : l'attaque de chaque compagnon, photographiée comme un pouvoir
+## [betes] : les cinq monstres du paysage ; [g_ours] : l'attaque de ce gardien, une seconde après le départ
 ## [pouvoirs] ou [propres] : chaque pouvoir lancé au milieu d'une foule, photographié aux secondes données après le lancer
 
 func _ready() -> void:
@@ -118,6 +119,33 @@ func _ready() -> void:
 			var e: Actor = m.battle._place(Data.ENEMIES.keys()[i], m.battle.hero.position + Vector2([-34, 30][i], [-26, 24][i]), 1.0, 9999.0)
 			e.modulate.a = 1.0
 		name_ += "_rang"
+	if a.has("betes"):                       # les cinq monstres du paysage, face au héros
+		Game.auto = false
+		m.battle.spawn_t = 999.0
+		m.battle.elite_t = 999.0
+		var l: Array = Data.chapter(Game.stage).mobs
+		m.battle.hero.cool = 999.0
+		Game.best_hit = 30.0
+		for i in l.size():
+			var e: Actor = m.battle._place(l[i], m.battle.hero.position + Vector2([-120, 70, -115, 62, -10][i], [-120, -70, 60, 120, 215][i]), 1.0, 1e7)
+			e.speed = 0.0
+			e.acte_t = 99.0
+			e.modulate.a = 1.0
+		name_ = "betes"
+	for k: String in Data.ATTAQUES:          # g_ours : ce gardien lance son attaque au bout d'une seconde
+		if a.has("g_" + k):
+			Game.auto = false
+			m.battle.spawn_t = 999.0
+			m.battle.elite_t = 999.0
+			var e: Actor = m.battle._place(k, m.battle.hero.position + Vector2(125, -10), 1.0, 1e7)
+			e.boss = true
+			e.acte_t = 1.0
+			e.modulate.a = 1.0
+			m.battle.boss = e
+			m.battle.boss_max = 60.0
+			m.battle.boss_time = 60.0
+			Game.best_hit = 30.0
+			name_ = "g_" + k
 	if a.has("absence"):
 		Game.save_enabled = false
 		Game.vigil(20000.0)

@@ -47,6 +47,43 @@ class Sheet extends Sprite2D:
 			frame = f
 
 
+class Zone extends Node2D:
+	## Avertissement au sol, en pixels : l'anneau dit où le coup va tomber, le rouge qui le remplit dit quand.
+	const PLAT := 0.55       ## le sol est vu de biais
+	var r := 60.0
+	var t := 0.0
+	var life := 0.8
+	var c := Color("ff3a2a")
+
+	func _process(dt: float) -> void:
+		t += dt
+		queue_redraw()
+		if t >= life:
+			queue_free()
+
+	func _draw() -> void:
+		var px := Actor.PX
+		var fond := Color(c, 0.2)
+		var plein := Color(c, 0.34)
+		var bord := Color(c.lightened(0.25), 0.95 if int(t * 12.0) % 2 == 0 else 0.7)
+		var g := r * minf(1.0, t / (life * 0.9))
+		var h := int(r * PLAT / px)
+		for j in range(-h, h + 1):
+			var y := j * px
+			var x := _demi(r, y)
+			draw_rect(Rect2(-x, y, 2.0 * x, px), fond)
+			var q := _demi(g, y)
+			if q > 0.0:
+				draw_rect(Rect2(-q, y, 2.0 * q, px), plein)
+			var w := maxf(px * 1.5, x - _demi(r, (absi(j) + 1) * px))
+			w = minf(snappedf(w, px), x)
+			draw_rect(Rect2(-x, y, w, px), bord)
+			draw_rect(Rect2(x - w, y, w, px), bord)
+
+	func _demi(rayon: float, y: float) -> float:
+		return snappedf(sqrt(maxf(0.0, rayon * rayon - y * y / (PLAT * PLAT))), Actor.PX)
+
+
 class Pop extends Sprite2D:
 	## Image fixe qui grandit puis s'efface.
 	var t := 0.0

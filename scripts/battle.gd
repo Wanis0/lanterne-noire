@@ -58,6 +58,7 @@ var trial_kind := ""                ## dernière épreuve tentée
 var pet := Sprite2D.new()            ## la petite lanterne qui accompagne le héros
 var compagnon := Ami.new(self)       ## celui qu'on a choisi, s'il y en a un
 var pouvoirs := Pouvoirs.new(self)
+var betes := Betes.new(self)
 var sign_cd := 9.0                   ## recharge du pouvoir propre
 var busy := 0.0                      ## le héros est tout à son pouvoir
 var pause := 0.0                     ## répit entre deux étages de la tour
@@ -193,6 +194,7 @@ func _process(dt: float) -> void:
 	compagnon.suit(dt)
 	_update_enemies(dt)
 	pouvoirs.suit(dt)
+	betes.suit(dt)
 	_update_seals(dt)
 	_update_coins(dt)
 	_update_camera(dt)
@@ -375,12 +377,14 @@ func _dress(e: Actor) -> void:
 		e.origin = Fins.T[k][0]
 		e.sprite.scale = Vector2.ONE * n
 		e.h = Fins.T[k][1] * n
+		e.origin.y += roundf(d.get("vol", 0.0) / n)
 		larger = 1.45 if n == 1.0 else 1.7 if e.colosse else 1.2
 	else:
 		e.skin(k + ("_g" if giant else ""), Data.ENEMY_ANIMS)
 		e.origin = d.geant if giant else d.origin
 		e.sprite.scale = Vector2.ONE * PX
 		e.h = d.h * e.size
+		e.origin.y += roundf(d.get("vol", 0.0) * 0.6 / PX)
 	e.kind = k
 	e.shadow = d.shadow * larger
 	e.reach = d.reach * (1.0 + (e.size - 1.0) * 0.7) * larger
@@ -919,7 +923,7 @@ func hurt(e: Actor, power: float, c: Color, push: Vector2, art := false) -> void
 		power *= 1.5
 	var v := Game.attack_l() + Big.of(power)
 	Game.record(v)
-	e.hp -= Big.val(minf(v - e.unit, 300.0))
+	e.hp -= Big.val(minf(v - e.unit, 300.0)) * (0.2 if e.pierre > 0.0 else 1.0)
 	e.hit_flash()
 	if art and classes.feu > 2:
 		e.brule = 3.0
@@ -993,6 +997,9 @@ func _kill(e: Actor, reward: bool) -> void:
 	if not reward:
 		return
 	Son.joue("mort")
+	if e.copie:                          # un soldat relevé, une moitié de poupée
+		return
+	betes.tombe(e)
 	if Game.rune("hate") > 0.0:
 		for id: String in cooldowns:
 			cooldowns[id] = maxf(0.0, cooldowns[id] - Game.rune("hate"))
@@ -1097,6 +1104,8 @@ func _update_enemies(dt: float) -> void:
 			continue
 		e.cool -= dt
 		var v := hero.position - e.position
+		if betes.agit(e, dt, v):
+			continue
 		if e.anim == "attack" and not e.finished():
 			if e.time * e.fps >= 2.0 and not e.hit_done:
 				e.hit_done = true
@@ -1134,9 +1143,15 @@ func _update_enemies(dt: float) -> void:
 
 
 func _enemy_hit(e: Actor, v: Vector2) -> void:
-	if respawn > 0.0 or v.length() > e.reach + 22.0:
-		return
-	var s := _sheet("griffes", hero.position + Vector2(-26.0 * signf(v.x), 6), 26.0, 2.0 if e.boss else 1.0)
+	if respawn <= 0.0 and v.length() <= e.reach + 22.0:
+		blesse(e, 1.0)
+
+
+## Le héros encaisse un coup de e, « force » fois son coup ordinaire.
+func blesse(e: Actor, force: float) -> void:
+	var v := hero.position - e.position
+	var n := 2.0 if e.boss else 1.0
+	var s := _sheet("griffes", hero.position + Vector2(-60.0 * n * signf(v.x), 28.0 * n - 22.0), 26.0, n)
 	s.flip_h = v.x < 0.0
 	Son.joue("griffe")
 	if randf() < Game.rune("miroir"):
@@ -1145,8 +1160,9 @@ func _enemy_hit(e: Actor, v: Vector2) -> void:
 	if Game.rune("epine") > 0.0:
 		_spark(e.position + Vector2(0, -e.h * 0.4), Data.RUNES.epine.color)
 		hurt(e, Game.rune("epine"), Data.RUNES.epine.color, Vector2.ZERO)
-	var dmg := Game.foe_atk_l() + Big.of((3.0 if e.boss else 1.5 if e.trait_ != "" else 1.0) * (0.3 if buff.bouclier > 0.0 else 1.0) * randf_range(0.9, 1.1))
+	var dmg := Game.foe_atk_l() + Big.of(force * (3.0 if e.boss else 1.5 if e.trait_ != "" else 1.0) * (0.3 if buff.bouclier > 0.0 else 1.0) * randf_range(0.9, 1.1))
 	hero.hp -= Big.val(minf(dmg - hero.unit, 3.0))
+	betes.touche(e)
 	if e.colosse:                        # une minute pleine : le colosse blesse, il n'achève pas
 		hero.hp = maxf(hero.hp, 0.1 * hero.hp_max)
 	hero.hit_flash()

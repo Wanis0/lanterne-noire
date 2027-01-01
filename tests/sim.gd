@@ -1,6 +1,6 @@
 extends Node
 ## Partie automatique accélérée : mesure le rythme et contrôle les règles.
-## godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- regles | ecran | surprises | absence [ÉTAPE] | infini 1000 | jian 240 | jian 90 30
+## godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- regles | ecran | surprises | betes | absence [ÉTAPE] | infini 1000 | jian 240 | jian 90 30
 
 func check(ok: bool, what: String) -> void:
 	print("%s %s" % ["ok   " if ok else "ÉCHEC", what])
@@ -46,6 +46,10 @@ func _ready() -> void:
 		return
 	if a[0] == "surprises":
 		await _surprises()
+		get_tree().quit()
+		return
+	if a[0] == "betes":
+		await _betes()
 		get_tree().quit()
 		return
 	if a[0] == "ecran":
@@ -195,6 +199,62 @@ func _away(s: int) -> void:
 
 
 ## Élites, coffres, runes et colosse dans un vrai combat.
+## Le geste de chaque monstre et l'attaque de chaque gardien, joués face au héros.
+func _betes() -> void:
+	Game.peak = 100
+	Game.stage = 10
+	Game.auto = false
+	Game.levels.hp = 45
+	Game.loadout = ["", "", "", "", "", ""]
+	add_child(load("res://scenes/main.tscn").instantiate())
+	var b: Battle = get_child(0).battle
+	for k: String in Data.ENEMIES:
+		for s: String in ["fin_%s_walk", "fin_%s_attack", "%s_walk", "%s_attack"]:
+			if not ResourceLoader.exists("res://assets/sprites/%s.png" % (s % k)):
+				check(false, "planche %s" % (s % k))
+	var vides := Data.CHAPTERS.filter(func(c: Dictionary) -> bool: return (c.mobs + c.boss).any(func(k: String) -> bool: return not Data.ENEMIES.has(k) or not Fins.T.has(k)))
+	check(vides.is_empty(), "monstres de chaque paysage connus")
+	var gardiens := {}
+	for i in range(1, 51):
+		gardiens[Data.guardian(i * 5)] = 1
+	check(gardiens.keys().all(func(k: String) -> bool: return Data.ATTAQUES.has(k)) and gardiens.size() == Data.ATTAQUES.size(), "les %d gardiens se relaient, chacun son attaque" % gardiens.size())
+	for boss: bool in [false, true]:
+		for k: String in Data.ATTAQUES if boss else Data.ENEMIES:
+			if not boss and not Data.ENEMIES[k].has("acte"):
+				continue
+			for e in b.enemies:
+				e.dead = true
+			b.boss = null
+			b.betes.tirs.clear()
+			b.betes.cri.s = ""
+			b.hero.position = Vector2(0, 560)
+			b.hero.hp = 1.0
+			var e := b._place(k, b.hero.position + Vector2(95 if boss else 130, 30), 1.0, 1e8)
+			e.acte_t = 0.4
+			if boss:
+				e.boss = true
+				b.boss = e
+				b.boss_time = 99.0
+			var acte: String = Data.ENEMIES[k].get("acte", "")
+			var vu := false
+			var mal := false
+			for i in 260:
+				b.spawn_t = 9.0
+				b.pause = 9.0
+				b.boss_time = 99.0
+				b.busy = 1.0 if acte != "double" else 0.0
+				await get_tree().process_frame
+				vu = vu or (b.betes.cri.s == Data.ATTAQUES[k].name if boss else e.elan_t > 0.0 or not b.betes.tirs.is_empty() or e.pierre > 0.0 or e.geste > 0.0 or b.betes.venin > 0)
+				mal = mal or b.hero.hp < 0.999
+				if acte == "double" and i == 20:
+					e.hp = 1e-9
+				if acte == "double" and b.alive().filter(func(m: Actor) -> bool: return m.copie).size() == 2:
+					vu = true
+				if (acte == "double" or b.hero.hp < 0.5) and vu:
+					break
+			check(vu and (mal or acte in ["double", "pierre"]), "%s : %s" % [Data.ENEMIES[k].name, Data.ATTAQUES[k].name if boss else acte])
+
+
 func _surprises() -> void:
 	Game.peak = 100
 	Game.stage = 10

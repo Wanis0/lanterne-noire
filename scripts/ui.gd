@@ -247,7 +247,8 @@ func _draw_banner() -> void:
 			d = "Étage %d, %s" % [Game.trial_level.tour, d]
 		elif Game.trial == "colosse":
 			d = "Barre %d, %s" % [Game.bars + 1, d]
-		Style.write(banner, Vector2(48, 23), d, "moyen", Color("ffb48a"), HORIZONTAL_ALIGNMENT_CENTER, 278.0)
+		var cri := battle.betes.cri
+		Style.write(banner, Vector2(48, 23), cri.s if cri.t > 0.0 else d, "moyen", cri.c if cri.t > 0.0 else Color("ffb48a"), HORIZONTAL_ALIGNMENT_CENTER, 278.0)
 		Style.bar(banner, Rect2(48, 30, 278, 17), b.hp / b.hp_max, Color("e8383a"), 10)
 		Style.write(banner, Vector2(48, 42), "%s / %s" % [Big.text(b.unit + Big.of(maxf(0.0, b.hp))) if b.hp > 0.0 else "0", Big.text(b.unit + Big.of(b.hp_max))], "cerne", Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, 278.0)
 		var k := battle.boss_time / battle.boss_max

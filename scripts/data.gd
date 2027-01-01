@@ -20,14 +20,14 @@ const AWAY_RATE := 0.1
 const AWAY_GOLD := 0.2
 const STEP := 25                     ## palier d'entraînement : x2
 
-## boss : gardien du chapitre, à sa dernière étape. Les autres étapes sont gardées par un monstre géant.
+## boss : les deux gardiens du paysage, chacun son tour, à la dernière étape. Les autres étapes sont gardées par un monstre géant.
 ## nuit : force du halo de la lanterne ; herbe : couleur des brins soulevés par la course.
 const CHAPTERS := [
-	{"name": "Sentier de montagne", "ground": "montagne", "mobs": ["loup", "buffle", "singe"], "boss": "taureau", "nuit": 0.0, "herbe": Color("7ccf5a")},
-	{"name": "Bambouseraie", "ground": "bambous", "mobs": ["leopard", "crapaud", "renarde"], "boss": "dragon_jade", "nuit": 0.0, "herbe": Color("b4cc60")},
-	{"name": "Temple des mariées", "ground": "temple", "mobs": ["mariee", "jiangshi", "loup_spectre"], "boss": "taureau_os", "nuit": 1.0, "herbe": Color("7ba4bc")},
-	{"name": "Tombeau d'argile", "ground": "tombeau", "mobs": ["terracotta", "goule", "buffle"], "boss": "taureau", "nuit": 0.0, "herbe": Color("d8b474")},
-	{"name": "Mont des braises", "ground": "braises", "mobs": ["yaksha_braise", "buffle_braise", "renarde"], "boss": "dragon", "nuit": 0.7, "herbe": Color("ff8a3a")},
+	{"name": "Sentier de montagne", "ground": "montagne", "mobs": ["loup", "sanglier", "singe", "faucon", "buffle"], "boss": ["taureau", "ours"], "nuit": 0.0, "herbe": Color("7ccf5a")},
+	{"name": "Bambouseraie", "ground": "bambous", "mobs": ["leopard", "bambou", "crapaud", "araignee", "renarde"], "boss": ["dragon_jade", "mante"], "nuit": 0.0, "herbe": Color("b4cc60")},
+	{"name": "Temple des mariées", "ground": "temple", "mobs": ["mariee", "poupee", "jiangshi", "corbeau", "loup_spectre"], "boss": ["taureau_os", "juge"], "nuit": 1.0, "herbe": Color("7ba4bc")},
+	{"name": "Tombeau d'argile", "ground": "tombeau", "mobs": ["terracotta", "scorpion", "goule", "lion", "buffle"], "boss": ["taureau", "empereur"], "nuit": 0.0, "herbe": Color("d8b474")},
+	{"name": "Mont des braises", "ground": "braises", "mobs": ["yaksha_braise", "salamandre", "buffle_braise", "golem", "renarde"], "boss": ["dragon", "cendres"], "nuit": 0.7, "herbe": Color("ff8a3a")},
 ]
 
 const UPGRADES := {
@@ -181,10 +181,37 @@ const ENEMIES := {
 	"terracotta": {"name": "Soldat d'argile", "origin": Vector2(29, 51), "geant": Vector2(59, 101), "speed": 40.0, "hp": 1.6, "reach": 35.0, "h": 66.0, "shadow": 19.0},
 	"yaksha": {"name": "Yaksha", "origin": Vector2(37, 64), "geant": Vector2(77, 126), "speed": 42.0, "hp": 2.0, "reach": 37.0, "h": 62.0, "shadow": 23.0},
 	"yaksha_braise": {"name": "Yaksha des braises", "origin": Vector2(37, 64), "geant": Vector2(77, 126), "speed": 42.0, "hp": 2.0, "reach": 37.0, "h": 62.0, "shadow": 23.0},
+	"sanglier": {"name": "Sanglier cuirassé", "origin": Vector2(30, 48), "geant": Vector2(62, 95), "speed": 58.0, "hp": 1.4, "reach": 34.0, "h": 50.0, "shadow": 28.0, "acte": "charge"},
+	"faucon": {"name": "Faucon des cimes", "origin": Vector2(36, 50), "geant": Vector2(71, 98), "speed": 70.0, "hp": 0.9, "reach": 30.0, "h": 64.0, "shadow": 18.0, "acte": "plonge", "vol": 26.0},
+	"bambou": {"name": "Esprit du bambou", "origin": Vector2(31, 49), "geant": Vector2(63, 97), "speed": 44.0, "hp": 1.2, "reach": 46.0, "h": 56.0, "shadow": 22.0},
+	"araignee": {"name": "Araignée des fourrés", "origin": Vector2(30, 50), "geant": Vector2(62, 98), "speed": 50.0, "hp": 1.2, "reach": 34.0, "h": 54.0, "shadow": 30.0, "acte": "toile"},
+	"poupee": {"name": "Poupée de papier", "origin": Vector2(30, 49), "geant": Vector2(62, 97), "speed": 52.0, "hp": 0.8, "reach": 30.0, "h": 56.0, "shadow": 20.0, "acte": "double"},
+	"corbeau": {"name": "Moine corbeau", "origin": Vector2(33, 49), "geant": Vector2(63, 97), "speed": 46.0, "hp": 1.1, "reach": 38.0, "h": 60.0, "shadow": 20.0, "acte": "plume"},
+	"scorpion": {"name": "Scorpion doré", "origin": Vector2(34, 48), "geant": Vector2(70, 95), "speed": 50.0, "hp": 1.3, "reach": 36.0, "h": 50.0, "shadow": 30.0, "acte": "venin"},
+	"lion": {"name": "Lion gardien", "origin": Vector2(33, 48), "geant": Vector2(66, 96), "speed": 44.0, "hp": 1.9, "reach": 34.0, "h": 54.0, "shadow": 27.0, "acte": "pierre"},
+	"salamandre": {"name": "Salamandre", "origin": Vector2(34, 47), "geant": Vector2(68, 93), "speed": 56.0, "hp": 1.1, "reach": 34.0, "h": 40.0, "shadow": 28.0, "acte": "braise"},
+	"golem": {"name": "Golem de lave", "origin": Vector2(33, 48), "geant": Vector2(67, 95), "speed": 36.0, "hp": 2.2, "reach": 36.0, "h": 58.0, "shadow": 28.0, "acte": "seisme"},
+	"ours": {"name": "Ours de la montagne", "origin": Vector2(76, 118), "speed": 32.0, "hp": 24.0, "reach": 63.0, "h": 134.0, "shadow": 50.0},
+	"mante": {"name": "Reine mante", "origin": Vector2(77, 119), "speed": 36.0, "hp": 24.0, "reach": 64.0, "h": 134.0, "shadow": 44.0},
+	"juge": {"name": "Juge des enfers", "origin": Vector2(82, 119), "speed": 32.0, "hp": 24.0, "reach": 64.0, "h": 138.0, "shadow": 46.0},
+	"empereur": {"name": "Empereur d'argile", "origin": Vector2(83, 122), "speed": 32.0, "hp": 24.0, "reach": 65.0, "h": 140.0, "shadow": 48.0},
+	"cendres": {"name": "Seigneur des cendres", "origin": Vector2(77, 123), "speed": 33.0, "hp": 24.0, "reach": 65.0, "h": 140.0, "shadow": 48.0},
 	"taureau": {"name": "Roi Taureau", "origin": Vector2(81, 119), "speed": 32.0, "hp": 24.0, "reach": 63.0, "h": 134.0, "shadow": 46.0},
 	"taureau_os": {"name": "Taureau d'ivoire", "origin": Vector2(81, 119), "speed": 34.0, "hp": 24.0, "reach": 63.0, "h": 134.0, "shadow": 46.0},
 	"dragon": {"name": "Dragon des braises", "origin": Vector2(76, 120), "speed": 34.0, "hp": 24.0, "reach": 65.0, "h": 144.0, "shadow": 54.0},
 	"dragon_jade": {"name": "Dragon de jade", "origin": Vector2(76, 120), "speed": 34.0, "hp": 24.0, "reach": 65.0, "h": 144.0, "shadow": 54.0},
+}
+## Attaque propre à chaque gardien, annoncée puis jouée par betes.gd. t : secondes pendant lesquelles il ne fait rien d'autre.
+const ATTAQUES := {
+	"taureau": {"name": "Charge du roi", "t": 1.3, "color": Color("ff8a5a")},
+	"taureau_os": {"name": "Forêt d'os", "t": 1.3, "color": Color("fff0c8")},
+	"dragon": {"name": "Torrent de feu", "t": 1.7, "color": Color("ff9a3a")},
+	"dragon_jade": {"name": "Vague de jade", "t": 1.2, "color": Color("7af0b4")},
+	"ours": {"name": "Poids de la montagne", "t": 1.4, "color": Color("e0c08a")},
+	"mante": {"name": "Trois faux", "t": 1.6, "color": Color("a4f07a")},
+	"juge": {"name": "Sentence", "t": 1.3, "color": Color("ff6a9a")},
+	"empereur": {"name": "Debout, soldats", "t": 1.0, "color": Color("ffc06a")},
+	"cendres": {"name": "Pluie de cendres", "t": 1.6, "color": Color("ff7a4a")},
 }
 const ENEMY_ANIMS := {"walk": 8, "attack": 5}
 ## Un monstre géant : deux fois plus grand, donc de gros pixels.
@@ -252,7 +279,7 @@ const EXPEDITIONS := {
 const EXPE_SLOTS := [1, 1, 30, 80]   ## étape qui ouvre chaque départ
 
 ## Colosse de la semaine : une minute, des barres de vie qui se suivent. La barre n vaut un gardien de l'étape 5n.
-const COLOSSES := ["taureau", "dragon_jade", "taureau_os", "dragon"]
+const COLOSSES := ["taureau", "mante", "dragon_jade", "ours", "taureau_os", "juge", "dragon", "cendres", "empereur"]
 const COLOSSE_TIME := 60.0
 const COLOSSE_JADE := 10             ## par barre nouvelle dans la semaine
 const COLOSSE_WEAK := 0.35           ## dégâts en plus par pouvoir équipé de la classe qu'il craint
@@ -417,7 +444,7 @@ const DAILY := [60, 80, 100, 120, 150, 180, 300]
 static func guardian(stage: int) -> String:
 	var c := chapter(stage)
 	var i := (stage - 1) % STAGES_PER_CHAPTER
-	return c.boss if i == STAGES_PER_CHAPTER - 1 else c.mobs[i % c.mobs.size()]
+	return c.boss[chapter_of(stage) % c.boss.size()] if i == STAGES_PER_CHAPTER - 1 else c.mobs[i % c.mobs.size()]
 
 
 static func chapter_of(stage: int) -> int: return (stage - 1) / STAGES_PER_CHAPTER

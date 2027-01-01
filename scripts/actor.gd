@@ -40,6 +40,15 @@ var roam := Vector2.ZERO
 var glace: Fx.Sheet
 var trait_ := ""                     ## élite : clé de Data.ELITES
 var life := 0.0                      ## temps restant d'un monstre de passage, 0 : il reste
+var copie := false                   ## appelé par un autre : il ne rapporte rien
+var acte_t := 2.0                    ## avant son prochain geste propre (voir Betes)
+var geste := 0.0                     ## temps passé à le faire
+var pret := 0.0                      ## élan en préparation, puis course : direction, durée, force, déjà porté
+var elan := Vector2.ZERO
+var elan_t := 0.0
+var elan_force := 1.0
+var elan_fait := false
+var pierre := 0.0                    ## secondes changé en pierre
 var colosse := false                 ## trois fois plus grand
 
 
@@ -117,6 +126,7 @@ func tick(dt: float) -> void:
 	if frozen > 0.0 and flash <= 0.0:
 		mat.set_shader_parameter("flash", Color("7fdcff"))
 	mat.set_shader_parameter("amount", maxf(minf(1.0, flash * 1.6) * (0.55 if boss else 0.85), 0.55 if frozen > 0.0 else 0.0))
+	sprite.self_modulate = Color(0.62, 0.7, 0.78) if pierre > 0.0 else Color.WHITE
 	mat.set_shader_parameter("ink", 0.4 if rush else 0.0)
 	if dead:
 		dying += dt / (1.1 if boss else 0.42)

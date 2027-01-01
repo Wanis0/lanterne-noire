@@ -91,6 +91,10 @@ Tout se règle dans `scripts/data.gd` :
 - `REBIRTH`, `PERKS` : étape minimale et bonus permanents de la renaissance. Objets, pouvoirs, talents, personnages et jade restent.
 - `TOWER`, `FLOOR_JADE`, `FLOOR_BIG` : difficulté et gains de la tour, gros lot tous les dix étages.
 - `MISSIONS`, `FEATS` : missions du jour et succès, payés en jade.
+- `CHAPTERS` : cinq monstres (`mobs`) et deux gardiens (`boss`, chacun son tour) par paysage.
+- `ENEMIES` : `acte` est le geste propre d'un monstre (charge, plonge, toile, double, plume, venin, pierre, braise, seisme), `vol` la hauteur à laquelle il vole.
+- `ATTAQUES` : l'attaque de chaque gardien, annoncée au sol par un cercle rouge. Gestes et attaques sont joués par `scripts/betes.gd`.
+- Ajouter un monstre : son dessin 128 × 128 tourné vers la droite dans `art/generes/`, ses pattes dans `NEUFS` (`tools/chibi.py`), `python3 tools/chibi.py originaux` puis `python3 tools/chibi.py <nom>`, sa fiche dans `ENEMIES`, son nom dans `CHAPTERS`. Contrôle : `tests/sim.tscn -- betes`.
 - `ELITES` : monstres à trait particulier, un toutes les 18 à 30 secondes. Leur comportement est dans `scripts/battle.gd` (`_elite_acts`, `_elite_falls`). `CHEST_TIME` : temps pour toucher un coffre avant qu'il s'ouvre seul.
 - `RUNES`, `SOCKETS` : douze runes, six places ouvertes par l'étape. Un effet lit sa force avec `Game.rune("nom")`, zéro si la rune n'est pas posée.
 - `COMPAGNONS`, `AMI_KILLS` : huit compagnons, un seul à la fois. Il monte de niveau avec les ennemis vaincus ensemble, ou contre du jade.
