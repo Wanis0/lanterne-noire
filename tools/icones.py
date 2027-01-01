@@ -1,7 +1,7 @@
 """Icônes des pouvoirs ajoutés, des classes et des menus : images des planches d'effets réduites, ou petites grilles posées pixel par pixel.
 Usage : python3 tools/icones.py (après tools/effets.py et tools/interface.py)
 """
-import os, re, sys
+import glob, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from PIL import Image
@@ -83,20 +83,11 @@ MASQUE = "kk............kk|kwk..........kwk|kwwk........kwwk|.kwwk.kkkk.kwwk.|.k
 PATTE = "....kk...kk.....|...kwyk.kwyk....|...kyyk.kyyk.kk.|.kkkyyk.kyykkwyk|kwykkk...kk.kyyk|kyyk..kkkk..kyyk|kyyk.kwyyyk.kkk.|.kkkkwyyyyykk...|..kkwyyyyyyyk...|..kwyyyyyyyyok..|..kyyyyyyyyyok..|..kyyyoooyyook..|..kooookkoooook.|...kkkk..kkkkk.."
 FANION = "...kk...........|..kyyk..........|..kbrkkkkkkkk...|..kbrrrrrrrrrk..|..kbrwwrrrwwrk..|..kbrrwwrwwrk...|..kbrrrwwwrk....|..kbrrwwrwwrk...|..kbrwwrrrwwrk..|..kbddddddddddk.|..kbkkkkkkkkkk..|..kbk...........|..kbk...........|..kbk...........|.kkbkk..........|.knnnk.........."
 PIERRE = "....kkkkkkkk....|..kkllllllllkk..|.klllggggggggsk.|.kllgggggggggsk.|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|.kgggggggggggsk.|.kssggggggggssk.|..kkssssssssdk..|....kkkkkkkk...."
-SIGNES = {
-    "echo": "xxxxxxx|x.....x|x.xxx.x|x.x.x.x|x.x...x|x.xxxxx|x......", "sang": "...x...|..xxx..|..xxx..|.xxxxx.|.x.xxx.|.xx.xx.|..xxx..", "epine": "x..x..x|.x.x.x.|..xxx..|xxxxxxx|..xxx..|.x.x.x.|x..x..x",
-    "meteore": "......x|....xx.|..xxx..|.xxxx..|xx.xx..|x..xx..|xxxx...", "phenix": "x..x..x|xx.x.xx|xxxxxxx|.xxxxx.|..xxx..|.xx.xx.|.x...x.", "hate": "x..x...|xx.xx..|.xx.xx.|..xx.xx|.xx.xx.|xx.xx..|x..x...",
-    "moisson": "..xxx..|.x...x.|x.xxx.x|x.x.x.x|x.xxx.x|.x...x.|..xxx..", "geant": "x.....x|xx...xx|.xxxxx.|.x.x.x.|.xxxxx.|..x.x..|..x.x..", "orage": "....xx.|...xx..|..xx...|.xxxxx.|...xx..|..xx...|.xx....",
-    "miroir": "...x...|..x.x..|.x..xx.|x..xxxx|.x..xx.|..x.x..|...x...", "fracas": "xxxxxxx|...x...|..xx...|...xx..|..x.x..|.x...x.|x.....x", "aube": "...x...|x..x..x|.x...x.|..xxx..|.xxxxx.|.......|xxxxxxx"}
 
 
-def rune(k, coul, c=17):
-    """Pierre gravée : le signe brille dans la couleur de la rune."""
-    a = grille(PIERRE, dict(l="a8aabf", g="6d6f88", s="484a62", d="34364a")); r = np.array(hx(coul), float)
-    for y, l in enumerate(SIGNES[k].split("|")):
-        for x, q in enumerate(l):
-            if q == "x": a[y + 4, x + 4, :3] = np.clip(r * .55 + 115, 0, 255) if y < 3 else r; a[y + 5, x + 4] = a[y + 5, x + 4] if y < 6 and SIGNES[k].split("|")[y + 1][x] == "x" else (*hx("2a2c40"), 255)
-    return pose(a, c)
+def natif(f, c):
+    """Dessin natif 32x32 (Solstice), un pixel par unité, centré dans un carré de c."""
+    a = np.array(Image.open(f).convert("RGBA")); a[a[..., 3] < 128] = 0; ys, xs = np.nonzero(a[..., 3]); a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]; return pose(a, c, False)
 
 
 def tout():
@@ -105,7 +96,7 @@ def tout():
     pouvoir("blizzard", "givre", pose(flocon(), 17)); pouvoir("vague", "givre", g(VAGUE, w="ffffff", c="62c8f4", m="2c7ad8", d="1c4a9c"))
     pouvoir("boule", "foudre", r("boule", 11, (.1, 0, .9, .7))); pouvoir("orage", "foudre", pose(grille(NUAGE, dict(l="7a86b8", w="dfe6ff", m="4a5688", d="2c3460", y="ffd23a")), 17))
     pouvoir("soleil", "astre", pose(soleil(), 17)); pouvoir("etoiles", "astre", g(ETOILE, o="d48e18", y="ffc83c", w="fff4bc"))
-    pouvoir("faux", "acier", g(FAUX, w="ffffff", c="8ab4ff", b="a8784a", n="6a4428")); a, b = (np.asarray(Image.open(f"assets/ui/obj_arme_{i}.png").convert("RGBA")) for i in (2, 2)); d = np.where(b[:, ::-1, 3:] > 0, b[:, ::-1], a)[3:37, 3:37]; pouvoir("dagues", "acier", d)
+    pouvoir("faux", "acier", g(FAUX, w="ffffff", c="8ab4ff", b="a8784a", n="6a4428")); a = b = I.icone(I.trapu(D("arme_2"), .62, False), 40); d = np.where(b[:, ::-1, 3:] > 0, b[:, ::-1], a)[3:37, 3:37]; pouvoir("dagues", "acier", d)
     pouvoir("feuilles", "bois", g(FEUILLE, g="4ca848", l="c0ec84", d="1e5a28", b="7a4410")); pouvoir("ronces", "bois", g(RONCES, l="b0e878", g="4ca848", d="1e5a28")); pouvoir("lotus", "bois", g(LOTUS, w="ffe0ee", p="f088b4", y="ffde5e", g="4ca848", l="a4e070", d="1e5a28"))
     pouvoir("mains", "ombre", r("mains", 5)); pouvoir("cranes", "ombre", g(CRANE, w="e4fff0", b="7ab8a4", g="45ffc0"))
     # classes : une pastille par famille
@@ -120,11 +111,12 @@ def tout():
     # coffre, runes, voyages, colosse, défis
     c = dict(b="9a5a2c", l="b87a40", n="6a3a1c", y="f5b92c", w="fff4bc", o="5a2f18", d="3a1e12"); f, o = grille(COFFRE, c), grille(COFFRE_O, c); h = o.shape[0]; w = f.shape[1]
     a = np.zeros((h, w * 2, 4), np.uint8); a[h - f.shape[0]:, :w] = f; a[:, w:] = o; Image.fromarray(a).save("assets/fx/coffre.png"); I.save(pose(f, 22), "coffre"); I.save(pose(o, 22), "coffre_g")
-    for m in re.finditer(r'"(\w+)": \{"name": "[^"]+", "desc": "[^"]+", "v": [^}]*Color\("(\w+)"\)', open("scripts/data.gd").read()): I.save(rune(m[1], m[2]), "rune_" + m[1])
-    I.save(rune("echo", "c86aff"), "rune"); I.save(np.asarray(Image.fromarray(rune("echo", "c86aff", 18)).resize((40, 40), 0)), "rune_g"); I.save(grille(PIERRE, dict(l="d8b0ff", g="9a5ad8", s="6a34a4", d="4a2478"))[1:15, 1:15], "rune_p")
+    for f in sorted(glob.glob(I.C.GEN + "obj_*.png")): I.save(natif(f, 40), os.path.basename(f)[:-4])
+    for f in sorted(glob.glob(I.C.GEN + "rune_*.png")): I.save(natif(f, 34), os.path.basename(f)[:-4])
+    e = I.C.GEN + "rune_echo.png"; I.save(natif(e, 34), "rune"); I.save(natif(e, 40), "rune_g"); I.save(grille(PIERRE, dict(l="d8b0ff", g="9a5ad8", s="6a34a4", d="4a2478"))[1:15, 1:15], "rune_p")
     t = np.asarray(Image.open("assets/ui/obj_arme_2.png").convert("RGBA")); I.save(I.icone(t, 14), "objet_p"); I.save(t, "objet_g"); I.save(t, "objet")
     I.save(pose(grille(BOUSSOLE, dict(y="f5b92c", o="9a5a0e", p="f2e4c4", r="e0402c", b="3a6ad0")), 16), "ic_expeditions"); I.save(pose(grille(MASQUE, dict(w="f2e4c4", b="b09a78", r="c0302c", d="7a1820", y="ffde5e")), 16), "ic_colosse")
-    I.save(pose(grille(FANION, dict(y="ffde5e", b="a8784a", r="c0302c", w="fff4d8", d="7a1820", n="6a4428")), 16), "ic_defis"); I.save(rune("orage", "ffe14a", 16), "ic_runes")
+    I.save(pose(grille(FANION, dict(y="ffde5e", b="a8784a", r="c0302c", w="fff4d8", d="7a1820", n="6a4428")), 16), "ic_defis"); I.save(natif(I.C.GEN + "rune_orage.png", 32), "ic_runes")
     I.save(pose(grille(PATTE, dict(y="f2b26a", w="ffe6c0", o="b8702c")), 16), "ic_compagnons"); I.save(grille("..kk.kk...|.kwykwyk..|.kyykyykkk|kkkkkkkkyk|kykkwykkyk|kykwyyyokk|.kkyyyyok.|..kyooyok.|..kkkkkkk.", dict(y="f2b26a", w="ffe6c0", o="b8702c")), "ami_p")
 
 

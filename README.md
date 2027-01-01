@@ -57,13 +57,14 @@ L'interface est dessinée dans une petite image (390 unités de large en portrai
 
 ## Dessins
 
-- `art/generes/` : dessins créés avec le modèle Anima et un LoRA pixel art, ramenés à leurs vrais pixels par `tools/generation.py` : héros, armes tenues, monstres, boss, équipement, premiers pouvoirs, menus.
+- `art/generes/` : dessins créés avec le modèle Anima et un LoRA pixel art, ramenés à leurs vrais pixels par `tools/generation.py` : héros, armes tenues, monstres, boss, premiers pouvoirs, menus, et l'ancien équipement (`arme_`, `habit_`, `pendentif_`).
 - `tools/chibi.py` réduit chaque dessin à une trentaine de pixels (grosse tête, corps court), l'anime à cette taille, puis ajoute un contour. Les gardiens géants ont leurs planches (`_g`). Après un changement, reporter `origin` et `geant`, affichés par l'outil, dans `scripts/data.gd`.
 - `tools/heros.py` anime les personnages jouables en pixels fins, avec les trois armes, à partir d'un dessin complet `art/generes/perso_<nom>.png` (128x128, profil droit, bras avant tendu). Une pose différente de celle du voyageur se décrit dans la table `R` : pieds, cou, contour du bras avant, épaule, main, parties qui flottent.
 - Ajouter un personnage : `--image nom image.png`, une ligne dans `R`, une dans `SKINS` (`scripts/data.gd`), puis `python3 tools/heros.py nom`.
 - Le héros est posé par `scripts/main.gd` au-dessus du combat : un pixel de son dessin vaut une unité.
 - Décor, effets et monstres chibi : un pixel dessiné vaut deux unités (`Actor.PX`). Héros et monstres d'origine : une unité ; les gardiens et les rois sont doublés.
 - Monstres : planches `fin_*`, les dessins d'origine sans réduction ; le combat est dessiné à un pixel par unité. Le réglage « Monstres chibi » (`options.chibi`) remet les gros pixels. Pieds et hauteurs dans `scripts/fins.gd`.
+- Équipement et runes : dessins natifs 32x32 `art/generes/obj_*.png` et `rune_*.png`, faits avec Solstice 62M et posés tels quels par `tools/icones.py`.
 - Compagnons : dessins natifs 32x32 `art/generes/ami_<nom>.png`, faits avec Solstice 62M. `tools/compagnons.py` en déplace les pattes, les ailes et les queues pour obtenir les planches ; `scripts/ami.gd` les fait suivre et attaquer. Pour en ajouter un : le dessin (fond transparent, profil droit), une ligne dans `R`, une dans `COMPAGNONS` (`scripts/data.gd`) et son attaque dans `scripts/ami.gd`.
 - `tools/interface.py` tire les icônes des mêmes dessins, avec les mêmes gros pixels.
 - `tools/effets.py` rend les planches d'effets de pixelfx et écrit leurs points d'appui dans `scripts/planches.gd`.
@@ -74,7 +75,7 @@ L'interface est dessinée dans une petite image (390 unités de large en portrai
 
 ## Crédits
 
-Personnages, équipement et icônes générés avec Anima à partir de descriptions originales, puis réduits, retouchés et animés pour ce jeu. Compagnons générés avec [Solstice 62M](https://github.com/thalismind/solstice-62m) de Thalis AI (Apache 2.0), puis animés pour ce jeu. Décors et interface dessinés pour ce jeu. Une partie des effets et les capitales des polices viennent de [pixelfx](https://github.com/patch-gg/pixelfx), de Patch et Hugo Duprez (MIT, voir `LICENCES.md`).
+Personnages, monstres et autres icônes générés avec Anima à partir de descriptions originales, puis réduits, retouchés et animés pour ce jeu. Compagnons, équipement et runes générés avec [Solstice 62M](https://github.com/thalismind/solstice-62m) de Thalis AI (Apache 2.0), puis retouchés et animés pour ce jeu. Décors et interface dessinés pour ce jeu. Une partie des effets et les capitales des polices viennent de [pixelfx](https://github.com/patch-gg/pixelfx), de Patch et Hugo Duprez (MIT, voir `LICENCES.md`).
 
 ## Pouvoirs et progression
 

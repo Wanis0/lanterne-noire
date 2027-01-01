@@ -218,7 +218,7 @@ def generes():
 
 if __name__ == "__main__":
     for f in glob.glob(OUT + "*.png"):
-        if "portrait_" not in f: os.remove(f)
+        if "portrait_" not in f and "ami_" not in f: os.remove(f)
     plaques(); anneaux(); divers(); icones(); generes()
     ruban("ruban_rouge", ("2a080c", "4a0c16", "8c1c22", "d8402c", "ff9a74", "ffde5e"), 34); ruban("ruban_or", ("2a1405", "5c3008", "b0681a", "f0a828", "ffe88a", "fff4bc")); ruban("ruban_nuit", ("0d0a14", "1a1428", "2f2648", "463b66", "9a8cc4", "f5b92c"))
     for f in glob.glob(OUT + "portrait_*.png"):

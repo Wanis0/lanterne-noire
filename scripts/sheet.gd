@@ -474,11 +474,13 @@ func _equipement() -> void:
 		var b := Style.touch(Vector2(54, 66), func() -> void:
 			pick = r
 			rebuild())
-		b.add_child(Style.item("obj_" + k, r, 54, not own))
+		var it := Style.item("obj_" + k, r, 46, not own)
+		it.position = Vector2(4, 6)
+		b.add_child(it)
 		b.draw.connect(func() -> void:
 			if pick == r:
-				b.draw_rect(Rect2(-1.5, -1.5, 57, 57), Color("fff4bc"), false, 1.0)
-				b.draw_rect(Rect2(-2.5, -2.5, 59, 59), Color("f5b92c"), false, 1.0)
+				b.draw_rect(Rect2(2.5, 4.5, 49, 49), Color("fff4bc"), false, 1.0)
+				b.draw_rect(Rect2(1.5, 3.5, 51, 51), Color("f5b92c"), false, 1.0)
 			Style.write(b, Vector2(0, 66), "Porté" if Game.worn[slot] == r else ("Niv. %d" % Game.gear[k].l if own else "-"), "texte", Style.OCRE if Game.worn[slot] == r else Style.GRIS, HORIZONTAL_ALIGNMENT_CENTER, 54.0))
 		grid.add_child(b)
 	_add(grid)
@@ -1120,7 +1122,7 @@ func _roll(kind: String, n: int) -> void:
 			won.queue_free()
 			won = null)
 	var cols := 5 if not ui.landscape else 10
-	var s := 62.0
+	var s := 48.0 if kind == "gear" else 62.0      # les objets sont dessinés plus petits que les pouvoirs
 	var rows := ceili(float(n) / cols)
 	var o := Vector2((ui.size.x - cols * (s + 8) + 8) / 2, (ui.size.y - rows * (s + 8)) / 2).round()
 	var t := Style.label("Invocation", "geant_or")
