@@ -74,7 +74,7 @@ var land := {}                       ## chapitre dont on voit le paysage
 
 
 func _ready() -> void:
-	for f: String in ["arc", "lame", "touffe", "glow", "spark", "piece", "circle", "circle_p", "talisman", "glyph_feu", "glyph_eau", "glyph_foudre", "glyph_ombre", "glyph_lune", "glyph_lames", "glyph_bois", "arc_b", "lame_b", "coffre"]:
+	for f: String in ["arc", "lame", "touffe", "glow", "spark", "piece", "circle", "circle_p", "talisman", "glyph_feu", "glyph_eau", "glyph_foudre", "glyph_ombre", "glyph_lune", "glyph_lames", "glyph_bois", "arc_b", "lame_b", "coffre", "enclume"]:
 		tex[f] = load("res://assets/fx/%s.png" % f)
 	for f: String in Planches.T:
 		tex[f] = load("res://assets/fx/%s.png" % f)
@@ -607,20 +607,35 @@ func _strike(target: Actor) -> void:
 	var w: Dictionary = Data.WEAPONS[Game.weapon]
 	var spin: bool = w.spin or combo == 0
 	var side := hero.facing * (-1.0 if spin and combo == 1 else 1.0)
-	var c := _sheet("tour" if spin and not w.spin and Game.weapon == "jian" else "coup_" + Game.weapon, hero.position + (Vector2.ZERO if spin else Vector2(0, dir.y * 14.0)), 30.0)
+	var c := _sheet("tour" if spin and Game.weapon == "jian" else w.get("fx", "coup_" + Game.weapon), hero.position + (Vector2.ZERO if spin else Vector2(0, dir.y * 14.0)), 30.0)
 	c.flip_h = side < 0.0
+	if w.has("ligne"):                       # la lance pointe vers sa cible
+		c.flip_h = dir.x < 0.0
+		c.pivot.y = 19.0                      # tourne autour de la main, pas des pieds
+		c.position = hero.position + Vector2(0, -32)
+		c.rotation = dir.angle() if dir.x >= 0.0 else wrapf(dir.angle() - PI, -PI, PI)
+		spin = false
 	Son.joue("coup_" + Game.weapon)
 	for e in alive():
 		var d := e.position - hero.position
 		var r: float = w.reach + (24.0 if spin else 19.0) + maxf(0.0, e.shadow * e.size - 20.0) * 0.7
-		if d.length() < r and (spin or d.normalized().dot(dir) > 0.1):
-			hurt(e, w.power * (1.6 if combo == 0 else 1.0), Color.WHITE, dir * (70.0 if spin else 45.0))
+		var touche := d.length() < r and (spin or d.normalized().dot(dir) > 0.1)
+		if w.has("ligne") and not touche:
+			touche = d.dot(dir) > 0.0 and d.dot(dir) < w.ligne and absf(d.dot(dir.orthogonal())) < 20.0 + e.shadow * e.size * 0.4
+		if touche:
+			var recul: Vector2 = -d.limit_length(55.0) if w.has("tire") else (d.normalized() if w.has("recul") else dir) * (70.0 if spin else 45.0) * w.get("recul", 1.0)
+			hurt(e, w.power * (1.6 if combo == 0 else 1.0), Color.WHITE, recul)
 	_tuft(hero.position + dir * 16.0, 3)
 	strikes += 1
 	if Game.rune("meteore") > 0.0 and strikes % 12 == 0:
 		_meteor(_targets(1)[0], {"power": Game.rune("meteore")})
 	if combo == 0:
 		shake = maxf(shake, 2.0 * w.size)
+		if w.has("choc"):
+			_sheet("seisme", hero.position + dir * 30.0, 26.0, 0.5)
+			_area(hero.position + dir * 30.0, 84.0, w.choc, Color("7af0f0"), 40.0)
+		if w.has("onde"):
+			_moon(dir, w.onde, 0.34, "arc_b", Color("c8d4ff"), false)
 		if Game.rune("fracas") > 0.0:
 			_sheet("seisme", hero.position, 26.0, 0.5)
 			_area(hero.position, 96.0, Game.rune("fracas"), Color("e0b080"), 50.0)
@@ -751,8 +766,9 @@ func _release(id: String, again := false) -> void:
 
 
 ## Croissant de lumière qui file et tranche tout sur son passage.
-func _moon(d: Vector2, power: float, k: float, t := "arc", tint := Color.WHITE) -> void:
-	Son.joue("lune")
+func _moon(d: Vector2, power: float, k: float, t := "arc", tint := Color.WHITE, fort := true) -> void:
+	if fort:
+		Son.joue("lune")
 	var m := Fx.Sheet.new()
 	m.texture = tex[t]
 	m.modulate = tint
@@ -766,7 +782,8 @@ func _moon(d: Vector2, power: float, k: float, t := "arc", tint := Color.WHITE) 
 	over.add_child(m)
 	m.create_tween().tween_property(m, "scale", Vector2(1.2, 1.65) * k * PX, 0.7)
 	m.create_tween().tween_property(m, "modulate:a", 0.0, 0.25).set_delay(0.5)
-	shake = maxf(shake, 5.0)
+	if fort:
+		shake = maxf(shake, 5.0)
 	var hit := {}
 	for i in 10:
 		after(i * 0.07, func() -> void:

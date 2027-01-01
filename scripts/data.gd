@@ -109,6 +109,12 @@ const SIGNATURES := {
 	"oni": {"name": "Massue de l'enfer", "desc": "Trois séismes, puis la rage : frappe deux fois plus vite.", "force": 0.54, "color": Color("ff3a2a")},
 	"selene": {"name": "Éclipse", "desc": "La lune noire attire tout, puis se rouvre.", "force": 0.86, "color": Color("d08aff")},
 	"long": {"name": "Souffle du dragon", "desc": "Un torrent de feu balaie tout le cercle.", "force": 0.53, "color": Color("ff8a2a")},
+	"moine": {"name": "Cent huit perles", "desc": "Deux cercles de perles tournent et broient la mêlée.", "force": 0.16, "color": Color("ffb03c")},
+	"archere": {"name": "Volée du couchant", "desc": "Trois volées de flèches percent tout, puis une dernière tout autour.", "force": 0.4, "color": Color("a4e07a")},
+	"flamme": {"name": "Danse du brasier", "desc": "Quatre tornades de feu s'écartent en tournant.", "force": 0.6, "color": Color("ff5a3a")},
+	"samourai": {"name": "Cinq traversées", "desc": "Cinq charges éclair. Tout ce qui est sur la ligne est tranché.", "force": 0.65, "color": Color("ffd75a")},
+	"opera": {"name": "Cinq visages", "desc": "Feu, givre, foudre, ombre, puis le visage blanc qui soigne.", "force": 0.7, "color": Color("ff5a6a")},
+	"forgeron": {"name": "Enclume du ciel", "desc": "Une enclume tombe et sonne trois fois. Attaque x1,5.", "force": 0.42, "color": Color("ff9a3a")},
 }
 
 ## Arbre de talents : un point par niveau de personnage. Chaque branche se descend ; la dernière case n'a pas de fin.
@@ -145,11 +151,18 @@ const PERKS := {
 	"elan": {"name": "Élan", "desc": "Départ 5 étapes plus loin", "icon": "pt_avancer", "mul": 5.0, "cost": 3, "step": 2, "max": 0},
 }
 
-## Trois héros, un par arme. speed et power se compensent ; spin : frappe tout autour à chaque coup.
+## Une arme, une façon de frapper. speed et power se compensent ; spin : frappe tout autour à chaque coup.
+## ligne : portée d'un coup qui transperce ; tire : ramène l'ennemi ; choc : dégâts au sol au 3e coup ; onde : croissant lancé au 3e coup.
+## fx : planche du coup, « coup_<arme> » sinon ; recul : force qui repousse.
 const WEAPONS := {
 	"jian": {"name": "Épéiste", "desc": "Épée droite : rapide et équilibrée.", "power": 1.0, "speed": 1.0, "reach": 40.0, "size": 1.0, "spin": false},
 	"baton": {"name": "Moine", "desc": "Bâton : chaque coup frappe tout autour.", "power": 0.72, "speed": 1.2, "reach": 41.0, "size": 1.0, "spin": true},
 	"guandao": {"name": "Guerrier", "desc": "Hallebarde : lente, large et puissante.", "power": 1.75, "speed": 0.62, "reach": 52.0, "size": 1.25, "spin": false},
+	"lance": {"name": "Lancier", "desc": "Lance : frappe de loin et transperce toute une file.", "power": 1.15, "speed": 0.95, "reach": 72.0, "size": 1.0, "spin": false, "ligne": 150.0},
+	"hache": {"name": "Ravageur", "desc": "Hache runique : très lente, énorme. Le 3e coup fend le sol.", "power": 2.2, "speed": 0.46, "reach": 46.0, "size": 2.0, "spin": false, "choc": 1.5},
+	"eventail": {"name": "Danseur", "desc": "Éventail de fer : très rapide, touche autour et repousse.", "power": 0.52, "speed": 1.65, "reach": 41.0, "size": 0.7, "spin": true, "recul": 1.7},
+	"croissant": {"name": "Faucheur", "desc": "Croissant de lune : accroche les ennemis et les ramène.", "power": 1.1, "speed": 0.92, "reach": 50.0, "size": 1.0, "spin": false, "tire": true, "fx": "faux"},
+	"sabre": {"name": "Sabreur", "desc": "Sabre à garde de lune : le 3e coup lance un croissant.", "power": 0.85, "speed": 1.08, "reach": 42.0, "size": 1.0, "spin": false, "onde": 1.1},
 }
 
 ## origin : position des pieds dans l'image ; h : hauteur ; reach : distance d'attaque ; geant : pieds dans la grande planche.
@@ -277,6 +290,12 @@ const SKINS := {
 	"oni": {"name": "Oni rouge", "boost": {"atk": 1.40}, "need": ["rank", 8]},
 	"selene": {"name": "Prêtresse de la lune", "boost": {"tech": 1.50}, "need": ["jade", 6000]},
 	"long": {"name": "Roi-dragon", "boost": {"atk": 1.50, "hp": 1.50, "or": 1.0}, "need": ["stage", 201]},
+	"moine": {"name": "Moine aux perles", "boost": {"hp": 0.40, "rec": 0.01}, "need": ["coffre", 10]},
+	"archere": {"name": "Archère des bois", "boost": {"crit": 0.08, "spd": 0.10}, "need": ["elite", 30]},
+	"flamme": {"name": "Mage de flamme", "boost": {"tech": 0.50, "cd": 0.05}, "need": ["floor", 15]},
+	"samourai": {"name": "Samouraï à la lune d'or", "boost": {"atk": 0.60, "critp": 0.50}, "need": ["elite", 100]},
+	"opera": {"name": "Masque d'opéra", "boost": {"sign": 1.00, "or": 0.50}, "need": ["floor", 40]},
+	"forgeron": {"name": "Forgeron", "boost": {"atk": 0.70, "boss": 0.50}, "need": ["coffre", 80]},
 }
 const SKIN_MAX := 30
 const BOOSTS := {"atk": "Attaque", "hp": "Vie", "or": "Or", "xp": "Expérience", "spd": "Vitesse d'attaque", "crit": "Chance de critique", "critp": "Dégâts critiques", "tech": "Dégâts des pouvoirs", "cd": "Recharge des pouvoirs", "sign": "Pouvoir propre", "rec": "Récupération", "boss": "Dégâts aux gardiens"}
@@ -380,7 +399,7 @@ const FEATS := {
 	"colosse": {"text": "Briser %s barres du colosse en un combat", "goals": [3, 6, 10, 20, 40], "icon": "ic_colosse"},
 	"defi": {"text": "Réussir %s défis", "goals": [1, 3, 5, 10, 25], "icon": "ic_defis"},
 	"spell": {"text": "Connaître %s pouvoirs", "goals": [6, 10, 15, 21], "icon": "tome", "fin": true},
-	"skin": {"text": "Posséder %s personnages", "goals": [3, 6, 10, 15, 21], "icon": "ic_heros", "fin": true},
+	"skin": {"text": "Posséder %s personnages", "goals": [3, 6, 10, 15, 21, 27], "icon": "ic_heros", "fin": true},
 	"ami": {"text": "Adopter %s compagnons", "goals": [1, 3, 5, 8], "icon": "ic_compagnons", "fin": true},
 }
 const FEAT_JADE := 50

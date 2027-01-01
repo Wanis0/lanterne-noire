@@ -46,4 +46,12 @@ const T := {
 	"bouclier": {"n": 18, "c": 18, "r": 1, "o": Vector2(31, 55)},
 	"temps": {"n": 26, "c": 13, "r": 2, "o": Vector2(76, 96)},
 	"fleurs": {"n": 20, "c": 11, "r": 2, "o": Vector2(88, 56)},
+	"coup_lance": {"n": 15, "c": 14, "r": 2, "o": Vector2(8, 38)},
+	"coup_hache": {"n": 15, "c": 13, "r": 2, "o": Vector2(46, 75)},
+	"coup_eventail": {"n": 16, "c": 11, "r": 2, "o": Vector2(78, 65)},
+	"coup_sabre": {"n": 18, "c": 18, "r": 1, "o": Vector2(-8, 82)},
+	"croix": {"n": 18, "c": 18, "r": 1, "o": Vector2(-8, 82)},
+	"marteau": {"n": 16, "c": 14, "r": 2, "o": Vector2(52, 56)},
+	"fleche": {"n": 9, "c": 9, "r": 1, "o": Vector2(88, 6)},
+	"perle": {"n": 18, "c": 18, "r": 1, "o": Vector2(33, 89)},
 }

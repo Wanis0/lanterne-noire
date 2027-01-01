@@ -4,6 +4,7 @@ extends Node
 ## Pour chaque bruit : volume en décibels, millisecondes de jeu minimales entre deux, variation de hauteur.
 const BRUITS := {
 	"coup_jian": [-15, 60, 0.08], "coup_baton": [-13, 60, 0.08], "coup_guandao": [-12, 60, 0.06],
+	"coup_lance": [-14, 60, 0.07], "coup_hache": [-11, 60, 0.05], "coup_eventail": [-15, 60, 0.08], "coup_croissant": [-14, 60, 0.07], "coup_sabre": [-14, 60, 0.08],
 	"impact": [-14, 70, 0.12], "critique": [-11, 90, 0.08], "mort": [-14, 80, 0.12], "piece": [-23, 70, 0.04],
 	"griffe": [-13, 90, 0.08], "chute": [-7, 500, 0.0], "retour": [-12, 500, 0.0],
 	"incantation": [-17, 200, 0.0], "feu": [-13, 100, 0.12], "foudre": [-13, 90, 0.1], "lune": [-13, 120, 0.05],

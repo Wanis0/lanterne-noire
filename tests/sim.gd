@@ -532,6 +532,15 @@ func _rules_new() -> void:
 	for id: String in Data.SPELLS:
 		cl[Data.SPELLS[id].cl] = cl.get(Data.SPELLS[id].cl, 0) + 1
 	check(Data.SPELLS.size() == 21 and cl.size() == 7 and cl.values().all(func(n: int) -> bool: return n == 3), "21 pouvoirs, trois par classe")
+	var manque := []
+	for w: String in Data.WEAPONS:
+		for id: String in Data.SKINS:
+			for a_: String in Battle.HERO_ANIMS:
+				if not ResourceLoader.exists("res://assets/sprites/hero_%s%s_%s.png" % [w, "" if id == "voyage" else "_" + id, a_]):
+					manque.append([w, id, a_])
+		if not (Planches.T.has(Data.WEAPONS[w].get("fx", "coup_" + w)) and Son.BRUITS.has("coup_" + w) and ResourceLoader.exists("res://assets/ui/arme_%s.png" % w)):
+			manque.append(w)
+	check(manque.is_empty() and Data.WEAPONS.size() == 8 and Data.SKINS.size() == 27, "chaque personnage a ses gestes avec chaque arme %s" % [manque.slice(0, 5)])
 	check(Data.SIGNATURES.keys() == Data.SKINS.keys(), "un pouvoir propre par personnage")
 	check(not Game.equip_spell("soleil", 0) and Game.loadout[0] == "feu", "pouvoir verrouillé refusé")
 	Game.peak = 100
@@ -609,7 +618,7 @@ func _rules_new() -> void:
 	check(Game.claim_feat("kill") == 50 and Game.claim_feat("kill") == 100 and Game.claim_feat("kill") == 0, "succès : deux paliers, puis attente")
 	Game.feats.kill = 6
 	check(Game.feat_goal("kill") == 200000, "succès sans fin : le dernier palier double")
-	Game.feats.skin = 5
+	Game.feats.skin = 6
 	check(Game.feat_goal("skin") == 0 and not Game.feat_ready("skin"), "succès fini")
 	# sauvegarde des nouveautés
 	var had := FileAccess.get_file_as_string(Game.SAVE) if FileAccess.file_exists(Game.SAVE) else ""

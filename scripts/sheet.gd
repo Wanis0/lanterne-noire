@@ -7,17 +7,20 @@ const HEAD := 36.0
 const TITLES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équiper", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "compagnons": "Amis", "presence": "Présence", "carte": "Carte", "reglages": "Réglages", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis", "profil": "Mon profil", "absence": "Pendant ton absence"}
 
 var ui: Ui
+const HAUTES := ["techniques", "runes", "expeditions", "profil", "tenues", "heros"]     ## écrans qui prennent plus de place
 var current := ""
 var body := VBoxContainer.new()
 var scroll := ScrollContainer.new()
 var tabs := Style.row(3)
 var extra := Style.row(5)            ## onglets du bas
+var fixe := Style.column(0)          ## fiche qui reste en vue au-dessus du défilement
 var hint: Control                    ## bouton que montre la flèche du guide
 var live: Array[Callable] = []       ## mises à jour sans reconstruire
 var buy_n := 1
 var slot := "arme"
 var pick := 0
 var look := ""                       ## tenue regardée
+var blade := ""                      ## arme regardée
 var friend := ""                     ## compagnon regardé
 var won: Control
 var place := 0                       ## case de pouvoir choisie
@@ -54,6 +57,7 @@ func _ready() -> void:
 	scroll.size_flags_vertical = SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	v.add_child(fixe)
 	v.add_child(scroll)
 	body.size_flags_horizontal = SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 5)
@@ -90,13 +94,18 @@ func close() -> void:
 	ui.sheet_moved()
 
 
+## Hauteur de tout le contenu.
+func _haut() -> float:
+	return body.get_combined_minimum_size().y + (98.0 if extra.visible else 58.0) + (fixe.get_combined_minimum_size().y + 8.0 if fixe.visible else 0.0)
+
+
 func layout(s: Vector2) -> Rect2:
 	var t := ui.banner.position.y + 70.0
 	if ui.landscape:
-		size = Vector2(384, clampf(body.get_combined_minimum_size().y + (98.0 if extra.visible else 58.0), 180.0, s.y - 24))
+		size = Vector2(384, clampf(_haut(), 180.0, s.y - 24))
 		position = Vector2(s.x - ui.inset.size.x - 396, 12)
 		return Rect2(0, 30, s.x - (396 if current != "" else 0), s.y - 90)
-	var h := clampf(body.get_combined_minimum_size().y + (98.0 if extra.visible else 58.0), 150.0, minf(440.0 if current in ["techniques", "runes", "expeditions", "profil"] else 384.0, s.y * (0.54 if current in ["techniques", "runes", "expeditions", "profil"] else 0.47)))
+	var h := clampf(_haut(), 150.0, minf(440.0 if current in HAUTES else 384.0, s.y * (0.54 if current in HAUTES else 0.47)))
 	size = Vector2(s.x - 8, h)
 	position = Vector2(4, ui.nav.position.y - h - 2)
 	return Rect2(0, t, s.x, position.y - t) if current != "" else Rect2(0, 0, s.x, s.y - 60.0)
@@ -110,7 +119,7 @@ func refresh() -> void:
 
 func rebuild() -> void:
 	live.clear()
-	for c in body.get_children() + extra.get_children() + tabs.get_children():
+	for c in body.get_children() + fixe.get_children() + extra.get_children() + tabs.get_children():
 		c.get_parent().remove_child(c)
 		c.queue_free()
 	hint = null
@@ -131,6 +140,7 @@ func rebuild() -> void:
 		tabs.add_child(b)
 	call("_" + current)
 	extra.visible = extra.get_child_count() > 0
+	fixe.visible = fixe.get_child_count() > 0
 	refresh()
 	# la hauteur des textes n'est connue qu'une fois la mise en page faite
 	await get_tree().process_frame
@@ -1163,26 +1173,76 @@ func _roll(kind: String, n: int) -> void:
 
 
 # ---------------------------------------------------------------- héros, présence, carte, réglages, absence
+## Les armes en grille, puis celle qu'on regarde : le héros qui frappe, ses forces.
 func _heros() -> void:
+	if blade == "":
+		blade = Game.weapon
+	var g := GridContainer.new()
+	g.columns = 8 if ui.landscape else 4
+	g.size_flags_horizontal = SIZE_SHRINK_CENTER
+	g.add_theme_constant_override("h_separation", 2 if ui.landscape else 14)
 	for id: String in Data.WEAPONS:
-		var w: Dictionary = Data.WEAPONS[id]
-		var r := Style.row(9)
-		r.add_child(Style.tile("portrait_" + id + ("" if Game.skin == "voyage" else "_" + Game.skin), 46))
-		var c := Style.column(4)
-		c.add_child(Style.label(w.name, "gras", Style.BRUN))
-		c.add_child(_text(w.desc))
-		r.add_child(c)
-		var b := Style.button("Choisi" if id == Game.weapon else "Choisir", func() -> void:
-			Game.equip(id)
-			Son.joue("porter")
+		var b := Style.touch(Vector2(46 if ui.landscape else 64, 64), func() -> void:
+			blade = id
 			rebuild())
-		b.disabled = id == Game.weapon
-		b.custom_minimum_size.x = 82
-		r.add_child(b)
-		_add(Style.card(r, "carte_or" if id == Game.weapon else "carte"))
+		var t := Style.tile("arme_" + id, 46)
+		t.position.x = roundf((b.size.x - 46.0) / 2.0)
+		b.add_child(t)
+		b.draw.connect(func() -> void:
+			if blade == id:
+				b.draw_rect(Rect2(t.position - Vector2(1.5, 1.5), Vector2(49, 49)), Color("f5b92c"), false, 1.0)
+			var on := id == Game.weapon
+			Style.write(b, Vector2(0, 60), "Choisi" if on else Data.WEAPONS[id].name, "texte", Style.OCRE if on else Style.GRIS, HORIZONTAL_ALIGNMENT_CENTER, b.size.x))
+		g.add_child(b)
+	_add(g)
+	var w: Dictionary = Data.WEAPONS[blade]
+	var row := Style.row(8)
+	var show_ := Panel.new()
+	show_.add_theme_stylebox_override("panel", Style.box("case"))
+	show_.custom_minimum_size = Vector2(150, 138)
+	show_.mouse_filter = MOUSE_FILTER_IGNORE
+	show_.clip_contents = true
+	var skin: String = "" if Game.skin == "voyage" else "_" + Game.skin
+	var gestes: Array[Texture2D] = [load("res://assets/sprites/hero_%s%s_idle.png" % [blade, skin]), load("res://assets/sprites/hero_%s%s_attack.png" % [blade, skin])]
+	show_.draw.connect(func() -> void:       # une pause, puis un coup
+		var t := fmod(ui.battle.clock * (1.0 + w.speed) * 0.5, 1.5)
+		var coup := t > 1.0
+		var i := mini(int((t - 1.0) * 12.0), 5) if coup else int(t * 8.0) % 8
+		show_.draw_texture_rect_region(gestes[1 if coup else 0], Rect2(4, 4, 142, 130), Rect2(i * 270 + 40, 72, 142, 130)))
+	show_.set_meta("vif", true)
+	row.add_child(show_)
+	var c := Style.column(3)
+	c.size_flags_horizontal = SIZE_EXPAND_FILL
+	c.add_child(Style.label(w.name, "gras", Style.BRUN))
+	c.add_child(_text(w.desc))
+	for k: Array in [["Force", w.power / 2.2], ["Vitesse", w.speed / 1.65], ["Portée", w.get("ligne", w.reach) / 150.0]]:
+		var l := Style.row(5)
+		var n := _text(k[0])
+		n.custom_minimum_size.x = 46
+		n.size_flags_horizontal = SIZE_FILL
+		l.add_child(n)
+		var j := Control.new()
+		j.custom_minimum_size = Vector2(66, 8)
+		j.size_flags_vertical = SIZE_SHRINK_CENTER
+		j.mouse_filter = MOUSE_FILTER_IGNORE
+		j.draw.connect(func() -> void:        # dix cases, comme les autres jauges du jeu
+			for i in 10:
+				j.draw_rect(Rect2(i * 7, 0, 5, 8), Style.OCRE if i < roundi(k[1] * 10.0) else Color(0, 0, 0, 0.35)))
+		l.add_child(j)
+		c.add_child(l)
+	var a := Style.button("Choisi" if blade == Game.weapon else "Choisir", func() -> void:
+		Game.equip(blade)
+		Son.joue("porter")
+		rebuild())
+	a.disabled = blade == Game.weapon
+	a.custom_minimum_size = Vector2(84, 36)
+	a.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	c.add_child(a)
+	row.add_child(c)
+	_add(Style.card(row))
 
 
-## Les personnages en grille, puis celle qu'on regarde : le héros animé, son effet, sa condition.
+## Le personnage qu'on regarde : animé, son effet, sa condition ; puis tous les personnages en grille.
 func _tenues() -> void:
 	if look == "":
 		look = Game.skin
@@ -1190,9 +1250,10 @@ func _tenues() -> void:
 	g.columns = 8 if ui.landscape else 7
 	g.size_flags_horizontal = SIZE_SHRINK_CENTER
 	g.add_theme_constant_override("h_separation", 2)
+	g.add_theme_constant_override("v_separation", 1)
 	for id: String in Data.SKINS:
 		var own := Game.skins.has(id)
-		var b := Style.touch(Vector2(48 if not ui.landscape else 44, 62), func() -> void:
+		var b := Style.touch(Vector2(48 if not ui.landscape else 44, 60), func() -> void:
 			look = id
 			rebuild())
 		var t := Style.tile("portrait_" + _worn_look(id), 44)
@@ -1204,9 +1265,8 @@ func _tenues() -> void:
 			if look == id:
 				b.draw_rect(Rect2(t.position - Vector2(1.5, 1.5), Vector2(47, 47)), Color("f5b92c"), false, 1.0)
 			var s := "Choisi" if id == Game.skin else "En route" if Game.away(id) else "Niv. %d" % Game.skins[id] if own else "Prêt !" if Game.skin_ready(id) else "-"
-			Style.write(b, Vector2(0, 58), s, "texte", Style.OCRE if id == Game.skin else Style.VERT if s == "Prêt !" else Style.GRIS, HORIZONTAL_ALIGNMENT_CENTER, b.size.x))
+			Style.write(b, Vector2(0, 57), s, "texte", Style.OCRE if id == Game.skin else Style.VERT if s == "Prêt !" else Style.GRIS, HORIZONTAL_ALIGNMENT_CENTER, b.size.x))
 		g.add_child(b)
-	_add(g)
 	var s: Dictionary = Data.SKINS[look]
 	var own := Game.skins.has(look)
 	var row := Style.row(8)
@@ -1260,7 +1320,8 @@ func _tenues() -> void:
 		live.append(func() -> void: u.disabled = full or Game.jade < Game.skin_cost(look))
 		v.add_child(u)
 	c.add_child(v)
-	_add(Style.card(row))
+	fixe.add_child(Style.card(row))
+	_add(g)
 	_add(_text("Le personnage joué donne tout son effet, les autres personnages possédés 20 %."))
 
 

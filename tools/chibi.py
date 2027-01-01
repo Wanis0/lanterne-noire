@@ -227,7 +227,8 @@ def monstre(k, fin=False):
 # ---------- arme et lanterne ----------
 CW, CH, OX, SOL = 92, 76, 36, 66                               # cadre du héros ; pieds en (36, 66)
 # arme : (poignée dans le dessin, angle du dessin, miroir, échelles le long de l'axe devant / derrière, échelle en travers)
-ARMES = {"jian": ((25, 96), -41.3, 1, .20, .20, .27), "baton": ((64, 62), -37.3, 1, .29, .29, .34), "guandao": ((90, 61), 180, -1, .30, .52, .38)}
+ARMES = {"jian": ((25, 96), -41.3, 1, .20, .20, .27), "baton": ((64, 62), -37.3, 1, .29, .29, .34), "guandao": ((90, 61), 180, -1, .30, .52, .38),
+         "lance": ((38, 85), -43.1, 1, .26, .26, .31), "hache": ((31, 86), -45.4, 1, .235, .235, .30), "eventail": ((65, 91), -90, 1, .25, .25, .25), "croissant": ((85, 33), 129.4, 1, .24, .24, .28), "sabre": ((29, 93), -43.2, 1, .205, .205, .27)}
 def arme(img, main, ang, genre, src, k=6, doigts=None):
     """Pose l'arme dessinée sous l'angle voulu, réduite d'un coup depuis le grand dessin. doigts : couleurs du poing, qui repassent devant le manche."""
     (gx, gy), a0, mir, ed, er, es = ARMES[genre]; h, w = img.shape[:2]; f = (np.arange(k) + .5) / k; q, q0 = math.radians(ang), math.radians(a0)
@@ -244,6 +245,10 @@ def tenue(genre):
     a = lit(f"{GEN}tenue_{genre}.png"); y, x = np.mgrid[0:128, 0:128]
     if genre == "guandao": a[(y > 63) & (x < 19) | (y > 66) & (x > 108)] = 0     # sans les pompons
     if genre == "jian": a[(y > 113)] = 0
+    if genre == "lance": a[(y > 92) & (x > 30)] = 0
+    if genre == "eventail": a[(y > 59) & (x < 17)] = 0
+    if genre == "croissant": a[(y > 29) & (x > 90)] = 0
+    if genre == "sabre": a[(y > 88) & (x > 33)] = 0
     m = a[..., 3] > 0; a[m, :3] = np.clip(a[m, :3].astype(float) * 1.12 + 8, 0, 255); return a
 
 

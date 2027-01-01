@@ -44,6 +44,7 @@ func suit(dt: float) -> void:
 			continue
 		if m.o.has("orbite"):                    # tourne autour du héros
 			m.o.angle += dt * m.v
+			m.o.orbite += dt * m.o.get("grandit", 0.0)
 			m.p = b.hero.position + Vector2(cos(m.o.angle), 0.6 * sin(m.o.angle)) * m.o.orbite
 		else:
 			if m.cible == null or not is_instance_valid(m.cible) or m.cible.dead or m.p.distance_to(m.cible.position) < 14.0:
@@ -399,6 +400,135 @@ func signature(id: String, m: float) -> void:
 						var v := e.position - b.hero.position
 						if v.length() < 270.0 and (v.length() < 50.0 or absf(v.normalized().dot(d)) > 0.72):
 							b.hurt(e, 3.0 * m, Color("ffb030"), v.normalized() * 30.0, true))
+		"moine":
+			soigne(0.15)
+			for i in 14:
+				var pres := i < 6
+				errant(o, "perle", 20.0, 4.6, 0.3, 36.0, 1.1 * m, c, 2.8 if pres else -1.9, {"orbite": 62.0 if pres else 128.0, "angle": TAU * (i / 6.0 if pres else (i - 6) / 8.0), "y": 34.0, "s": 0.5, "push": 12.0})
+			b.after(4.3, ondes.bind([120.0, 200.0], 0.2, 2.6 * m, c, 90.0))
+		"archere":
+			b.busy = 1.2
+			for i in 3:
+				b.after(0.1 + i * 0.28, func() -> void:
+					var a := (b._targets(1)[0] - b.hero.position).angle()
+					b.hero.play("attack", 30.0, false, true)
+					for j in 9:
+						fleche(Vector2.from_angle(a + (j - 4) * 0.13), 1.5 * m, c))
+			b.after(1.0, func() -> void:
+				b._pop("circle_p", b.hero.position + Vector2(0, -20), c, 0.3, 1.6, 0.4, 3.0)
+				for j in 24:
+					fleche(Vector2.from_angle(TAU * j / 24.0), 1.7 * m, c))
+		"flamme":
+			Son.joue("vent")
+			Son.joue("feu")
+			for i in 4:
+				errant(o, "tornade", 20.0, 3.6, 0.3, 46.0, 1.5 * m, c, 2.5, {"orbite": 50.0, "angle": TAU * i / 4.0, "grandit": 34.0, "s": 0.5 if i % 2 else 1.0, "push": 10.0})
+			b.after(3.5, func() -> void:
+				for i in 6:
+					frappe(b.hero.position + Vector2(cos(TAU * i / 6.0), 0.7 * sin(TAU * i / 6.0)) * 120.0, "burst_feu", 24.0, 0.05, 62.0, 2.0 * m, c, {"s": 0.5, "son": "feu", "choc": 5.0, "push": 60.0}))
+		"samourai":
+			b.busy = 1.75
+			for i in 5:
+				b.after(0.15 + i * 0.28, traverse.bind(TAU * (0.06 + i * 0.4), 4.6 * m, c))
+			b.after(1.65, func() -> void:
+				b._pop("circle", b.hero.position, c, 0.3, 2.6, 0.5, 2.0)
+				Son.joue("lune"))
+		"opera":
+			for i in 5:
+				b.after(0.1 + i * 0.42, _visage.bind(i, m))
+		"forgeron":
+			b.buff.atk = 8.0
+			var p := b._targets(1)[0].lerp(o, 0.25)
+			var e := Sprite2D.new()
+			e.texture = b.tex.enclume
+			e.scale = Vector2.ONE * Battle.PX
+			e.offset = Vector2(0, -e.texture.get_height() * 0.5 + 6.0)
+			e.position = p + Vector2(0, -330)
+			b.over.add_child(e)
+			var t := e.create_tween()
+			t.tween_property(e, "position", p, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			t.tween_interval(1.5)
+			t.tween_property(e, "modulate:a", 0.0, 0.3)
+			t.tween_callback(e.queue_free)
+			for i in 4:                       # la chute, puis trois coups qui sonnent de plus en plus loin
+				b.after(0.3 + i * 0.42, func() -> void:
+					Son.joue("coup_hache")
+					if i > 0:
+						Son.joue("critique")
+						b._sheet("critique", p + Vector2(0, 6), 30.0)
+					b._pop("glow", p, c, 0.5, 2.4 + i, 0.35)
+					frappe(p, "marteau", 26.0, 0.03, 110.0 + 34.0 * i, 3.4 * m, c, {"son": "seisme", "choc": 8.0, "push": 60.0, "s": 0.5 if i == 1 else 1.0}))
+
+
+## Masque d'opéra : feu, givre, foudre, ombre, puis le visage blanc.
+func _visage(i: int, m: float) -> void:
+	var t: Color = [Color("ff5a2a"), Color("7ad0ff"), Color("ffe14a"), Color("8a4aff"), Color("fff4e0")][i]
+	var p := b.hero.position
+	b._wash(t, 0.45)
+	b._pop("circle_p", p + Vector2(0, -20), t, 0.4, 2.0, 0.4, 4.0)
+	match i:
+		0:
+			for q in b._targets(6):
+				frappe(q, "burst_feu", 24.0, 0.05, 50.0, 1.6 * m, t, {"s": 0.5, "son": "feu"})
+		1:
+			frappe(p, "nova", 26.0, 0.12, 170.0, 2.0 * m, t, {"son": "glace", "gel": 1.0})
+		2:
+			for k in 8:
+				b.after(k * 0.04, func() -> void: _foudroie(b._targets(1)[0], 1.8 * m))
+		3:
+			for q in b._targets(6):
+				frappe(q, "burst_ombre", 24.0, 0.1, 52.0, 1.8 * m, t, {"s": 0.5, "son": "ombre", "y": 16.0})
+		4:
+			soigne(0.25)
+			b._sheet("soleil", p, 24.0)
+			ondes([130.0, 200.0], 0.2, 2.2 * m, t, 110.0)
+
+
+## Une flèche file droit et perce tout ce qu'elle croise.
+func fleche(d: Vector2, power: float, c: Color) -> void:
+	var o := b.hero.position
+	var s := b._sheet("fleche", o + Vector2(0, -24), 24.0)
+	s.loop = true
+	s.life = 0.55
+	s.rotation = d.angle()
+	s.vel = d * 620.0
+	s.create_tween().tween_property(s, "modulate:a", 0.0, 0.12).set_delay(0.42)
+	Son.joue("coup_lance")
+	var vus := {}
+	for i in 9:
+		b.after(i * 0.06, func() -> void:
+			for e in b.alive():
+				if not vus.has(e) and e.position.distance_to(o + d * (16.0 + 36.0 * i)) < 24.0 + e.shadow * e.size * 0.25:
+					vus[e] = true
+					b.hurt(e, power, c, d * 30.0, true))
+
+
+## Charge éclair à travers la mêlée : le héros passe d'un bord à l'autre et tranche toute la ligne.
+func traverse(angle: float, power: float, c: Color) -> void:
+	if b.respawn > 0.0 or b.alive().is_empty():
+		return
+	var d := Vector2(cos(angle), 0.55 * sin(angle)).normalized()
+	var m: Vector2 = b._targets(1)[0]
+	if m.distance_to(b.hero.position) > 320.0:
+		m = b._nearest().position
+	var bout := func(p: Vector2) -> Vector2: return Vector2(p.x, clampf(p.y, Battle.NORTH, Battle.SOUTH))
+	var p0: Vector2 = bout.call(m - d * 125.0)
+	var p1: Vector2 = bout.call(m + d * 125.0)
+	b.hero.facing = 1.0 if d.x >= 0.0 else -1.0
+	b.hero.play("attack", 34.0, false, true)
+	for i in 7:
+		b.hero.position = p0.lerp(p1, i / 6.0)
+		b._ghost()
+	Son.joue("coup_sabre")
+	b.shake = maxf(b.shake, 4.0)
+	var n := 0
+	for e in b.alive():
+		if Geometry2D.get_closest_point_to_segment(e.position, p0, p1).distance_to(e.position) < 40.0 + e.shadow * e.size * 0.3:
+			b.hurt(e, power, c, d * 20.0, true)
+			if n < 6:
+				var s := b._sheet("croix", e.position + Vector2(-96.0 * b.hero.facing, 30.0), 34.0)
+				s.flip_h = b.hero.facing < 0.0
+			n += 1
 
 
 ## Une pièce géante tombe, frappe, et laisse un peu d'or.

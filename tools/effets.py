@@ -69,15 +69,26 @@ PLANCHES = {
     "bouclier": ("holy/divine-shield", range(0, 72, 4), {}),
     "temps": ("arcane/time-stop", range(0, 104, 4), {}),
     "fleurs": ("explosions/firework-burst", range(2, 62, 3), {}),
+    # armes et personnages ajoutés
+    "coup_lance": ("melee/thrust", range(1, 16), {"palette": ["#1c2440", "#34507c", "#6c94c0", "#a8ccec", "#dcf0ff", "#ffffff"]}),
+    "coup_hache": ("melee/heavy-cleave", range(9, 24), {"palette": ["#08242c", "#0c4a58", "#128a98", "#20d0d8", "#8cf4f0", "#ffffff"]}),
+    "coup_eventail": ("melee/spin-slash", range(1, 17), {"palette": ["#4c0a14", "#8c1420", "#d02430", "#f0605c", "#f5c04c", "#fff0c0", "#ffffff"]}),
+    "coup_sabre": ("melee/double-slash", range(2, 20), {"palette": ["#1a1c34", "#3c4070", "#7c84c0", "#b8c0ec", "#e4e8ff", "#ffffff"]}),
+    "croix": ("melee/double-slash", range(2, 20), {"palette": OR}),
+    "marteau": ("melee/hammer-smash", range(8, 40, 2), {"palette": FEU}),
+    "fleche": ("projectiles/arrow", range(0, 18, 2), {}),
+    "perle": ("arcane/arcane-orb", range(0, 72, 4), {"palette": ["#3a1808", "#7a3c10", "#c87018", "#f5a02c", "#ffce5e", "#fff0b8", "#ffffff"]}),
 }
 
 
-def pixelfx():
-    """Coupe chaque planche au plus juste, sans halo, et note le point d'appui dans scripts/planches.gd."""
+def pixelfx(seules=None):
+    """Coupe chaque planche au plus juste, sans halo, et note le point d'appui dans scripts/planches.gd. « seules » : juste ces planches-là."""
     racine = os.environ["PIXELFX"]; tmp = tempfile.mkdtemp(); T = {}
     rendre = lambda n: subprocess.run(["node", "tools/render.mjs", PLANCHES[n][0], "--sheet", "--no-actor", "--fps", "30", "--out", f"{tmp}/{n}", "--opts", json.dumps(PLANCHES[n][2])], cwd=racine, stdout=subprocess.DEVNULL, check=True)
-    with ThreadPoolExecutor(4) as x: list(x.map(rendre, PLANCHES))
+    with ThreadPoolExecutor(4) as x: list(x.map(rendre, seules or PLANCHES))
+    connues = {l.split('"')[1]: l for l in open("scripts/planches.gd") if '": {' in l}
     for n, (e, fr, _) in PLANCHES.items():
+        if seules and n not in seules: continue
         b = f"{tmp}/{n}/{e}/{e.split('/')[1]}"; m = json.load(open(b + ".json"))["meta"]["pixelfx"]; s = np.asarray(Image.open(b + ".png").convert("RGBA")).copy()
         (w, h), c, (px, py) = m["frameSize"], m["columns"], m["pivot"]; B = np.tile(B4, (h // 4 + 1, w // 4 + 1))[:h, :w] * 60
         F = [s[i // c * h:i // c * h + h, i % c * w:i % c * w + w].copy() for i in fr if i < m["frames"]]
@@ -88,7 +99,7 @@ def pixelfx():
         L, H = x1 - x0, y1 - y0; C = min(len(F), max(1, 2048 // L)); R = -(-len(F) // C); o = np.zeros((R * H, C * L, 4), np.uint8)
         for i, f in enumerate(F): o[i // C * H:i // C * H + H, i % C * L:i % C * L + L] = f[y0:y1, x0:x1]
         Image.fromarray(o).save(f"{OUT}fx/{n}.png"); T[n] = (len(F), C, R, int(px - x0), int(py - y0)); print(n, len(F), (L, H))
-    open("scripts/planches.gd", "w").write("class_name Planches\n## Écrit par tools/effets.py : images, colonnes, rangées, point d'appui dans une image.\n\nconst T := {\n" + "".join(f'\t"{n}": {{"n": {a}, "c": {b}, "r": {c}, "o": Vector2({x}, {y})}},\n' for n, (a, b, c, x, y) in T.items()) + "}\n")
+    open("scripts/planches.gd", "w").write("class_name Planches\n## Écrit par tools/effets.py : images, colonnes, rangées, point d'appui dans une image.\n\nconst T := {\n" + "".join(connues[n] if n not in T else f'\t"{n}": {{"n": {a}, "c": {b}, "r": {c}, "o": Vector2({x}, {y})}},\n' for n in PLANCHES for a, b, c, x, y in [T.get(n, (0,) * 5)] if n in T or n in connues) + "}\n")
 
 
 def grain(im, w, h, n=10, bas=.12, haut=.75, sat=1.15):

@@ -15,7 +15,7 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 |---|---|
 | Lancer le jeu | `godot --path .` |
 | Contrôler les règles | `godot --headless --path . res://tests/sim.tscn -- regles` |
-| Mesurer le rythme (aussi `baton`, `guandao`) | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- jian 700` |
+| Mesurer le rythme (ou une autre arme : `baton`, `guandao`, `lance`, `hache`, `eventail`, `croissant`, `sabre`) | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- jian 700` |
 | Vérifier la progression sans fin | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- infini 2000` |
 | Mesurer la progression avec renaissances | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- infini 500 renaissance` |
 | Mesurer les dégâts des pouvoirs | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- pouvoirs equipes` (ou `propres`) |
@@ -59,7 +59,9 @@ L'interface est dessinée dans une petite image (390 unités de large en portrai
 
 - `art/generes/` : dessins créés avec le modèle Anima et un LoRA pixel art, ramenés à leurs vrais pixels par `tools/generation.py` : héros, armes tenues, monstres, boss, premiers pouvoirs, menus, et l'ancien équipement (`arme_`, `habit_`, `pendentif_`).
 - `tools/chibi.py` réduit chaque dessin à une trentaine de pixels (grosse tête, corps court), l'anime à cette taille, puis ajoute un contour. Les gardiens géants ont leurs planches (`_g`). Après un changement, reporter `origin` et `geant`, affichés par l'outil, dans `scripts/data.gd`.
-- `tools/heros.py` anime les personnages jouables en pixels fins, avec les trois armes, à partir d'un dessin complet `art/generes/perso_<nom>.png` (128x128, profil droit, bras avant tendu). Une pose différente de celle du voyageur se décrit dans la table `R` : pieds, cou, contour du bras avant, épaule, main, parties qui flottent.
+- `tools/heros.py` anime les personnages jouables en pixels fins, avec les huit armes, à partir d'un dessin complet `art/generes/perso_<nom>.png` (128x128, profil droit, bras avant tendu). Une pose différente de celle du voyageur se décrit dans la table `R` : pieds, cou, contour du bras avant, épaule, main, parties qui flottent.
+- Ajouter une arme : un dessin `art/generes/tenue_<arme>.png` (128x128), une ligne dans `ARMES` (`tools/chibi.py` : poignée, angle, échelles), une dans `WEAPONS` (`scripts/data.gd`), une planche `coup_<arme>` et un bruit du même nom, puis `python3 tools/heros.py`.
+- Une nouvelle planche d'effet se rend seule, sans refaire les autres : `effets.pixelfx(["nom"])`.
 - Ajouter un personnage : `--image nom image.png`, une ligne dans `R`, une dans `SKINS` (`scripts/data.gd`), puis `python3 tools/heros.py nom`.
 - Le héros est posé par `scripts/main.gd` au-dessus du combat : un pixel de son dessin vaut une unité.
 - Décor, effets et monstres chibi : un pixel dessiné vaut deux unités (`Actor.PX`). Héros et monstres d'origine : une unité ; les gardiens et les rois sont doublés.
@@ -83,6 +85,7 @@ Tout se règle dans `scripts/data.gd` :
 
 - `SPELLS` : 21 pouvoirs, trois par classe, ouverts par l'étape la plus haute atteinte ; six se portent à la fois. Leur geste est dans `scripts/pouvoirs.gd` (`lance`), les six premiers dans `scripts/battle.gd`.
 - `CLASSES` : bonus à deux puis trois pouvoirs de la même classe. `HARMONIE` : bonus pour six classes différentes.
+- `WEAPONS` : huit armes, chacune sa façon de frapper (tout autour, en ligne, ramener, repousser, fendre le sol, lancer un croissant). Le coup est dans `Battle._strike`.
 - `SIGNATURES` : un pouvoir propre par personnage de `SKINS`, geste dans `Pouvoirs.signature`.
 - `TALENTS` : trois branches, un point par niveau ; la dernière case de chaque branche n'a pas de limite.
 - `REBIRTH`, `PERKS` : étape minimale et bonus permanents de la renaissance. Objets, pouvoirs, talents, personnages et jade restent.

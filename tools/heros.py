@@ -1,4 +1,4 @@
-"""Héros en pixels fins : anime chaque personnage (repos, course, coup, technique) avec les trois armes.
+"""Héros en pixels fins : anime chaque personnage (repos, course, coup, technique) avec chaque arme.
 Un pixel du dessin vaut une unité de jeu. Un personnage = un dessin complet de 128 pixels, art/generes/perso_<nom>.png,
 découpé puis bougé, jamais redessiné, sauf la main avant qui devient un poing. Une autre pose que celle du voyageur se règle dans R.
 Usage : python3 tools/heros.py [nom...]          python3 tools/heros.py --image nom IMAGE_1024.png (convertit un dessin)"""
@@ -14,7 +14,8 @@ ramp = c.ramp
 c.ARMES = {k: (p, a, m, d / .36, r / .36, s / .42) for k, (p, a, m, d, r, s) in c.ARMES.items()}
 FOND = {"voyage": (62, 44, 48), "bambou": (74, 92, 58), "renard": (120, 66, 40), "jade": (28, 90, 74), "nuit": (96, 72, 130), "braise": (110, 40, 36), "lune": (92, 116, 168), "dragon": (120, 84, 32),
         "pretresse": (112, 44, 40), "kunoichi": (92, 78, 128), "oni": (60, 72, 92), "selene": (52, 70, 124), "long": (96, 48, 44), "duelliste": (120, 110, 116), "solitaire": (110, 82, 60),
-        "marchand": (74, 40, 96), "boxeur": (52, 84, 110), "garde": (84, 64, 120), "general": (84, 88, 104), "espionne": (92, 36, 48), "bretteuse": (136, 104, 60)}
+        "marchand": (74, 40, 96), "boxeur": (52, 84, 110), "garde": (84, 64, 120), "general": (84, 88, 104), "espionne": (92, 36, 48), "bretteuse": (136, 104, 60),
+        "moine": (72, 88, 112), "samourai": (128, 92, 84), "flamme": (64, 82, 104), "archere": (116, 84, 66), "opera": (52, 84, 88), "forgeron": (104, 52, 36)}
 yy, xx = np.mgrid[0:128, 0:128]
 
 
@@ -45,6 +46,12 @@ R = {
     "garde": dict(pied=(68, 113), cou=59, bras=[(85, 59), (95, 62), (113, 65), (113, 80), (90, 80), (85, 72)], ep=(82, 66), main=(104, 74), poignet=98, serre=.8, onde=[(44, 66, 110, .9)], face=(82, 41)),
     "general": dict(pied=(66, 110), cou=52, bras=[(88, 53), (118, 53), (118, 70), (96, 69), (88, 65)], ep=(84, 60), main=(110, 60), poignet=105, serre=.8, onde=[(34, 60, 112, 1.)], face=(83, 40)),
     "espionne": dict(pied=(63, 108), cou=58, bras=[(81, 62), (88, 62), (88, 67), (104, 66), (104, 78), (84, 78), (81, 73)], ep=(80, 65), main=(98, 72), poignet=92, face=(78, 40)),
+    "moine": dict(pied=(63, 115), cou=76, bras=[(87, 74), (100, 71), (117, 71), (117, 89), (99, 89), (87, 82)], ep=(83, 74), main=(106, 79), poignet=98, serre=.8, face=(81, 42)),
+    "samourai": dict(pied=(66, 118), cou=61, bras=[(82, 70), (93, 70), (103, 71), (112, 67), (119, 67), (119, 85), (104, 85), (92, 82), (82, 79)], ep=(80, 71), main=(109, 76), poignet=103, serre=.5, onde=[(50, 58, 82, 1.), (22, 40, 58, .8)], face=(80, 42)),
+    "flamme": dict(pied=(57, 108), cou=61, bras=[(86, 62), (93, 66), (102, 72), (115, 79), (115, 89), (100, 89), (92, 82), (86, 76)], ep=(84, 67), main=(104, 81), poignet=99, serre=.4, onde=[(42, 80, 112, .9), (52, 46, 60, .8)], face=(82, 45)),
+    "archere": dict(pied=(69, 108), cou=60, bras=[(94, 62), (104, 62), (125, 67), (125, 78), (108, 76), (94, 71)], ep=(89, 65), main=(114, 71), poignet=109, onde=[(27, 58, 106, 1.2)], face=(83, 50)),
+    "opera": dict(pied=(68, 108), cou=61, bras=[(77, 49), (98, 49), (110, 52), (110, 69), (100, 74), (90, 73), (78, 63)], ep=(72, 56), main=(101, 60), poignet=95, devant=1, onde=[(36, 18, 58, .8)], face=(50, 48)),
+    "forgeron": dict(pied=(65, 114), cou=55, bras=[(82, 65), (92, 62), (107, 62), (107, 82), (90, 82), (82, 77)], ep=(79, 67), main=(98, 72), poignet=91, serre=.8, face=(85, 40)),
     "bretteuse": dict(pied=(61, 110), cou=60, bras=[(93, 51), (116, 43), (116, 61), (94, 61)], ep=(87, 58), main=(108, 53), poignet=103, face=(74, 40)),
 }
 
@@ -85,9 +92,9 @@ def anime(nom, genre):
         h = np.roll(tete, (bb, av0), (0, 1)); b = np.roll(c.tourne(bras, br, ep, gb), (t[1], t[0]), (0, 1)); q = math.radians(br); ux, uy = mn0[0] - ep[0], mn0[1] - ep[1]
         m = (ep[0] + t[0] + ux * math.cos(q) - uy * math.sin(q) + .5, ep[1] + t[1] + ux * math.sin(q) + uy * math.cos(q) + .5)
         return c.arme(c.pile(h, o, b), m, lame, genre, src, doigts=doigts) if not r or r.get("devant") else c.pile(c.arme(b, m, lame, genre, src, doigts=doigts), o)
-    P, T = pose, c.T; g0 = -52 if genre == "jian" else -38
+    P, T = pose, c.T; g0 = -38 if genre in ("baton", "guandao", "lance") else -52
     out = {"idle": [P(p, repos=True, br=2 * math.sin(p), lame=g0 + 2 * math.sin(p), bob=.7 * (1 - math.cos(p))) for p in c.PH],
-           "run": [P(p, br=22, lame=18 if genre == "jian" else 10, k=(1.1, .72, .36, .7)[i % 4], bob=(1, 0, -2, -1)[i % 4], pen=6, leve=((0, 0), (2, 0), (3, 0), (0, 2), (0, 0), (0, 2), (0, 3), (2, 0))[i]) for i, p in enumerate(c.PH)],
+           "run": [P(p, br=22, lame=10 if genre in ("baton", "guandao", "lance") else 18, k=(1.1, .72, .36, .7)[i % 4], bob=(1, 0, -2, -1)[i % 4], pen=6, leve=((0, 0), (2, 0), (3, 0), (0, 2), (0, 0), (0, 2), (0, 3), (2, 0))[i]) for i, p in enumerate(c.PH)],
            "attack": [P(.5, br=-105, lame=-150, pen=-3, dx=-2, k=.85), P(1.4, br=-70, lame=-70, pen=2, dx=3), P(2.4, br=-4, lame=4, pen=7, dx=6, k=1.15, bas=2), P(3.2, br=16, lame=30, pen=7, dx=6, k=1.15, bas=3), P(4.2, br=34, lame=50, pen=4, dx=4, k=1.1, bas=2), P(5.2, br=10, lame=-20, pen=1, dx=1)],
            "cast": [P(T * i / 6, br=-60 - 6 * min(i, 3), lame=-88, bob=-min(i, 2), pen=-2, k=.8) for i in range(6)]}
     s = genre + ("" if nom == "voyage" else "_" + nom)
@@ -95,8 +102,16 @@ def anime(nom, genre):
     p = Image.new("RGBA", (42, 42), (*FOND.get(nom, (60, 60, 90)), 255)); p.alpha_composite(Image.fromarray(entier).crop((*(v - 21 for v in r.get("face", (71, 43))), *(v + 21 for v in r.get("face", (71, 43)))))); p.save(os.path.join(c.ICI, "assets", "ui", f"portrait_{s}.png"))
 
 
+def icone(genre):
+    """Le bout de l'arme en gros plan, pour l'écran des armes."""
+    g = c.arme(np.zeros((400, 400, 4), np.uint8), (200.5, 200.5), -45 if genre != "eventail" else -90, genre, c.tenue(genre)); y, x = np.nonzero(g[..., 3]); w = np.ptp(x) + 1; h = np.ptp(y) + 1
+    x0, y0 = (x.min() - (42 - w) // 2 if w <= 42 else x.max() - 39), (y.min() - (42 - h) // 2 if h <= 42 else y.min() - 2)
+    p = Image.new("RGBA", (42, 42), (52, 44, 74, 255)); p.alpha_composite(Image.fromarray(g[y0:y0 + 42, x0:x0 + 42])); p.save(os.path.join(c.ICI, "assets", "ui", f"arme_{genre}.png"))
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["--image"]: convertit(*a[1:3]); a = a[1:2]
     noms = a or sorted(os.path.basename(f)[6:-4] for f in glob.glob(c.GEN + "perso_*.png"))
+    for w in c.ARMES: icone(w)
     with Pool() as p: p.starmap(anime, [(n, w) for n in noms for w in c.ARMES])
