@@ -96,7 +96,7 @@ func layout(s: Vector2) -> Rect2:
 		size = Vector2(384, clampf(body.get_combined_minimum_size().y + (98.0 if extra.visible else 58.0), 180.0, s.y - 24))
 		position = Vector2(s.x - ui.inset.size.x - 396, 12)
 		return Rect2(0, 30, s.x - (396 if current != "" else 0), s.y - 90)
-	var h := clampf(body.get_combined_minimum_size().y + (98.0 if extra.visible else 58.0), 150.0, minf(424.0 if current in ["techniques", "runes", "expeditions", "profil"] else 384.0, s.y * (0.52 if current in ["techniques", "runes", "expeditions", "profil"] else 0.47)))
+	var h := clampf(body.get_combined_minimum_size().y + (98.0 if extra.visible else 58.0), 150.0, minf(440.0 if current in ["techniques", "runes", "expeditions", "profil"] else 384.0, s.y * (0.54 if current in ["techniques", "runes", "expeditions", "profil"] else 0.47)))
 	size = Vector2(s.x - 8, h)
 	position = Vector2(4, ui.nav.position.y - h - 2)
 	return Rect2(0, t, s.x, position.y - t) if current != "" else Rect2(0, 0, s.x, s.y - 60.0)
@@ -283,12 +283,12 @@ func _techniques() -> void:
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 2)
 		var h := Control.new()
-		h.custom_minimum_size = Vector2(50, 22)
+		h.custom_minimum_size = Vector2(50, 34)
 		var ci: Texture2D = load("res://assets/ui/cl_%s.png" % c)
 		h.draw.connect(func() -> void:
 			var n := Game.class_count(c)
-			h.draw_texture(ci, Vector2(2, 0))
-			Style.write(h, Vector2(26, 15), "%d/3" % mini(3, n), "texte", Data.CLASSES[c].color if n > 1 else Style.DIM))
+			h.draw_texture(ci, Vector2(3, 1))
+			Style.write(h, Vector2(0, 32), "%d/3" % mini(3, n), "cerne", Data.CLASSES[c].color if n > 1 else Style.PALE, HORIZONTAL_ALIGNMENT_RIGHT, 50.0))
 		v.add_child(h)
 		for id: String in Data.SPELLS:
 			if Data.SPELLS[id].cl == c:
@@ -392,7 +392,7 @@ func _talents() -> void:
 		for k in 5:
 			var id := "%d_%d" % [i, k]
 			var d: Dictionary = t.nodes[k]
-			var ic: Texture2D = load("res://assets/ui/%s.png" % d.icon)
+			var ic: Texture2D = load("res://assets/ui/%s.png" % Style.grand(d.icon))
 			var b := Style.touch(Vector2(50, 58), func() -> void:
 				if node == id and Game.can_learn(id):
 					Game.learn(id)
@@ -647,7 +647,7 @@ func _expeditions() -> void:
 	for id: String in Data.EXPEDITIONS:
 		var d: Dictionary = Data.EXPEDITIONS[id]
 		var open_: bool = Game.peak >= d.stage
-		var ic: Texture2D = load("res://assets/ui/%s.png" % d.icon)
+		var ic: Texture2D = load("res://assets/ui/%s.png" % Style.grand(d.icon))
 		var b := Style.touch(Vector2(66, 60), func() -> void:
 			trip = id
 			envoy = ""

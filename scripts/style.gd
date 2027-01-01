@@ -145,13 +145,18 @@ static func card(child: Control, kind := "carte") -> PanelContainer:
 
 
 ## Icône dans sa case cerclée d'or.
+## Dans une case, les monnaies prennent leur grand dessin.
+static func grand(n: String) -> String:
+	return n + "_g" if n in ["or", "jade", "braise", "tome", "horloge"] else n
+
+
 static func tile(n: String, s := 46.0) -> Control:
 	var c := Panel.new()
 	c.custom_minimum_size = Vector2(s, s)
 	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.add_theme_stylebox_override("panel", box("case"))
-	c.add_child(image(n, s))
+	c.add_child(image(grand(n), s))
 	return c
 
 
