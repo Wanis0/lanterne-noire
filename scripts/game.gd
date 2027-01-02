@@ -3,6 +3,7 @@ extends Node
 
 signal changed
 signal stage_changed
+signal etoile(k: String, n: int)     ## une créature gagne sa n-ième étoile au bestiaire
 signal travelled                     ## le joueur a choisi une autre étape
 signal levelled
 signal returned                      ## de retour après une absence, jeu resté ouvert
@@ -53,6 +54,12 @@ var bars := 0                        ## barres brisées dans le combat en cours
 var defi := ""                       ## défi en cours
 var defis := {"classe": 0, "muet": 0, "oubli": 0, "nu": 0, "verre": 0}     ## niveaux réussis
 var won_defi := ""                   ## défi réussi à l'instant, à annoncer
+var fiches := {}                     ## bestiaire, créature : vaincus
+var etoiles := 0                     ## total des étoiles, déduit de fiches
+var parures := {}                    ## pièces d'ensemble, "montagne_0" : {"l": niveau, "n": exemplaires en trop}
+var mis := ["", "", ""]              ## ensemble porté à chaque place : masque, gants, bottes
+var rare := ""                       ## paysage du gardien rare qu'on combat
+var rare_t := 180.0                  ## secondes de jeu avant le prochain
 var peak := 1                        ## plus haute étape, renaissances comprises : ce qui est débloqué le reste
 var acquis := 0                      ## étape qui valait ce qui était déjà débloqué avant la version 7, voir _etale
 var peak_level := 1
@@ -70,7 +77,7 @@ var today_done := {"kill": false, "boss": false, "cast": false, "sign": false, "
 var feats := {}                      ## succès : palier déjà reçu
 var quest := 0
 var quest_kills := 0
-var stats := {"kill": 0, "hone": 0, "boss": 0, "draw_gear": 0, "draw_skill": 0, "trial": 0, "cast": 0, "sign": 0, "buy": 0, "draw": 0, "elite": 0, "coffre": 0, "expe": 0}
+var stats := {"kill": 0, "hone": 0, "boss": 0, "draw_gear": 0, "draw_skill": 0, "trial": 0, "cast": 0, "sign": 0, "buy": 0, "draw": 0, "elite": 0, "coffre": 0, "expe": 0, "rare": 0}
 var blessings := {}                  ## id : fin de l'effet (heure Unix)
 var day := ""
 var day_index := 0
@@ -614,9 +621,115 @@ func boost(k: String) -> float:
 		if d.boost2.has(k) or d.boost3.has(k):
 			var n := class_count(c)
 			b += (d.boost2.get(k, 0.0) if n >= 2 else 0.0) + (d.boost3.get(k, 0.0) if n >= 3 else 0.0)
+	if k == "atk" or k == "hp":
+		b += etoiles * Fiches.ETOILE
+	b += _parures(k)
 	if Data.HARMONIE.has(k) and harmony():
 		b += Data.HARMONIE[k]
 	return b
+
+
+# --- bestiaire ---
+## Note n créatures vaincues ; une étoile de plus donne du jade.
+func observe(k: String, n := 1.0) -> void:
+	var was := Fiches.etoiles(k, fiches.get(k, 0.0))
+	fiches[k] = float(fiches.get(k, 0.0)) + n
+	for i in range(was + 1, Fiches.etoiles(k, fiches[k]) + 1):
+		etoiles += 1
+		jade += Fiches.ETOILE_JADE * i
+		etoile.emit(k, i)
+
+
+func _compte_etoiles() -> void:
+	etoiles = fiches.keys().reduce(func(a: int, k: String) -> int: return a + Fiches.etoiles(k, fiches[k]), 0)
+
+
+## Partie d'avant le bestiaire : les monstres déjà vaincus sont répartis sur les paysages traversés, sans jade.
+func _retrouve() -> void:
+	var c := mini(Data.CHAPTERS.size(), Data.chapter_of(peak) + 1)
+	for i in c:
+		var d: Dictionary = Data.CHAPTERS[i]
+		for k: String in d.mobs:
+			fiches[k] = float(fiches.get(k, 0.0)) + floorf(float(stats.kill) / c / d.mobs.size())
+		for j in d.boss.size():              # un vrai gardien sur dix étapes
+			if Data.chapter_of(peak) > i or (peak - 1) % Data.STAGES_PER_CHAPTER >= Data.GUARD_EVERY * (j + 1):
+				fiches[d.boss[j]] = float(fiches.get(d.boss[j], 0.0)) + maxf(1.0, floorf(stats.boss / 10.0 / c / 2.0))
+
+
+# --- ensembles ---
+func parure_level(id: String, i: int) -> int: return int(parures["%s_%d" % [id, i]].l) if parures.has("%s_%d" % [id, i]) else 0
+func parure_need(id: String, i: int) -> int: return parure_level(id, i) + 1
+func parure_value(id: String, i: int) -> float: return 0.0 if parure_level(id, i) == 0 else Fiches.PLUS + Fiches.PLUS_NIVEAU * (parure_level(id, i) - 1)
+func parure_count(id: String) -> int: return 0 if defi == "nu" else mis.count(id)
+
+
+func can_parure(id: String, i: int) -> bool:
+	return parure_level(id, i) in range(1, Fiches.NIVEAU_MAX) and int(parures["%s_%d" % [id, i]].n) >= parure_need(id, i)
+
+
+func raise_parure(id: String, i: int) -> bool:
+	if not can_parure(id, i):
+		return false
+	parures["%s_%d" % [id, i]].n -= parure_need(id, i)
+	parures["%s_%d" % [id, i]].l += 1
+	changed.emit()
+	return true
+
+
+## Porte une pièce, ou la retire si elle l'est déjà.
+func put_parure(id: String, i: int) -> void:
+	mis[i] = "" if mis[i] == id else id if parure_level(id, i) > 0 else mis[i]
+	changed.emit()
+
+
+func _parures(k: String) -> float:
+	if defi == "nu" or parures.is_empty():
+		return 0.0
+	var b := 0.0
+	for i in Fiches.PIECES.size():
+		if Fiches.PIECES[i][2] == k:
+			for id: String in Fiches.RARES:          # portée : tout son effet ; possédée : 20 %
+				b += parure_value(id, i) * (1.0 if mis[i] == id else 0.2)
+	for id: String in Fiches.RARES:
+		if Fiches.RARES[id].deux.has(k) and mis.count(id) >= 2:
+			b += Fiches.RARES[id].deux[k]
+	return b
+
+
+## Niveau du pouvoir d'un ensemble : celui de sa pièce la plus faible, 0 si elle manque.
+func parure_rang(id: String) -> int: return mini(parure_level(id, 0), mini(parure_level(id, 1), parure_level(id, 2)))
+
+
+## Force du pouvoir de l'ensemble, 0 s'il n'est pas porté en entier.
+func parure(id: String) -> float: return don_value(id, parure_rang(id)) if parure_count(id) == 3 else 0.0
+func don_value(id: String, l: int) -> float: return Fiches.RARES[id].v + Fiches.RARES[id].p * (maxi(1, l) - 1)
+
+
+func don_text(id: String, l: int) -> String:
+	var v := don_value(id, l)
+	return Fiches.RARES[id].don % ("%s %%" % num(v * 100.0) if Fiches.RARES[id].u == "%" else num(v))
+
+
+## Un gardien rare est vaincu : ses pièces, une de plus par monde, trois au plus. D'abord celles qui manquent.
+func rare_falls() -> Array:
+	var id := rare
+	var got := []
+	for n in mini(3, 1 + Data.monde_of(stage)):
+		var l := range(3).filter(func(i: int) -> bool: return parure_level(id, i) == 0)
+		var i: int = (l if not l.is_empty() else range(3)).pick_random()
+		_gain(parures, "%s_%d" % [id, i])
+		if mis[i] == "":
+			mis[i] = id
+		got.append(i)
+	rare = ""
+	rare_t = randf_range(Fiches.RARE_ATTENTE[0], Fiches.RARE_ATTENTE[1])
+	count("rare")
+	changed.emit()
+	save_game()
+	return got
+
+
+func piece_name(id: String, i: int) -> String: return "%s %s" % [Fiches.PIECES[i][1], Fiches.RARES[id].de]
 
 
 ## Où en est la condition : [atteint, demandé].
@@ -1053,6 +1166,7 @@ func feat_value(id: String) -> int:
 		"rune": return runes.size()
 		"colosse": return int(colosse.record)
 		"defi": return _sum(defis)
+		"fiche": return etoiles
 		"spell": return known().size()
 		"skin": return skins.size()
 		"ami": return amis.size()
@@ -1171,6 +1285,9 @@ func _slay(n: float) -> float:
 	stats.kill += int(n)
 	bond(int(n))
 	quest_kills += int(n)
+	var mobs: Array = Data.chapter(stage).mobs
+	for k: String in mobs:
+		observe(k, n / mobs.size())
 	return g
 
 
@@ -1202,6 +1319,7 @@ func vigil(gap: float) -> void:
 			if not stuck and dt >= need:
 				found = Big.add(found, _slay(12.0))
 				stats.boss += 1
+				observe(Data.guardian(stage))
 				_advance()
 		kills = 0
 		farming = stuck
@@ -1272,7 +1390,7 @@ func apply_options() -> void:
 
 
 # --- sauvegarde : fichier temporaire puis renommage, pour survivre à une coupure ---
-const KEYS := ["pseudo", "played", "since", "purse", "best_hit", "skins", "skin", "amis", "ami", "jade", "stage", "best", "farming", "weapon", "lames", "fer", "levels", "level", "xp", "rank", "gear", "worn", "skills", "auto", "quest", "quest_kills", "stats", "blessings", "day", "day_index", "day_taken", "tries", "trial_level", "options", "teams", "team", "team_boss", "runes", "socket", "expe", "colosse", "defi", "defis", "peak", "acquis", "peak_level", "peak_rank", "braises", "births", "perks", "talents", "today", "today_done", "feats"]
+const KEYS := ["pseudo", "played", "since", "purse", "best_hit", "skins", "skin", "amis", "ami", "jade", "stage", "best", "farming", "weapon", "lames", "fer", "levels", "level", "xp", "rank", "gear", "worn", "skills", "auto", "quest", "quest_kills", "stats", "blessings", "day", "day_index", "day_taken", "tries", "trial_level", "options", "teams", "team", "team_boss", "runes", "socket", "expe", "colosse", "defi", "defis", "peak", "acquis", "peak_level", "peak_rank", "braises", "births", "perks", "talents", "today", "today_done", "feats", "fiches", "parures", "mis", "rare_t"]
 
 
 func save_game() -> void:
@@ -1341,6 +1459,8 @@ func take_back() -> void:
 func _restart(d: Dictionary) -> void:
 	for k: String in KEYS:
 		set(k, _new[k].duplicate(true) if _new[k] is Dictionary or _new[k] is Array else _new[k])
+	etoiles = 0
+	rare = ""
 	trial = ""
 	kills = 0
 	guard = false
@@ -1401,6 +1521,14 @@ func restore(d: Dictionary) -> void:
 					if p.size() == 2 and p[0].is_valid_int() and p[1].is_valid_int() and int(p[0]) in range(Data.TALENTS.size()) and int(p[1]) in range(5):
 						var m: int = talent_node(id).max
 						talents[id] = clampi(int(v[id]), 0, m if m > 0 else 1_000_000)
+			elif k == "fiches" and v is Dictionary:
+				for id: String in v:
+					if id in Fiches.toutes() and (v[id] is float or v[id] is int):
+						fiches[id] = clampf(float(v[id]), 0.0, 1e12)
+			elif k == "parures" and v is Dictionary:
+				for id: String in v:
+					if id.get_slice("_", 0) in Fiches.RARES and id.get_slice("_", 1) in ["0", "1", "2"] and id.count("_") == 1 and v[id] is Dictionary:
+						parures[id] = {"l": clampi(int(v[id].get("l", 1)), 1, Fiches.NIVEAU_MAX), "n": maxi(0, int(v[id].get("n", 0)))}
 			elif k == "feats" and v is Dictionary:
 				for id: String in v:
 					if Data.FEATS.has(id):
@@ -1415,6 +1543,9 @@ func restore(d: Dictionary) -> void:
 					for i in teams.size():
 						if i < v.size():
 							teams[i] = _slots(v[i], Data.SPELLS, Data.SLOTS)
+				"mis":
+					for i in mis.size():
+						mis[i] = str(v[i]) if i < v.size() and Fiches.RARES.has(str(v[i])) else ""
 				"socket":
 					socket = _slots(v, Data.RUNES, Data.SOCKETS.size())
 				"expe":
@@ -1493,6 +1624,13 @@ func restore(d: Dictionary) -> void:
 			worn[k] = -1
 	if int(d.get("v", 1)) < 7:
 		_etale()
+	for i in mis.size():
+		if mis[i] != "" and parure_level(mis[i], i) == 0:
+			mis[i] = ""
+	rare_t = clampf(rare_t, 5.0, Fiches.RARE_ATTENTE[1])
+	if not d.has("fiches"):
+		_retrouve()
+	_compte_etoiles()
 	var gap := now() - float(d.get("time", now()))
 	if gap > Data.AWAY_MIN:
 		vigil(gap)

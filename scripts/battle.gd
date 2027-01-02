@@ -3,6 +3,7 @@ extends Node2D
 ## Combat automatique vu de haut : nuées, frappes, sorts, boss.
 
 signal boss_started
+signal rare_ended(id: String, got: Array)      ## pièces gagnées, vide s'il s'est enfui
 signal boss_ended(won: bool)
 signal trial_ended(won: bool, reward: String)
 signal floor_cleared(floor: int, reward: Array)
@@ -72,6 +73,8 @@ var elite_t := 15.0                  ## avant la prochaine élite
 var chest_t := 45.0                  ## avant le prochain coffre
 var chest: Fx.Chest
 var strikes := 0                     ## coups portés, pour la rune du météore
+var soldat_t := 2.0                  ## avant le prochain soldat d'argile
+var frenesie := {"n": 0, "t": 0.0}   ## ennemis vaincus d'affilée
 var rune_t := {"sang": 0.0, "phenix": 0.0, "orage": 0.0, "tambour": 0.0}     ## repos des runes
 var land := {}                       ## chapitre dont on voit le paysage
 
@@ -139,6 +142,9 @@ func _load_ground() -> void:
 
 func _travel() -> void:
 	Game.trial = ""
+	if Game.rare != "":                  # parti pendant le combat : il repassera
+		Game.rare = ""
+		Game.rare_t = Fiches.RARE_ATTENTE[0]
 	if boss:
 		boss.dead = true
 		boss = null
@@ -239,10 +245,23 @@ func _update_surprises(dt: float) -> void:
 	if rune_t.orage <= 0.0 and Game.rune("orage") > 0.0 and respawn <= 0.0 and not alive().is_empty():
 		rune_t.orage = 4.0
 		pouvoirs._foudroie(hero.position, Game.rune("orage"))
+	if soldat_t <= 0.0 and Game.parure("tombeau") > 0.0 and respawn <= 0.0 and not alive().is_empty():
+		soldat_t = 5.0
+		_soldat(_nearest().position)
+	soldat_t -= dt
+	frenesie.t -= dt
+	if frenesie.t <= 0.0:
+		frenesie.n = 0
 	if is_instance_valid(chest) and chest.open == 0.0 and chest.t > Data.CHEST_TIME:
 		open_chest(false)
 	if boss or Game.trial != "" or respawn > 0.0:
 		return
+	if Game.stage >= Fiches.RARE_STAGE:
+		Game.rare_t -= dt
+		if Game.rare_t <= 0.0:
+			Game.rare = land.ground
+			_start_boss()
+			return
 	elite_t -= dt
 	chest_t -= dt
 	if chest_t <= 0.0 and not is_instance_valid(chest):
@@ -381,12 +400,13 @@ func _start_boss() -> void:
 	for e in alive():
 		_kill(e, false)
 	var giant := Game.trial == "colosse"
-	var k: String = Game.colosse_kind() if giant else Data.TRIALS[Game.trial].boss if Data.TRIALS.has(Game.trial) else Data.guardian(Game.trial_level.tour if Game.trial == "tour" else Game.stage)
+	var rare: Dictionary = Fiches.RARES.get(Game.rare, {})
+	var k: String = rare.kind if not rare.is_empty() else Game.colosse_kind() if giant else Data.TRIALS[Game.trial].boss if Data.TRIALS.has(Game.trial) else Data.guardian(Game.trial_level.tour if Game.trial == "tour" else Game.stage)
 	var big: bool = Data.ENEMIES[k].hp > 9.0
 	# le combat se joue au pied de l'horizon
 	hero.position.y = minf(hero.position.y, NORTH + 330.0)
 	var side := -1.0 if randf() < 0.5 else 1.0
-	boss = _place(k, Vector2(hero.position.x + 150.0 * side, maxf(NORTH + 90.0, hero.position.y - 130.0)), 1.0 if big else Data.GIANT, Data.ENEMIES[k].hp if big else Data.GIANT_HP)
+	boss = _place(k, Vector2(hero.position.x + 150.0 * side, maxf(NORTH + 90.0, hero.position.y - 130.0)), 1.0 if big else Data.GIANT, Fiches.RARE_HP if not rare.is_empty() else Data.ENEMIES[k].hp if big else Data.GIANT_HP)
 	boss.boss = true
 	boss.cool = 1.5
 	if giant:
@@ -394,7 +414,9 @@ func _start_boss() -> void:
 		boss.elite("", Data.CLASSES[Game.colosse_fear()].color)
 		boss.mat.set_shader_parameter("elite", 0.3)
 		_dress(boss)
-	boss_max = Data.COLOSSE_TIME if giant else Data.BOSS_TIME
+	if not rare.is_empty():
+		Fiches.habille(boss.mat, Game.rare)
+	boss_max = Data.COLOSSE_TIME if giant else Fiches.RARE_TIME if not rare.is_empty() else Data.BOSS_TIME
 	boss_time = boss_max
 	if Game.team_boss >= 0:
 		Game.guard = true
@@ -420,6 +442,13 @@ func _boss_failed() -> void:
 		b.dead = true
 		_smoke(b.position + Vector2(0, -50), 1.6)
 	Game.guard = false
+	if Game.rare != "":                  # il reviendra : rien n'est perdu
+		var id := Game.rare
+		Game.rare = ""
+		Game.rare_t = Fiches.RARE_ATTENTE[0]
+		Game.changed.emit()
+		rare_ended.emit(id, [])
+		return
 	if Game.trial == "colosse":
 		var r := Game.end_colosse()
 		_load_ground()
@@ -560,7 +589,7 @@ func _update_hero(dt: float) -> void:
 			_ghost()
 			_tuft(hero.position, 1)
 	elif hero.cool <= 0.0:
-		var speed := Game.attack_speed() * (2.0 if buff.vitesse > 0.0 else 1.0)
+		var speed: float = Game.attack_speed() * (2.0 if buff.vitesse > 0.0 else 1.0) * (1.0 + frenesie.n * Game.parure("bambous"))
 		hero.cool = 1.0 / speed
 		hero.play("attack", maxf(15.0, 6.5 * speed), false, true)
 	else:
@@ -610,6 +639,8 @@ func _strike(target: Actor) -> void:
 		if touche:
 			var recul: Vector2 = -d.limit_length(55.0) if w.has("tire") else (d.normalized() if w.has("recul") else dir) * (70.0 if spin else 45.0) * w.get("recul", 1.0)
 			hurt(e, w.power * (1.6 if combo == 0 else 1.0), Color.WHITE, recul)
+			if Game.parure("braises") > 0.0:
+				e.brule = 3.0
 	_tuft(hero.position + dir * 16.0, 3)
 	strikes += 1
 	mondes.coup(dir)
@@ -631,6 +662,30 @@ func _strike(target: Actor) -> void:
 		if Game.rune("fracas") > 0.0:
 			_sheet("seisme", hero.position, 26.0, 0.5)
 			_area(hero.position, 96.0, Game.rune("fracas"), Color("e0b080"), 50.0)
+
+
+## Garde d'argile : un soldat se dresse, frappe devant lui et retombe en poussière.
+func _soldat(p: Vector2) -> void:
+	var s := Sprite2D.new()
+	s.texture = load("res://assets/sprites/fin_terracotta_attack.png")
+	s.hframes = Data.ENEMY_ANIMS.attack
+	s.centered = false
+	s.flip_h = p.x < hero.position.x
+	var pied: Vector2 = Fins.T.terracotta[0]
+	s.offset = -pied if not s.flip_h else Vector2(pied.x - s.texture.get_width() / float(s.hframes), -pied.y)
+	s.position = p + Vector2(40.0 if s.flip_h else -40.0, 2.0)
+	s.modulate = Color(0.75, 1.0, 0.85, 0.0)
+	actors.add_child(s)
+	_smoke(s.position, 0.7)
+	var t := s.create_tween()
+	t.tween_property(s, "modulate:a", 0.92, 0.15)
+	t.tween_property(s, "frame", s.hframes - 1, 0.45)
+	t.tween_property(s, "modulate:a", 0.0, 0.35)
+	t.tween_callback(s.queue_free)
+	after(0.4, func() -> void:
+		Son.joue("impact")
+		_sheet("seisme", p, 26.0, 0.5)
+		_area(p, 54.0, Game.parure("tombeau"), Fiches.RARES.tombeau.color, 60.0))
 
 
 ## Brins d'herbe arrachés par la course et les coups.
@@ -667,6 +722,9 @@ func _cast(id: String) -> void:
 		signed.emit(Game.skin)
 	else:
 		cooldowns[id] = Game.cooldown(id)
+		if randf() < Game.parure("temple"):
+			cooldowns[id] = 0.4
+			_pop("circle_p", hero.position + Vector2(0, -30), Fiches.RARES.temple.color, 0.4, 1.2, 0.4, 4.0)
 		last_cast[id] = clock
 		Game.count("cast")
 		Son.joue("incantation")
@@ -1017,8 +1075,15 @@ func _kill(e: Actor, reward: bool) -> void:
 				_sheet("burst_ombre" if i % 4 == 1 else "burst_feu", p + Vector2(0, 40), 20.0)
 				_spark(p, Color(1, 0.9, 0.6), 2.0))
 		Game.count("boss")
+		Game.observe("rare_" + Game.rare if Game.rare != "" else e.kind)
 		Game.guard = false
 		Game.add_xp(Game.foe_xp() * 10.0)
+		if Game.rare != "":
+			var id := Game.rare
+			pause = 1.2
+			_pop("circle", e.position, Fiches.RARES[id].color, 0.3, 2.4, 0.8, 3.0)
+			rare_ended.emit(id, Game.rare_falls())
+			return
 		if Game.trial == "tour":
 			var f: int = Game.trial_level.tour
 			floor_cleared.emit(f, Game.climb())
@@ -1037,6 +1102,9 @@ func _kill(e: Actor, reward: bool) -> void:
 		boss_ended.emit(true)
 		return
 	Game.count("kill")
+	Game.observe(e.kind)
+	if Game.parure("bambous") > 0.0:
+		frenesie = {"n": mini(10, frenesie.n + 1), "t": 4.0}
 	Game.bond(1)
 	Game.quest_kills += 1
 	Game.add_xp(Game.foe_xp())
@@ -1085,7 +1153,7 @@ func _update_enemies(dt: float) -> void:
 			e.brule -= dt
 			if int(e.brule * 2.0) != k:
 				_spark(e.position + Vector2(randf_range(-12, 12), -e.h * randf_range(0.2, 0.7)), Color(1.0, 0.6, 0.2))
-				hurt(e, 0.35, Color("ff9a4a"), Vector2.ZERO)
+				hurt(e, maxf(0.35, Game.parure("braises")), Color("ff9a4a"), Vector2.ZERO)
 				if e.dead:
 					continue
 		if e.frozen > 0.0:
@@ -1155,7 +1223,7 @@ func blesse(e: Actor, force: float) -> void:
 	if Game.rune("epine") > 0.0:
 		_spark(e.position + Vector2(0, -e.h * 0.4), Data.RUNES.epine.color)
 		hurt(e, Game.rune("epine"), Data.RUNES.epine.color, Vector2.ZERO)
-	var dmg := Game.foe_atk_l() + Big.of(force * (3.0 if e.boss else 1.5 if e.trait_ != "" else 1.0) * (0.3 if buff.bouclier > 0.0 else 1.0) * randf_range(0.9, 1.1))
+	var dmg := Game.foe_atk_l() + Big.of(force * (3.0 if e.boss else 1.5 if e.trait_ != "" else 1.0) * (0.3 if buff.bouclier > 0.0 else 1.0) * (1.0 - (Game.parure("montagne") if hero.hp < 0.5 * hero.hp_max else 0.0)) * randf_range(0.9, 1.1))
 	hero.hp -= Big.val(minf(dmg - hero.unit, 3.0))
 	betes.touche(e)
 	mondes.mord(e)

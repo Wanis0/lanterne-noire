@@ -2,12 +2,13 @@ class_name Drawer
 extends PanelContainer
 ## Panneau en pixels, onglets en haut : entraînement, techniques, équipement, percée, royaume, registre, invocation...
 
-const GROUPS := [["entrainement", "techniques", "talents", "percee", "renaissance"], ["equipement", "runes", "tenues", "compagnons", "heros", "invocation"], ["quetes", "missions", "presence", "carte"], ["royaume", "expeditions", "colosse", "defis"]]
+const GROUPS := [["entrainement", "techniques", "talents", "percee", "renaissance"], ["equipement", "runes", "tenues", "compagnons", "heros", "invocation"], ["quetes", "missions", "presence", "carte", "bestiaire"], ["royaume", "expeditions", "colosse", "defis"]]
 const HEAD := 36.0
-const TITLES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équiper", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "compagnons": "Amis", "presence": "Présence", "carte": "Carte", "reglages": "Réglages", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis", "profil": "Mon profil", "absence": "Pendant ton absence"}
+const NUIT := Color(0.17, 0.14, 0.26)        ## silhouette d'une créature inconnue
+const TITLES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équiper", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "compagnons": "Amis", "presence": "Présence", "carte": "Carte", "bestiaire": "Bestiaire", "reglages": "Réglages", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis", "profil": "Mon profil", "absence": "Pendant ton absence"}
 
 var ui: Ui
-const HAUTES := ["techniques", "runes", "expeditions", "profil", "tenues", "heros"]     ## écrans qui prennent plus de place
+const HAUTES := ["techniques", "runes", "expeditions", "profil", "tenues", "heros", "bestiaire", "equipement"]     ## écrans qui prennent plus de place
 var current := ""
 var body := VBoxContainer.new()
 var scroll := ScrollContainer.new()
@@ -24,6 +25,10 @@ var blade := ""                      ## arme regardée
 var mue := 0                         ## forme qu'on essaie des yeux ; 0 : celle du moment
 var friend := ""                     ## compagnon regardé
 var won: Control
+var bete := "loup"                   ## créature regardée
+var ensembles := false               ## écran Équiper : les ensembles plutôt que l'équipement
+var parure := ""                     ## ensemble regardé, par son paysage
+var piece := 0
 var relique := 0                     ## relique de monde regardée
 var place := 0                       ## case de pouvoir choisie
 var spell := "feu"                   ## pouvoir regardé
@@ -451,6 +456,22 @@ func _gain(d: Dictionary, n: int) -> String:
 
 # ---------------------------------------------------------------- équipement
 func _equipement() -> void:
+	var choix := Style.row(5)
+	for e: bool in [false, true]:
+		var b := Style.button("Ensembles" if e else "Équipement", func() -> void:
+			ensembles = e
+			rebuild(), "actif" if ensembles == e else "sombre", "cerne")
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = 28
+		if e:
+			b.draw.connect(func() -> void:
+				if not ensembles and Game.parures.keys().any(func(k: String) -> bool: return Game.can_parure(k.get_slice("_", 0), int(k.get_slice("_", 1)))):
+					b.draw_texture(ui.tex.point, Vector2(b.size.x - 11, -2)))
+		choix.add_child(b)
+	_add(choix)
+	if ensembles:
+		_ensembles()
+		return
 	hint = Style.button("Tout équiper", func() -> void:
 		for s: String in Data.GEAR:
 			if Game.best_gear(s) >= 0:
@@ -523,6 +544,206 @@ func _equipement() -> void:
 		u.custom_minimum_size = Vector2(80, 40)
 		row.add_child(u)
 	_add(Style.card(row))
+
+
+# ---------------------------------------------------------------- ensembles
+## Un ensemble par gardien rare : trois pièces, un bonus à deux, un pouvoir à trois.
+func _ensembles() -> void:
+	if parure == "":
+		parure = Data.chapter(Game.stage).ground
+	var l := Style.row(4)
+	l.alignment = BoxContainer.ALIGNMENT_CENTER
+	for id: String in Fiches.RARES:
+		var ic: Texture2D = load("res://assets/ui/parure_%s_masque.png" % id)
+		var own := range(3).filter(func(i: int) -> bool: return Game.parure_level(id, i) > 0).size()
+		var b := Style.touch(Vector2(64, 58), func() -> void:
+			parure = id
+			rebuild())
+		b.draw.connect(func() -> void:
+			b.draw_style_box(Style.box("p_carte_or") if Game.parure_count(id) > 0 else Style.box("case", Vector2.ZERO, 5), Rect2(9, 0, 46, 44))
+			Style.put(b, ic, Vector2(32, 22), Color.WHITE if own > 0 else Color(0.16, 0.14, 0.22))
+			Style.write(b, Vector2(0, 55), "%d / 3" % own, "texte", Style.OCRE if own == 3 else Style.GRIS, HORIZONTAL_ALIGNMENT_CENTER, 64.0)
+			if parure == id:
+				b.draw_rect(Rect2(8.5, -0.5, 47, 45), Color.WHITE, false, 1.0))
+		l.add_child(b)
+	_add(l)
+	var r: Dictionary = Fiches.RARES[parure]
+	var c := Style.column(4)
+	c.add_child(Style.label("Ensemble " + r.de, "gras", r.color))
+	var g := Style.row(5)
+	for i in 3:
+		var n := Game.parure_level(parure, i)
+		var ic: Texture2D = load("res://assets/ui/parure_%s_%s.png" % [parure, Fiches.PIECES[i][0]])
+		var b := Style.touch(Vector2(110, 62), func() -> void:
+			piece = i
+			rebuild())
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		b.draw.connect(func() -> void:
+			b.draw_style_box(Style.box("p_carte_or") if Game.mis[i] == parure else Style.box("case", Vector2.ZERO, 5), Rect2(0, 0, 46, 46))
+			Style.put(b, ic, Vector2(23, 23), Color.WHITE if n > 0 else Color(0.16, 0.14, 0.22))
+			Style.write(b, Vector2(52, 14), Fiches.PIECES[i][1], "gras", Style.PALE if n > 0 else Style.DIM)
+			Style.write(b, Vector2(52, 28), "Niv. %d" % n if n > 0 else "À trouver", "texte", Style.GRIS)
+			Style.write(b, Vector2(52, 41), "Porté" if Game.mis[i] == parure else "", "texte", Style.OCRE)
+			if Game.can_parure(parure, i):
+				b.draw_texture(ui.tex.point, Vector2(38, -2))
+			if piece == i:
+				b.draw_rect(Rect2(-0.5, -0.5, 47, 47), Color.WHITE, false, 1.0))
+		g.add_child(b)
+	c.add_child(g)
+	var n := Game.parure_level(parure, piece)
+	var stat: String = Data.BOOSTS[Fiches.PIECES[piece][2]]
+	var row := Style.row(6)
+	var t := _text("%s +%d %%" % [stat, roundi(Game.parure_value(parure, piece) * 100.0)] if n > 0 else "%s rôde par ici : %s." % [r.name, Fiches.lieux("rare_" + parure)], Style.PALE if n > 0 else Style.GRIS)
+	row.add_child(t)
+	if n > 0:
+		var w := Style.button("Retirer" if Game.mis[piece] == parure else "Porter", func() -> void:
+			Game.put_parure(parure, piece)
+			Son.joue("porter")
+			rebuild())
+		w.custom_minimum_size = Vector2(76, 36)
+		row.add_child(w)
+		var full := n >= Fiches.NIVEAU_MAX
+		var u := Style.button("Maximum" if full else "Renforcer\n%d/%d" % [Game.parures["%s_%d" % [parure, piece]].n, Game.parure_need(parure, piece)], func() -> void:
+			if Game.raise_parure(parure, piece):
+				Son.joue("porter")
+			rebuild(), "or", "cerne")
+		u.disabled = not Game.can_parure(parure, piece)
+		u.custom_minimum_size = Vector2(80, 36)
+		row.add_child(u)
+	c.add_child(row)
+	var on := Game.parure_count(parure)
+	for k: String in r.deux:
+		c.add_child(_text("Deux pièces : %s +%d %%" % [Data.BOOSTS[k], roundi(r.deux[k] * 100.0)], Style.OCRE if on >= 2 else Style.DIM))
+	c.add_child(_text("Trois pièces, %s : %s" % [r.pouvoir, Game.don_text(parure, Game.parure_rang(parure))], Style.OCRE if on >= 3 else Style.DIM))
+	_add(Style.card(c))
+	var ou := _text("")
+	live.append(func() -> void:
+		ou.text = "Les gardiens rares passent à partir de l'étape %d." % Fiches.RARE_STAGE if Game.best < Fiches.RARE_STAGE else "Un gardien rare passera dans %d min de combat. Ce sera celui du paysage où tu te bats, avec une pièce de plus par monde, trois au plus." % maxi(1, ceili(Game.rare_t / 60.0)))
+	_add(ou)
+	var tout := Style.button("Porter l'ensemble", func() -> void:
+		for i in 3:
+			if Game.mis[i] != parure:
+				Game.put_parure(parure, i)
+		Son.joue("porter")
+		rebuild())
+	tout.custom_minimum_size = Vector2(150, 32)
+	tout.disabled = on == 3 or Game.parure_rang(parure) == 0
+	extra.add_child(tout)
+	var s := _etape_de(parure)
+	var va := Style.button("Aller l'affronter", func() -> void:
+		Game.travel(s)
+		close(), "or")
+	va.custom_minimum_size = Vector2(150, 32)
+	va.disabled = s < Fiches.RARE_STAGE or ui.battle.boss != null or Data.chapter(Game.stage).ground == parure
+	extra.add_child(va)
+
+
+## Plus haute étape atteinte dans ce paysage, 0 s'il est encore inconnu.
+func _etape_de(ground: String) -> int:
+	for c in range(Data.chapter_of(Game.best), -1, -1):
+		if Data.CHAPTERS[c % Data.CHAPTERS.size()].ground == ground:
+			return mini(Game.best, (c + 1) * Data.STAGES_PER_CHAPTER)
+	return 0
+
+
+# ---------------------------------------------------------------- bestiaire
+func _bestiaire() -> void:
+	var toutes := Fiches.toutes()
+	var vues := toutes.filter(func(k: String) -> bool: return Game.fiches.get(k, 0.0) >= 1.0)
+	var vue := vues.has(bete)
+	var n: float = Game.fiches.get(bete, 0.0)
+	var genre := Fiches.genre(bete)
+	var paliers: Array = Fiches.PALIERS[genre]
+	var gagnees := Fiches.etoiles(bete, n)
+	# fiche : la créature bouge, avec ce qu'on sait d'elle
+	var row := Style.row(8)
+	var cadre := Panel.new()
+	cadre.add_theme_stylebox_override("panel", Style.box("case"))
+	cadre.custom_minimum_size = Vector2(132, 128)
+	cadre.mouse_filter = MOUSE_FILTER_IGNORE
+	var esp := Fiches.espece(bete)
+	var dessin: Texture2D = load("res://assets/sprites/fin_%s_walk.png" % esp)
+	var pied: Vector2 = Fins.T[esp][0]
+	var im := Control.new()
+	im.size = Vector2(124, 120)
+	im.position = Vector2(4, 4)
+	im.clip_contents = true
+	im.mouse_filter = MOUSE_FILTER_IGNORE
+	if vue and genre == "rare":
+		im.material = ShaderMaterial.new()
+		(im.material as ShaderMaterial).shader = Actor.MAT
+		Fiches.habille(im.material, bete.trim_prefix("rare_"))
+	im.draw.connect(func() -> void:
+		var w := dessin.get_width() / 8
+		var i := int(ui.battle.clock * 8.0) % 8 if vue else 0
+		var a := Rect2(pied - Vector2(62, 112), Vector2(124, 120)).intersection(Rect2(0, 0, w, dessin.get_height()))
+		im.draw_texture_rect_region(dessin, Rect2(a.position - pied + Vector2(62, 112), a.size), Rect2(a.position + Vector2(i * w, 0), a.size), Color.WHITE if vue else NUIT))
+	im.set_meta("vif", true)
+	cadre.add_child(im)
+	row.add_child(cadre)
+	var c := Style.column(3)
+	c.size_flags_horizontal = SIZE_EXPAND_FILL
+	c.add_child(Style.label(Fiches.nom(bete) if vue else "Inconnu", "gras", Fiches.RARES[bete.trim_prefix("rare_")].color if vue and genre == "rare" else Style.OCRE))
+	c.add_child(_text("%s, %s" % [{"monstre": "Monstre", "gardien": "Gardien", "rare": "Gardien rare"}[genre], Fiches.lieux(bete)]))
+	if vue:
+		c.add_child(_text(Fiches.note(bete), Style.PALE))
+	else:
+		c.add_child(_text("Bats-le une première fois pour écrire sa fiche."))
+	var s := Control.new()
+	s.custom_minimum_size = Vector2(60, 12)
+	s.mouse_filter = MOUSE_FILTER_IGNORE
+	s.draw.connect(func() -> void:
+		for i in paliers.size():
+			s.draw_texture(ui.tex.etoile if i < gagnees else ui.tex.etoile_0, Vector2(i * 9, 2)))
+	c.add_child(s)
+	c.add_child(_text("Vaincus : %s%s" % [Game.fmt(floorf(n)), "" if gagnees == paliers.size() else ", prochaine étoile à %s" % Game.fmt(paliers[gagnees])]))
+	row.add_child(c)
+	fixe.add_child(Style.card(row))
+	_add(Style.label("%d créatures sur %d, %d étoiles sur %d" % [vues.size(), toutes.size(), Game.etoiles, toutes.size() * 5], "gras", Style.OCRE))
+	_add(_text("Tes étoiles : Attaque et Vie +%d %%. Chaque étoile donne 1 %% et du jade." % roundi(Game.etoiles * Fiches.ETOILE * 100.0)))
+	for p: Array in Fiches.pages():
+		_add(Style.label(p[0], "texte", Style.BRUN))
+		var g := GridContainer.new()
+		g.columns = 8
+		g.size_flags_horizontal = SIZE_SHRINK_CENTER
+		g.add_theme_constant_override("h_separation", 1)
+		g.add_theme_constant_override("v_separation", 2)
+		for k: String in p[1]:
+			g.add_child(_vignette(k))
+		_add(g)
+
+
+func _vignette(k: String) -> Control:
+	var b := Style.touch(Vector2(44, 54), func() -> void:
+		bete = k
+		rebuild())
+	var vue: bool = Game.fiches.get(k, 0.0) >= 1.0
+	var n := Fiches.etoiles(k, Game.fiches.get(k, 0.0))
+	var esp := Fiches.espece(k)
+	var t: Texture2D = load("res://assets/sprites/%s_walk.png" % esp)
+	var w := t.get_width() / 8
+	var haut: float = Data.ENEMIES[esp].origin.y - Data.ENEMIES[esp].h / Actor.PX - 2.0       # le haut du dessin
+	var im := Control.new()
+	im.position = Vector2(3, 3)
+	im.size = Vector2(38, 38)
+	im.clip_contents = true
+	im.mouse_filter = MOUSE_FILTER_IGNORE
+	if vue and k.begins_with("rare_"):
+		im.material = ShaderMaterial.new()
+		(im.material as ShaderMaterial).shader = Actor.MAT
+		Fiches.habille(im.material, k.trim_prefix("rare_"))
+	im.draw.connect(func() -> void:
+		var y := maxf(0.0, minf(haut, t.get_height() - 38.0))
+		var x := roundf(w / 2.0) - 19.0 + (0.0 if Fiches.genre(k) == "monstre" else 22.0)      # un gardien ne montre que sa tête
+		im.draw_texture_rect_region(t, Rect2(0, 0, 38, 38), Rect2(x, y, 38, 38), Color.WHITE if vue else NUIT))
+	b.draw.connect(func() -> void:
+		b.draw_style_box(Style.box("p_carte_or") if n == 5 else Style.box("case", Vector2.ZERO, 5), Rect2(0, 0, 44, 44))
+		for i in 5:
+			b.draw_texture(ui.tex.etoile if i < n else ui.tex.etoile_0, Vector2(2 + i * 8, 46))
+		if bete == k:
+			b.draw_rect(Rect2(0.5, 0.5, 43, 43), Color.WHITE, false, 1.0))
+	b.add_child(im)
+	return b
 
 
 # ---------------------------------------------------------------- runes
@@ -1492,8 +1713,8 @@ func _process(_dt: float) -> void:
 		refresh()
 	if current == "profil" and int(ui.battle.clock * 2.0) != int((ui.battle.clock - _dt) * 2.0):
 		refresh()
-	if current in ["tenues", "compagnons"]:
-		for p: Control in body.find_children("*", "Panel", true, false):
+	if current in ["tenues", "compagnons", "bestiaire"]:
+		for p: Control in find_children("*", "Control", true, false):
 			if p.has_meta("vif"):
 				p.queue_redraw()
 

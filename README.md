@@ -30,6 +30,7 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 | Refaire sols, horizons, arbres, statues et nuages | `python3 tools/paysages.py` |
 | Ajouter un élément de décor depuis une image 1024 | `python3 tools/paysages.py --element nom image.png` |
 | Contrôler les mondes, leurs règles et les reliques | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- mondes` |
+| Contrôler le bestiaire, les gardiens rares et les ensembles | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- bestiaire` |
 | Contrôler le terrain des cinq paysages | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- paysages` |
 | Ajouter un personnage depuis une image 1024 | `python3 tools/heros.py --image nom image.png` |
 | Refaire les compagnons | `python3 tools/compagnons.py [nom...]` |
@@ -128,6 +129,23 @@ Tout se règle dans `scripts/data.gd` :
 - Une règle entame le héros sans jamais l'achever ; aucune ne s'applique dans la tour, les épreuves et le colosse.
 - Les couleurs passent par `shaders/teinte.gdshaderinc`, sur le décor seulement : les personnages gardent les leurs.
 - Ajouter un monde : sa ligne dans `MONDES`, sa règle dans `scripts/mondes.gd`, `art/generes/relique_<id>.png` (32 × 32) puis `python3 tools/icones.py`. Contrôle : `tests/sim.tscn -- mondes`.
+
+## Bestiaire, gardiens rares et ensembles
+
+- **Bestiaire** (`scripts/fiches.gd`) : 37 fiches, une par créature. Cinq étoiles par fiche selon le nombre de vaincus (`PALIERS`) ; chaque étoile donne attaque et vie +1 % et du jade. Les absences comptent.
+- **Gardiens rares** : à partir de l'étape 12, il en passe un toutes les neuf à quatorze minutes de combat, celui du paysage où l'on se bat (`RARES`). Ce sont des gardiens du jeu sous d'autres couleurs, teintées par `shaders/actor.gdshader`. Le laisser filer ne coûte rien.
+- **Ensembles** : chaque gardien rare laisse les pièces du sien (masque, gants, bottes), une de plus par monde, trois au plus, d'abord celles qui manquent. Deux pièces portées donnent un bonus, trois un pouvoir, aussi fort que la pièce la plus faible. Niveau 10 au plus.
+
+| Paysage | Gardien rare | Deux pièces | Trois pièces |
+|---|---|---|---|
+| Sentier de montagne | Ours d'or | Vie +50 % | Peau d'or : moins de dégâts sous la moitié de la vie |
+| Bambouseraie | Mante de nacre | Vitesse d'attaque +15 % | Frénésie : chaque ennemi vaincu accélère les coups |
+| Temple des mariées | Juge des noyés | Pouvoirs +30 % | Sursis : un pouvoir lancé peut être prêt aussitôt |
+| Tombeau d'argile | Empereur de jade | Or +60 % | Garde d'argile : un soldat frappe toutes les 5 s |
+| Mont des braises | Dragon de nuit | Attaque +50 % | Sang brûlant : les coups d'arme enflamment |
+
+- Une partie d'avant le bestiaire retrouve ses étoiles d'après les ennemis déjà vaincus (`Game._retrouve`), sans jade.
+- Ajouter une créature : sa note dans `NOTES`. Contrôle : `tests/sim.tscn -- bestiaire`.
 
 ## Absence
 

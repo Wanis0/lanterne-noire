@@ -483,6 +483,8 @@ const FEATS := {
 	"defi": {"text": "Réussir %s défis", "goals": [1, 3, 5, 10, 25], "icon": "ic_defis"},
 	"spell": {"text": "Connaître %s pouvoirs", "goals": [6, 10, 15, 21], "icon": "tome", "fin": true},
 	"skin": {"text": "Posséder %s personnages", "goals": [3, 6, 10, 15, 21, 27], "icon": "ic_heros", "fin": true},
+	"rare": {"text": "Vaincre %s gardiens rares", "goals": [1, 5, 20, 60, 150], "icon": "ic_ensembles"},
+	"fiche": {"text": "Gagner %s étoiles au bestiaire", "goals": [10, 30, 60, 100, 140, 185], "icon": "ic_bestiaire", "fin": true},
 	"ami": {"text": "Adopter %s compagnons", "goals": [1, 3, 5, 8], "icon": "ic_compagnons", "fin": true},
 }
 const FEAT_JADE := 50

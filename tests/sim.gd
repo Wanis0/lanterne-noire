@@ -65,6 +65,10 @@ func _ready() -> void:
 		await _mondes()
 		get_tree().quit()
 		return
+	if a[0] == "bestiaire":
+		await _bestiaire()
+		get_tree().quit()
+		return
 	if a[0] == "surprises":
 		await _surprises()
 		get_tree().quit()
@@ -675,6 +679,8 @@ func _rules() -> void:
 	Game.wear("arme", Game.best_gear("arme"))
 	check(Game.attack_l() > atk, "arme portée : attaque %s -> %s" % [Big.text(atk), Big.text(Game.attack_l())])
 	# tenues : condition, prix, effet
+	Game.fiches = {}                     # les étoiles du bestiaire s'ajoutent aux mêmes bonus
+	Game.etoiles = 0
 	check(not Game.take_skin("braise") and not Game.take_skin("renard"), "tenue refusée sans la condition")
 	Game.rank = 4
 	Game.peak_rank = 4
@@ -1046,6 +1052,7 @@ func _screen() -> void:
 	var m: Control = load("res://scenes/main.tscn").instantiate()
 	add_child(m)
 	var ui: Ui = m.ui
+	Game.rare_t = 1e9                    # aucun gardien rare pendant la visite des écrans
 	for r: Vector2i in [Vector2i(1170, 2532), Vector2i(1920, 1080)]:
 		get_window().size = r
 		await _frames(4)
@@ -1196,6 +1203,10 @@ func _more_panels(ui: Ui) -> void:
 	Game.stage = 110
 	Game.births = 1
 	Game.defi = ""
+	if ui.battle.boss:                   # un gardien en plein combat fermerait les défis
+		ui.battle.flee()
+	Game.kills = 0
+	Game.farming = false
 	ui.sheet.open("defis")
 	await _frames(4)
 	await _tap(_button(ui, "Relever"))
@@ -1661,3 +1672,180 @@ func _mondes() -> void:
 		var k: int = Game.stats.kill
 		await _frames(300)
 		check(int(Game.stats.kill) > k + 4, "%s : %d vaincus en 10 s (force %.1f contre %.1f)" % [Data.monde_name(w), int(Game.stats.kill) - k, Game.attack_l(), Game.foe_hp_l()])
+
+
+func _bestiaire() -> void:
+	# --- tables
+	var toutes := Fiches.toutes()
+	check(toutes.size() == 37 and toutes.all(func(k: String) -> bool: return toutes.count(k) == 1 and Fiches.note(k).length() > 30 and Fiches.lieux(k) != "" and ResourceLoader.exists("res://assets/sprites/fin_%s_walk.png" % Fiches.espece(k)) and ResourceLoader.exists("res://assets/sprites/%s_walk.png" % Fiches.espece(k))), "37 fiches, une par créature, toutes dessinées")
+	check(range(1, 101).all(func(s: int) -> bool: return Data.guardian(s) in toutes) and Data.COLOSSES.all(func(k: String) -> bool: return k in toutes), "tout gardien a sa fiche")
+	check(Fiches.RARES.keys().all(func(id: String) -> bool: return range(3).all(func(i: int) -> bool: return ResourceLoader.exists("res://assets/ui/parure_%s_%s.png" % [id, Fiches.PIECES[i][0]]) and ResourceLoader.exists("res://assets/ui/parure_%s_%s_g.png" % [id, Fiches.PIECES[i][0]])) and not Game.don_text(id, 10).contains("%s")), "quinze pièces dessinées")
+	# --- étoiles
+	var atk := Game.attack_l()
+	var j: float = Game.jade
+	var vu := []
+	Game.etoile.connect(func(k: String, n: int) -> void: vu.append([k, n]))
+	Game.observe("loup", 24.0)
+	check(Game.etoiles == 0 and vu.is_empty(), "24 loups : pas encore d'étoile")
+	Game.observe("loup")
+	check(Game.etoiles == 1 and vu == [["loup", 1]] and Game.jade == j + 20.0 and is_equal_approx(Game.attack_l() - atk, Big.of(1.01)), "25 loups : une étoile, 20 jade, attaque +1 %")
+	Game.observe("loup", 800.0)
+	check(Game.etoiles == 3 and Game.jade == j + 120.0, "deux étoiles d'un coup, toutes payées")
+	Game.observe("ours")
+	check(Game.etoiles == 4, "un gardien : une étoile dès le premier")
+	# --- pièces
+	Game.rare = "montagne"
+	Game.stage = 50
+	var got := Game.rare_falls()
+	check(got.size() == 1 and Game.rare == "" and Game.rare_t >= Fiches.RARE_ATTENTE[0] and Game.stats.rare == 1, "premier monde : une pièce, et le suivant est prévu")
+	for s: int in [150, 250]:
+		Game.rare = "montagne"
+		Game.stage = s
+		got = Game.rare_falls()
+		check(got.size() == mini(3, 1 + Data.monde_of(s)), "étape %d : %d pièces" % [s, got.size()])
+	check(Game.parure_rang("montagne") == 1 and Game.parure_count("montagne") == 3 and Game.parure("montagne") == 0.4, "les pièces qui manquent d'abord, portées aussitôt : ensemble complet")
+	var hp := Game.hp_l()
+	Game.put_parure("montagne", 0)
+	check(Game.parure("montagne") == 0.0 and Game.hp_l() == hp, "deux pièces : le bonus de vie reste, le pouvoir s'en va")
+	Game.put_parure("montagne", 1)
+	check(Game.hp_l() < hp and Game.mis == ["", "", "montagne"], "une pièce : plus de bonus")
+	Game.put_parure("temple", 0)
+	check(Game.mis[0] == "", "on ne porte pas ce qu'on n'a pas")
+	Game.parures.montagne_2 = {"l": 1, "n": 2}
+	check(Game.can_parure("montagne", 2) and Game.raise_parure("montagne", 2) and Game.parure_level("montagne", 2) == 2 and not Game.can_parure("montagne", 2), "deux exemplaires : niveau 2")
+	# --- sauvegarde
+	var d: Dictionary = JSON.parse_string(JSON.stringify(Game._state()))
+	d.time = Game.now()
+	d.fiches.intrus = 5
+	d.parures.montagne_9 = {"l": 1, "n": 1}
+	var e := Game.etoiles
+	Game._restart(d)
+	check(Game.etoiles == e and Game.parure_level("montagne", 2) == 2 and Game.mis[2] == "montagne" and not Game.fiches.has("intrus") and not Game.parures.has("montagne_9"), "sauvegarde relue, intrus écartés")
+	d.erase("fiches")
+	d.erase("parures")
+	d.erase("mis")
+	d.stats.kill = 30000
+	d.stats.boss = 90
+	d.stage = 90
+	d.best = 90
+	d.peak = 90
+	d.jade = 7
+	Game._restart(d)
+	check(Game.fiches.loup == 1200.0 and Game.fiches.golem == 1200.0 and Game.fiches.taureau >= 1.0 and not Game.fiches.has("cendres") and Game.etoiles > 60 and Game.jade == 7.0, "partie d'avant : fiches retrouvées (%d étoiles), sans jade" % Game.etoiles)
+	var n: float = Game.fiches.golem
+	Game.vigil(7200.0)
+	check(Game.fiches.golem > n + 20.0, "l'absence compte aussi")
+	# --- en combat
+	_fresh()
+	Game.parures = {}
+	Game.mis = ["", "", ""]
+	Game.fiches = {}
+	Game.etoiles = 0
+	Game.auto = false
+	Game.levels.atk = 1500
+	Game.levels.hp = 1500
+	add_child(load("res://scenes/main.tscn").instantiate())
+	var m: Control = get_child(0)
+	var b: Battle = m.battle
+	await _calme(b, 11, 30)
+	Game.rare_t = 0.01
+	b.pause = 0.0
+	await _frames(20)
+	check(b.boss == null and Game.rare == "", "avant l'étape 12, aucun gardien rare")
+	for g: String in Fiches.RARES:
+		await _calme(b, 15 + 20 * Fiches.RARES.keys().find(g), 100)
+		var s: int = Game.stage
+		Game.kills = 7
+		Game.rare_t = 0.01
+		b.pause = 0.0
+		var la: bool = await _until(func() -> bool: return b.boss != null, 20)
+		check(la and Game.rare == g and b.boss.kind == Fiches.RARES[g].kind and is_equal_approx(b.boss_max, Fiches.RARE_TIME), "%s apparaît dans son paysage" % Fiches.RARES[g].name)
+		b.hero.cool = 0.0
+		var tombe: bool = await _until(func() -> bool: return b.boss == null, 900)
+		await _frames(3)
+		check(tombe and Game.fiches.get("rare_" + g, 0.0) == 1.0 and range(3).any(func(i: int) -> bool: return Game.parure_level(g, i) == 1) and Game.stage == s and Game.kills == 7 and is_instance_valid(m.ui.popup) and m.ui.popup.get_meta("image") != null, "vaincu : une pièce, l'étape reprend où elle en était")
+	await _calme(b, 15, 100)
+	var f: bool = Game.farming
+	Game.rare_t = 0.01
+	b.pause = 0.0
+	await _until(func() -> bool: return b.boss != null, 20)
+	b.flee()
+	await _frames(2)
+	check(b.boss == null and Game.rare == "" and Game.farming == f and Game.rare_t > 100.0, "laissé filer : rien de perdu")
+	Game.rare_t = 0.01
+	await _until(func() -> bool: return b.boss != null, 60)
+	Game.travel(30)
+	await _frames(2)
+	check(b.boss == null and Game.rare == "", "parti pendant le combat : plus de gardien rare")
+	# --- pouvoirs des ensembles
+	for g: String in Fiches.RARES:
+		for i in 3:
+			Game.parures["%s_%d" % [g, i]] = {"l": 1, "n": 0}
+	var porte := func(g: String) -> void: Game.mis = [g, g, g]
+	await _calme(b, 15, 100)
+	Game.levels.hp = 0
+	while Game.hp_l() < Game.foe_atk_l() + 1.6:
+		Game.levels.hp += 5
+	await _frames(2)
+	var coup := func() -> float:
+		var l := b._place("loup", b.hero.position + Vector2(40, 0), 1.0, 1.0)
+		var t := 0.0
+		for i in 40:
+			b.hero.hp = 0.4 * b.hero.hp_max
+			b.blesse(l, 1.0)
+			t += 0.4 * b.hero.hp_max - b.hero.hp
+		b._kill(l, false)
+		return t
+	porte.call("")
+	var nu: float = coup.call()
+	Game.mis = ["", "montagne", ""]
+	Game.mis = ["montagne", "montagne", "montagne"]
+	b.hero.unit = Game.hp_l()
+	var hp2 := Game.hp_l()
+	var dur: float = coup.call()
+	var juste := nu * 0.6
+	check(dur < juste * 1.1 and dur > 0.0 and hp2 > 0.0, "peau d'or : %.2f fois les dégâts" % (dur / nu))
+	porte.call("bambous")
+	for i in 12:
+		b._kill(_mannequin(b, Vector2(300, 0)), true)
+	check(b.frenesie.n == 10, "frénésie : dix d'affilée au plus")
+	await _frames(140)
+	check(b.frenesie.n == 0, "puis elle retombe")
+	porte.call("temple")
+	var prets := 0
+	for i in 300:
+		b.cooldowns.feu = 0.0
+		b._cast("feu")
+		b.casting = ""
+		prets += int(b.cooldowns.feu < 1.0)
+	check(prets > 20 and prets < 80, "sursis : %d pouvoirs prêts sur 300" % prets)
+	porte.call("tombeau")
+	await _calme(b, 15, 100)
+	var w := _mannequin(b, Vector2(200, 0))
+	var pv := w.hp
+	w.hp = 1e9
+	b.soldat_t = 0.0
+	Game.levels.atk = 3000
+	var frappe: bool = await _until(func() -> bool: return not is_instance_valid(w) or w.hp < pv, 40)
+	check(frappe, "garde d'argile : le soldat frappe")
+	porte.call("braises")
+	await _calme(b, 15, 100)
+	w = _mannequin(b, Vector2(30, 0), 1e30)
+	b._strike(w)
+	check(w.brule == 3.0, "sang brûlant : le coup d'arme enflamme")
+	Game.defi = "nu"
+	check(Game.parure("braises") == 0.0 and Game._parures("atk") == 0.0, "le défi sans équipement retire aussi les ensembles")
+	Game.defi = ""
+	# --- écrans
+	for p: String in ["bestiaire", "equipement"]:
+		m.ui.sheet.ensembles = true
+		m.ui.sheet.open(p)
+		await _frames(4)
+		check(_outside(m.ui) == 0, "%s : rien ne dépasse" % p)
+	for k: String in toutes:
+		m.ui.sheet.bete = k
+		m.ui.sheet.open("bestiaire")
+		await _frames(1)
+	m.ui.sheet.close()
+	Game.best = 95
+	check(m.ui.sheet._etape_de("montagne") == 20 and m.ui.sheet._etape_de("braises") == 95, "aller l'affronter mène à la plus haute étape du paysage")

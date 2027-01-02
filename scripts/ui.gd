@@ -4,7 +4,7 @@ extends Control
 ## rubans, butin, bulle et flèche de la petite lanterne qui guide.
 
 const NAV := ["entrainement", "techniques", "equipement", "percee", "royaume", "quetes", "invocation"]
-const NAMES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "presence": "Présence", "carte": "Carte", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis", "compagnons": "Amis"}
+const NAMES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "presence": "Présence", "carte": "Carte", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis", "compagnons": "Amis", "bestiaire": "Bestiaire"}
 const SLOT := 42.0
 
 var battle: Battle
@@ -47,7 +47,7 @@ var tex := {}
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	for n: String in ["or", "jade", "tome", "or_p", "jade_p", "tome_p", "pt_crane", "filet", "fleche", "horloge", "fermer", "auto", "anneau", "voile", "onde", "point", "sceau", "queue", "ruban_rouge", "pt_deplacer", "pt_repeter", "pt_avancer", "pt_menu", "case", "braise_p", "fer_p", "rune_p", "objet_p", "ami_p"]:
+	for n: String in ["or", "jade", "tome", "or_p", "jade_p", "tome_p", "pt_crane", "filet", "fleche", "horloge", "fermer", "auto", "anneau", "voile", "onde", "point", "sceau", "queue", "ruban_rouge", "pt_deplacer", "pt_repeter", "pt_avancer", "pt_menu", "case", "braise_p", "fer_p", "rune_p", "objet_p", "ami_p", "etoile", "etoile_0"]:
 		tex[n] = load("res://assets/ui/%s.png" % n)
 	for id: String in Data.SPELLS:
 		tex["spell_" + id] = load("res://assets/ui/spell_%s.png" % id)
@@ -91,10 +91,21 @@ func _ready() -> void:
 		if Game.trial == "tour":
 			if shows.is_empty():
 				_show("encre", "ÉTAGE %d" % Game.trial_level.tour, Data.ENEMIES[battle.boss.kind].name, "", 0.9)
+		elif Game.rare != "":
+			_show("encre", "GARDIEN RARE", Fiches.RARES[Game.rare].name, "", 1.8)
 		elif Game.trial == "colosse":
 			_show("encre", "COLOSSE", Data.ENEMIES[battle.boss.kind].name, "", 1.5)
 		else:
 			_show("encre", "GARDIEN", Data.ENEMIES[battle.boss.kind].name, "", 1.5))
+	battle.rare_ended.connect(func(id: String, got: Array) -> void:
+		var r: Dictionary = Fiches.RARES[id]
+		if got.is_empty():
+			announce("%s s'en va" % r.name, "Il repassera dans ce paysage")
+			return
+		Son.joue("victoire")
+		var p := "parure_%s_%s" % [id, Fiches.PIECES[got[0]][0]]
+		reward(r.name, p, Game.piece_name(id, got[0]) if got.size() == 1 else "%d pièces de son ensemble" % got.size(), 3.5))
+	Game.etoile.connect(func(k: String, n: int) -> void: _loot("jade", "%s, étoile %d : jade +%d" % [Fiches.nom(k), n, Fiches.ETOILE_JADE * n]))
 	battle.floor_cleared.connect(func(f: int, g: Array) -> void:
 		_loot("jade", "Jade +%d" % g[0])
 		if g[1] > 0:
@@ -247,7 +258,7 @@ func _draw_banner() -> void:
 	var b := battle.boss
 	banner.draw_style_box(Style.box("p_panneau"), Rect2(2, 4, 334, 68 if b else 56))
 	if b:
-		var d := Data.ENEMIES[b.kind].name as String
+		var d: String = Fiches.RARES[Game.rare].name if Game.rare != "" else Data.ENEMIES[b.kind].name
 		if Game.trial == "tour":
 			d = "Étage %d, %s" % [Game.trial_level.tour, d]
 		elif Game.trial == "colosse":
@@ -455,6 +466,8 @@ func _process(dt: float) -> void:
 	var forge := Game.can_fuse()
 	for k: String in Game.gear:
 		forge = forge or Game.gear[k].n >= Game.gear_need(k)
+	for k: String in Game.parures:
+		forge = forge or Game.can_parure(k.get_slice("_", 0), int(k.get_slice("_", 1)))
 	for s: String in Game.worn:
 		forge = forge or Game.best_gear(s) != Game.worn[s]
 	dots = {"entrainement": Game.can_pay(Game.cost_l("atk")), "techniques": skill, "equipement": forge, "percee": Game.can_rank(), "royaume": Game.tries["or"] + Game.tries.jade > 0,

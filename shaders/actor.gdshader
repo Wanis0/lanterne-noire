@@ -11,6 +11,11 @@ uniform float elite = 0.0;
 // mondes : pris dans une coque de glace, relevé en ombre d'encre
 uniform float givre = 0.0;
 uniform float ombre = 0.0;
+// gardien rare : clarté relue sur trois couleurs
+uniform float rare = 0.0;
+uniform vec3 r_noir = vec3(0.0);
+uniform vec3 r_milieu = vec3(0.5);
+uniform vec3 r_clair = vec3(1.0);
 
 varying float voile;
 
@@ -24,6 +29,10 @@ void fragment() {
 	vec2 px = floor(p);
 	float n = hash(px) * 0.45 + hash(floor(px / 3.0)) * 0.55;
 	float l = dot(c.rgb, vec3(0.35, 0.5, 0.15));
+	if (rare > 0.0) {
+		float k = clamp(l * 1.35, 0.0, 1.0);
+		c.rgb = mix(c.rgb, k < 0.5 ? mix(r_noir, r_milieu, k * 2.0) : mix(r_milieu, r_clair, k * 2.0 - 1.0), rare);
+	}
 	c.rgb = mix(c.rgb, flash.rgb * (0.35 + 1.1 * l), amount);
 	c.rgb = mix(c.rgb, vec3(0.035, 0.03, 0.05), ink);
 	if (givre > 0.0) {

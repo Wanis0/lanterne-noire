@@ -72,6 +72,21 @@ func _ready() -> void:
 		Game.wear(s, Game.best_gear(s))
 	var m: Control = load("res://scenes/main.tscn").instantiate()
 	add_child(m)
+	if a.has("tout"):                        # un bestiaire et des ensembles bien entamés
+		for k: String in Fiches.toutes().slice(0, 29):
+			Game.observe(k, [3.0, 40.0, 900.0, 15000.0].pick_random())
+		for k: String in ["montagne_0", "montagne_1", "montagne_2", "temple_0", "braises_2"]:
+			Game.parures[k] = {"l": 1 + randi() % 4, "n": 3}
+		Game.mis = ["montagne", "montagne", "montagne"]
+	for id: String in Fiches.RARES:
+		if a.has("r_" + id):                 # r_temple : ce gardien rare arrive (se place dans son paysage)
+			Game.rare_t = 0.5
+			name_ += "_rare"
+		if a.has("p_" + id):                 # p_temple : cet ensemble à l'écran
+			m.ui.sheet.parure = id
+			m.ui.sheet.ensembles = true
+		if a.has("b_" + id):                 # b_temple : la fiche de son gardien rare
+			m.ui.sheet.bete = "rare_" + id
 	if a.has("boss"):
 		Game.kills = Data.KILLS_PER_STAGE
 	for p: String in Drawer.TITLES:
