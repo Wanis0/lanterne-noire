@@ -712,7 +712,9 @@ func reward(t: String, icon: String, text: String, life := 0.0) -> void:
 	p.size = size
 	add_child(p)
 	var cy := roundf(size.y * 0.42)
-	var pic: Texture2D = load("res://assets/ui/%s_g.png" % icon)
+	var big := "res://assets/ui/%s_g.png" % icon          # les armes n'ont qu'une taille
+	var pic: Texture2D = load(big if ResourceLoader.exists(big) else "res://assets/ui/%s.png" % icon)
+	p.set_meta("image", pic)
 	p.draw.connect(func() -> void:
 		var x := roundf(size.x / 2.0)
 		p.draw_rect(Rect2(0, cy - 66, size.x, 132), Color(Style.NUIT, 0.8))

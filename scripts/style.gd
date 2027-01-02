@@ -192,11 +192,15 @@ static func write(c: CanvasItem, p: Vector2, t: String, n := "cerne", col := PAL
 
 ## Pose une image à sa taille, centrée en p.
 static func put(c: CanvasItem, t: Texture2D, p: Vector2, col := Color.WHITE) -> void:
+	if t == null:                        # dans le jeu exporté, une image absente fermerait l'application
+		return
 	c.draw_texture(t, (p - t.get_size() / 2.0).round(), col)
 
 
 ## Une case d'une planche horizontale de n images, coin haut gauche en p.
 static func frame(c: CanvasItem, t: Texture2D, n: int, i: int, p: Vector2, col := Color.WHITE) -> void:
+	if t == null:
+		return
 	var s := Vector2(t.get_width() / float(n), t.get_height())
 	c.draw_texture_rect_region(t, Rect2(p.round(), s), Rect2(Vector2(s.x * clampi(i, 0, n - 1), 0), s), col)
 

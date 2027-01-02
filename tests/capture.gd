@@ -93,6 +93,8 @@ func _ready() -> void:
 		if a.has(k[0]):
 			m.ui._show(k[1], k[2], k[3], k[4], 3.0)
 			name_ = k[0]
+	if a.has("mue"):                         # annonce d'une arme transformée
+		m.ui.reward(Data.WEAPONS[Game.weapon].name, "arme_%s2" % Game.weapon, "Forme %s : %s" % [(Data.FORMES[1].name as String).to_lower(), Data.FORMES[1].desc])
 	if a.has("cadeau"):
 		m.ui.reward("Cadeau du jour", "jade", "60 jade")
 		name_ = "cadeau"

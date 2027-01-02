@@ -1120,6 +1120,23 @@ func _new_panels(ui: Ui) -> void:
 	await _tap(ui.popup)
 	await _tap(_button(ui, "Renvoyer"))
 	check(Game.ami == "" and Game.amis.has("chat"), "compagnon renvoyé au toucher")
+	# chaque changement de forme, par le vrai bouton : l'annonce doit avoir son image
+	var muees := 0
+	for w: String in Data.WEAPONS:
+		for f in range(1, Data.FORMES.size()):
+			Game.lames[w] = int(Data.FORMES[f].l) - 1
+			Game.fer = 9999
+			ui.sheet.blade = w
+			ui.sheet.open("heros")
+			await _frames(4)
+			await _tap(_button(ui, "Améliorer"))
+			await _frames(3)
+			muees += int(Game.forme(w) == f + 1 and ui.popup != null and ui.popup.get_meta("image", null) != null)
+			if ui.popup:
+				await _tap(ui.popup)
+	check(muees == Data.WEAPONS.size() * 4, "armes transformées au toucher, image comprise : %d sur %d" % [muees, Data.WEAPONS.size() * 4])
+	Game.lames = {}
+	Game.fer = 0
 	for id: String in ["talents", "renaissance", "missions", "royaume"]:
 		ui.sheet.open(id)
 		await _frames(4)
