@@ -105,7 +105,7 @@ Tout se règle dans `scripts/data.gd` :
 - `RUNES`, `SOCKETS` : douze runes, six places ouvertes par l'étape. Un effet lit sa force avec `Game.rune("nom")`, zéro si la rune n'est pas posée.
 - `COMPAGNONS`, `AMI_KILLS` : huit compagnons, un seul à la fois. Il monte de niveau avec les ennemis vaincus ensemble, ou contre du jade.
 - `EXPEDITIONS`, `EXPE_SLOTS` : voyages des personnages non joués, comptés à l'horloge, jeu fermé compris.
-- `COLOSSES` : un par semaine, une minute, chaque barre vaut cinq étapes de plus. Seules les barres nouvelles de la semaine paient.
+- `COLOSSES` : un par semaine, une minute, chaque barre vaut dix étapes de plus. Seules les barres nouvelles de la semaine paient.
 - `DEFIS` : renaissances sous contrainte, bonus permanents.
 - Équipes : `Game.teams`, trois jeux de six pouvoirs. `Game.team_boss` désigne celle qui affronte les gardiens.
 
@@ -125,5 +125,9 @@ Réglages, « Copier le code » : la sauvegarde entière, compressée, avec un c
 
 - Les montants (or, attaque, vie des monstres) sont gardés en logarithme (`scripts/big.gd`) : aucun plafond. Affichage : A = mille, B = million… Z, puis AA, AB…
 - Attaque et vie : +5 % par niveau, x2 tous les 25 niveaux ; chaque percée donne x2, sans dernier rang.
-- Réglages dans `scripts/data.gd` (`FOE_HP`, `FOE_ATK`, `FOE_GOLD`, `RANK_POWER`, `RANK_COST`). Après un changement, relancer `sim -- infini 2000`.
+- Vingt étapes par paysage (`STAGES_PER_CHAPTER`), un gardien toutes les dix (`GUARD_EVERY`), un géant aux autres. Renaissance à l'étape 100, au bout des cinq paysages.
+- Réglages dans `scripts/data.gd` : `FOE_HP`, `FOE_ATK`, `FOE_GOLD` (pente par étape), `TRAIN` (prix de l'entraînement), `XP_COST`, `XP_POW` (niveaux), `RANK_POWER`, `RANK_COST` (percées), `BRAISE_STAGE`, `BRAISE_POW` (renaissance), `AWAY_RATE` (absence).
+- Après un changement, relancer `sim -- jours 60 14` (quatorze jours à une heure par jour, absence comprise) et `sim -- infini 400`. Repères à une heure par jour : les cinq paysages et l'étape 100 au deuxième jour, le dernier pouvoir (étape 240) vers la fin de la deuxième semaine.
+- `jours 60 3 - partie.json` écrit la partie simulée, `suite partie.json 500` la joue en vrai : les deux doivent avancer à peu près pareil. `cadence 1.5` mesure les monstres vaincus par seconde à force donnée.
+- Sauvegardes d'avant la version 7 : `Game._etale` les ramène à l'étape que le joueur tient encore ; `acquis` garde tout ce qui était débloqué, et l'originale reste dans `sauvegarde_v6.json`.
 - Personnages : table `SKINS` de `scripts/data.gd` (nom, effet, condition).

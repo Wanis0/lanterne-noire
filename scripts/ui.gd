@@ -123,7 +123,7 @@ func _ready() -> void:
 			Son.joue("victoire")
 			_show("or", "Étape réussie", "Chapitre %d, étape %d" % [Data.chapter_of(Game.stage - 1) + 1, Game.stage - 1], "", 2.0)
 			if Game.fresh:
-				_loot("jade", "Jade +10")
+				_loot("jade", "Jade +%d" % Data.RECORD_JADE)
 			if Game.won_defi != "":
 				reward("Défi réussi", "braise", Data.DEFIS[Game.won_defi].gain)
 				Game.won_defi = ""
@@ -143,6 +143,9 @@ func _ready() -> void:
 		else:
 			announce("Épreuve manquée", "Reviens plus fort"))
 	Game.returned.connect(func() -> void: sheet.open("absence"))
+	if not Game.etale.is_empty():        # partie d'avant la version 7
+		reward.call_deferred("Le chemin s'allonge", "tour", "Ton étape %d vaut l'étape %d" % Game.etale)
+		Game.etale = []
 	if not Game.offline.is_empty():
 		sheet.open.call_deferred("absence")
 

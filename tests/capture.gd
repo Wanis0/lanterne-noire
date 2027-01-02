@@ -95,6 +95,8 @@ func _ready() -> void:
 			name_ = k[0]
 	if a.has("mue"):                         # annonce d'une arme transformée
 		m.ui.reward(Data.WEAPONS[Game.weapon].name, "arme_%s2" % Game.weapon, "Forme %s : %s" % [(Data.FORMES[1].name as String).to_lower(), Data.FORMES[1].desc])
+	if a.has("converti"):                    # annonce d'une partie d'avant la version 7
+		m.ui.reward("Le chemin s'allonge", "tour", "Ton étape 443 vaut l'étape 126")
 	if a.has("cadeau"):
 		m.ui.reward("Cadeau du jour", "jade", "60 jade")
 		name_ = "cadeau"

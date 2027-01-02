@@ -10,6 +10,7 @@ signal bonded(id: String)            ## le compagnon a gagné un niveau
 signal lettered                      ## les coups ont gagné une lettre
 
 const SAVE := "user://sauvegarde.json"
+const SAVE_V6 := "user://sauvegarde_v6.json"
 
 var save_enabled := true
 var purse := Big.ZERO                ## log de l'or possédé : aucun plafond
@@ -53,6 +54,7 @@ var defi := ""                       ## défi en cours
 var defis := {"classe": 0, "muet": 0, "oubli": 0, "nu": 0, "verre": 0}     ## niveaux réussis
 var won_defi := ""                   ## défi réussi à l'instant, à annoncer
 var peak := 1                        ## plus haute étape, renaissances comprises : ce qui est débloqué le reste
+var acquis := 0                      ## étape qui valait ce qui était déjà débloqué avant la version 7, voir _etale
 var peak_level := 1
 var peak_rank := 0
 var fresh := false                   ## la dernière étape gagnée est un record
@@ -78,6 +80,7 @@ var trial_level := {"or": 1, "jade": 1, "tour": 1}     ## « tour » : prochain 
 var trial := ""                      ## épreuve en cours
 var options := {"chiffres": true, "secousses": true, "discrets": false, "chibi": false, "eco": false, "vibrations": true, "veille": true, "musique": 2, "bruits": 2}
 var offline := {}                    ## bilan de la dernière absence, à montrer (déjà acquis)
+var etale := []                      ## étapes avant et après la conversion de la version 7, à montrer une fois
 var seen := 0.0                      ## heure de la dernière image : un trou veut dire téléphone en veille
 var _t := 0.0
 var _new := {}                       ## partie neuve, pour repartir de zéro avant de lire une copie
@@ -124,8 +127,8 @@ func fight_stage() -> int:
 	if trial == "":
 		return stage
 	if trial == "colosse":
-		return 5 * (bars + 1)
-	return int(trial_level.tour) + Data.TOWER if trial == "tour" else 1 + int(trial_level[trial]) * 2
+		return 10 * (bars + 1)
+	return int(trial_level.tour) * 2 + Data.TOWER if trial == "tour" else 1 + int(trial_level[trial]) * 4
 
 
 func power_l() -> float: return rank * Big.of(Data.RANK_POWER) + Big.of(1.0 + 0.02 * (level - 1))
@@ -139,17 +142,19 @@ func gold_l() -> float: return Big.of((1.0 + gear_bonus("pendentif")) * (1.0 + b
 func foe_hp_l() -> float: return Big.of(28.0) + (fight_stage() - 1) * Big.of(Data.FOE_HP)
 func foe_atk_l() -> float: return Big.of(3.0) + (fight_stage() - 1) * Big.of(Data.FOE_ATK)
 func foe_gold_l() -> float: return Big.of(6.0) + gold_l() + (fight_stage() - 1) * Big.of(Data.FOE_GOLD)
-func foe_xp() -> float: return (1.0 + 0.2 * fight_stage()) * xp_mult()
+func foe_xp() -> float: return (1.0 + Data.FOE_XP * fight_stage()) * xp_mult()
 func xp_mult() -> float: return (1.0 + boost("xp")) * (1.0 + Data.PERKS.xp.mul * int(perks.xp)) * Big.val(defi_l("xp")) * (2.0 if blessed("b_xp") else 1.0)
 func skill_level(id: String) -> int: return skills[id].l if skills.has(id) else 1
 func skill_mult(id: String) -> float: return Big.val(defi_l("tech")) * (1.0 + 0.15 * (skill_level(id) - 1)) * (1.0 + boost("tech"))
 func might_l() -> float: return Big.add(attack_l() + Big.of(8.0 * attack_speed()), hp_l())
-func xp_need() -> float: return floorf(8.0 * pow(level, 1.35) + 6.0)
+func xp_need() -> float: return floorf(Data.XP_COST * pow(level, Data.XP_POW) + 6.0)
 func perk_l(id: String) -> float: return int(perks[id]) * Big.of(Data.PERKS[id].mul)
 
 
 # --- pouvoirs équipés et classes ---
-func spell_unlocked(id: String) -> bool: return id != "" and peak >= Data.SPELLS[id].stage
+## Ce qui compte pour débloquer.
+func reach() -> int: return maxi(peak, acquis)
+func spell_unlocked(id: String) -> bool: return id != "" and reach() >= Data.SPELLS[id].stage
 func known() -> Array: return Data.SPELLS.keys().filter(spell_unlocked)
 func cooldown(id: String) -> float: return Data.SPELLS[id].cd * maxf(0.4, 1.0 - boost("cd"))
 func signature_cd() -> float: return Data.SIGNATURE_CD * maxf(0.4, 1.0 - boost("cd"))
@@ -246,7 +251,7 @@ func forget_talents() -> void:
 
 
 # --- renaissance ---
-func braises_for(b: int) -> int: return int(pow(b / 10.0, 1.5))
+func braises_for(b: int) -> int: return int(pow(b / Data.BRAISE_STAGE, Data.BRAISE_POW))
 func can_be_reborn() -> bool: return best >= Data.REBIRTH
 func perk_cost(id: String) -> int: return Data.PERKS[id].cost + Data.PERKS[id].step * int(perks[id])
 func braises_spent() -> int:
@@ -293,7 +298,7 @@ func be_reborn() -> int:
 
 
 # --- défis ---
-func defi_goal(id: String) -> int: return 50 + 15 * int(defis[id])
+func defi_goal(id: String) -> int: return 100 + 20 * int(defis[id])
 func defi_open() -> bool: return births > 0
 
 
@@ -320,11 +325,11 @@ func quit_defi() -> void:
 
 
 # --- runes ---
-func rune_open(i: int) -> bool: return peak >= Data.SOCKETS[i]
+func rune_open(i: int) -> bool: return reach() >= Data.SOCKETS[i]
 func rune_level(id: String) -> int: return int(runes[id].l) if runes.has(id) else 0
 func rune_need(id: String) -> int: return rune_level(id) + 1
 func rune_value(id: String, l: int) -> float: return Data.RUNES[id].v + Data.RUNES[id].p * (maxi(1, l) - 1)
-func runes_ready() -> bool: return runes.keys().any(func(id: String) -> bool: return can_carve(id)) or socket.find("") in range(Data.SOCKETS.filter(func(s: int) -> bool: return peak >= s).size()) and runes.keys().any(func(id: String) -> bool: return not socket.has(id))
+func runes_ready() -> bool: return runes.keys().any(func(id: String) -> bool: return can_carve(id)) or socket.find("") in range(Data.SOCKETS.filter(func(s: int) -> bool: return reach() >= s).size()) and runes.keys().any(func(id: String) -> bool: return not socket.has(id))
 
 
 ## Force d'une rune posée, 0 si elle n'agit pas.
@@ -413,7 +418,7 @@ func open_chest(double: bool) -> Array:
 
 
 # --- expéditions ---
-func expe_slots() -> int: return Data.EXPE_SLOTS.filter(func(s: int) -> bool: return peak >= s).size()
+func expe_slots() -> int: return Data.EXPE_SLOTS.filter(func(s: int) -> bool: return reach() >= s).size()
 func away(id: String) -> bool: return expe.any(func(e: Dictionary) -> bool: return e.s == id)
 func expe_left(i: int) -> float: return maxf(0.0, float(expe[i].t) - now())
 func expe_likes(d: String, id: String) -> bool: return Data.EXPEDITIONS[d].aime.any(func(k: String) -> bool: return Data.SKINS[id].boost.has(k))
@@ -423,11 +428,11 @@ func expe_free() -> Array: return skins.keys().filter(func(id: String) -> bool: 
 ## Quantité rapportée par ce personnage.
 func expe_gain(d: String, id: String) -> float:
 	var n: float = Data.EXPEDITIONS[d].n * (1.0 + 0.1 * (int(skins.get(id, 1)) - 1)) * (1.5 if expe_likes(d, id) else 1.0)
-	return n * (1.0 + peak / 60.0) if d == "cratere" else n
+	return n * (1.0 + reach() / 100.0) if d == "cratere" else n
 
 
 func send(d: String, id: String) -> bool:
-	if expe.size() >= expe_slots() or not expe_free().has(id) or peak < Data.EXPEDITIONS[d].stage:
+	if expe.size() >= expe_slots() or not expe_free().has(id) or reach() < Data.EXPEDITIONS[d].stage:
 		return false
 	expe.append({"d": d, "s": id, "t": now() + Data.EXPEDITIONS[d].h * 3600.0})
 	count("expe")
@@ -580,7 +585,7 @@ func ami_progress(id: String) -> Array: return _progress(Data.COMPAGNONS[id].nee
 
 func _progress(need: Array) -> Array:
 	match need[0]:
-		"stage": return [peak, need[1]]
+		"stage": return [reach(), need[1]]
 		"rank": return [peak_rank, need[1]]
 		"boss": return [int(stats.boss), need[1]]
 		"day": return [day_index, need[1]]
@@ -684,14 +689,14 @@ func bond(n: int) -> void:
 func cost_l(id: String, n := 1) -> float:
 	var u: Dictionary = Data.UPGRADES[id]
 	var g := Big.of(u.growth)
-	var l: float = Big.of(u.cost / (u.growth - 1.0)) + levels[id] * g + (Big.of(pow(u.growth, n) - 1.0) if n * g < 15.0 else n * g)
+	var l: float = Big.of(u.cost * Data.TRAIN / (u.growth - 1.0)) + levels[id] * g + (Big.of(pow(u.growth, n) - 1.0) if n * g < 15.0 else n * g)
 	return l if l > 14.0 else Big.of(ceilf(Big.val(l) - 1e-6))
 
 
 func can_pay(l: float) -> bool: return purse >= l - 1e-12
 
 
-func trained(id: String) -> bool: return peak >= Data.UPGRADES[id].stage
+func trained(id: String) -> bool: return reach() >= Data.UPGRADES[id].stage
 
 
 func room(id: String) -> int:
@@ -916,7 +921,7 @@ func quest_progress() -> int:
 	match quest_def().kind:
 		"kill": return quest_kills
 		"atk", "hp": return int(levels[quest_def().kind])
-		"stage": return peak
+		"stage": return reach()
 		"rank": return peak_rank
 		"talent": return talents_spent()
 		"classe": return Data.CLASSES.keys().map(class_count).max()
@@ -999,7 +1004,7 @@ func claim_mission(id: String) -> int:
 # --- succès ---
 func feat_value(id: String) -> int:
 	match id:
-		"stage": return peak
+		"stage": return reach()
 		"level": return peak_level
 		"rank": return peak_rank
 		"floor": return int(trial_level.tour) - 1
@@ -1076,7 +1081,7 @@ func _advance() -> void:
 	fresh = best > peak
 	if fresh:
 		peak = best
-		jade += 10
+		jade += Data.RECORD_JADE
 	if defi != "" and best >= defi_goal(defi):
 		defis[defi] += 1
 		won_defi = defi
@@ -1089,12 +1094,15 @@ func _advance() -> void:
 ## Vie de monstre ôtée par seconde, pouvoirs compris en gros.
 func pace() -> float:
 	var hit := attack_l() + Big.of(1.0 + crit_chance() * (crit_power() - 1.0))
-	return Big.val(minf(9.0, hit - foe_hp_l())) * (attack_speed() + (0.0 if defi == "muet" else 2.2))
+	var arts := 0.0                      # un pouvoir de niveau 1 vaut un sixième de 2,2 coups par seconde
+	for id: String in loadout:
+		arts += skill_mult(id) if usable(id) else 0.0
+	return Big.val(minf(9.0, hit - foe_hp_l())) * (attack_speed() + 2.2 / Data.SLOTS * arts)
 
 
 ## Durée du combat contre le gardien de l'étape, 0 s'il gagnerait. « spare » : marge demandée.
 func boss_fight(spare := 1.0) -> float:
-	var t := (Data.GIANT_HP if stage % Data.STAGES_PER_CHAPTER else 24.0) * spare / maxf(pace(), 1e-9)
+	var t := (Data.GIANT_HP if stage % Data.GUARD_EVERY else 24.0) * spare / maxf(pace(), 1e-9)
 	var pain := Big.val(minf(9.0, foe_atk_l() - hp_l())) * spare
 	return t if t < Data.BOSS_TIME - 2.0 and pain * 1.9 - recovery() < 1.0 / t else 0.0
 
@@ -1127,7 +1135,7 @@ func _slay(n: float) -> float:
 ## Les missions du jour ne comptent que ce que le joueur a fait lui-même.
 func vigil(gap: float) -> void:
 	gap = minf(gap, Data.AWAY_MAX)
-	var was := {"stage": best, "peak": peak, "level": level, "rank": rank, "jade": jade, "fer": fer, "boss": int(stats.boss), "kill": int(stats.kill), "levels": levels.duplicate()}
+	var was := {"stage": best, "peak": reach(), "level": level, "rank": rank, "jade": jade, "fer": fer, "boss": int(stats.boss), "kill": int(stats.kill), "levels": levels.duplicate()}
 	var mine := purse
 	var own := today.duplicate()
 	var found := Big.ZERO
@@ -1141,7 +1149,7 @@ func vigil(gap: float) -> void:
 		var t := 0.0
 		while t < gap:
 			_invest()
-			var fight := boss_fight(1.2)
+			var fight := boss_fight(Data.AWAY_SPARE)
 			var rate := clampf(pace() * 2.0, 0.02, Data.AWAY_RATE)
 			var need := Data.KILLS_PER_STAGE / rate + fight if fight > 0.0 else 120.0
 			var dt := minf(need, gap - t)
@@ -1162,7 +1170,7 @@ func vigil(gap: float) -> void:
 	set_block_signals(false)
 	offline = {"time": gap, "gold": found, "stuck": stuck, "defi": won_defi, "stage": [was.stage, best], "level": [was.level, level], "rank": [was.rank, rank], "jade": jade - was.jade, "fer": fer - was.fer,
 		"boss": int(stats.boss) - was.boss, "kill": int(stats.kill) - was.kill, "atk": levels.atk - was.levels.atk, "hp": levels.hp - was.levels.hp,
-		"spells": Data.SPELLS.keys().filter(func(id: String) -> bool: return Data.SPELLS[id].stage > was.peak and Data.SPELLS[id].stage <= peak)}
+		"spells": Data.SPELLS.keys().filter(func(id: String) -> bool: return Data.SPELLS[id].stage > was.peak and Data.SPELLS[id].stage <= reach())}
 	won_defi = ""
 	if options.veille:
 		travelled.emit()
@@ -1198,7 +1206,7 @@ func climb() -> Array:
 
 func trial_reward_l(id: String) -> float:
 	var l: int = trial_level[id]
-	return Big.of(900.0) + gold_l() + l * 2 * Big.of(Data.FOE_GOLD) if id == "or" else Big.of(25.0 + 5.0 * l)
+	return Big.of(900.0) + gold_l() + l * 4 * Big.of(Data.FOE_GOLD) if id == "or" else Big.of(25.0 + 5.0 * l)
 
 
 ## Verse la récompense et renvoie son montant écrit.
@@ -1221,7 +1229,7 @@ func apply_options() -> void:
 
 
 # --- sauvegarde : fichier temporaire puis renommage, pour survivre à une coupure ---
-const KEYS := ["pseudo", "played", "since", "purse", "best_hit", "skins", "skin", "amis", "ami", "jade", "stage", "best", "farming", "weapon", "lames", "fer", "levels", "level", "xp", "rank", "gear", "worn", "skills", "auto", "quest", "quest_kills", "stats", "blessings", "day", "day_index", "day_taken", "tries", "trial_level", "options", "teams", "team", "team_boss", "runes", "socket", "expe", "colosse", "defi", "defis", "peak", "peak_level", "peak_rank", "braises", "births", "perks", "talents", "today", "today_done", "feats"]
+const KEYS := ["pseudo", "played", "since", "purse", "best_hit", "skins", "skin", "amis", "ami", "jade", "stage", "best", "farming", "weapon", "lames", "fer", "levels", "level", "xp", "rank", "gear", "worn", "skills", "auto", "quest", "quest_kills", "stats", "blessings", "day", "day_index", "day_taken", "tries", "trial_level", "options", "teams", "team", "team_boss", "runes", "socket", "expe", "colosse", "defi", "defis", "peak", "acquis", "peak_level", "peak_rank", "braises", "births", "perks", "talents", "today", "today_done", "feats"]
 
 
 func save_game() -> void:
@@ -1231,7 +1239,7 @@ func save_game() -> void:
 
 
 func _state() -> Dictionary:
-	var d := {"v": 6, "time": now()}
+	var d := {"v": 7, "time": now()}
 	for k: String in KEYS:
 		d[k] = get(k)
 	return d
@@ -1304,8 +1312,11 @@ func _restart(d: Dictionary) -> void:
 func load_game() -> void:
 	if not FileAccess.file_exists(SAVE):
 		return
-	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+	var t := FileAccess.get_file_as_string(SAVE)
+	var d: Variant = JSON.parse_string(t)
 	if d is Dictionary:
+		if int(d.get("v", 1)) < 7:       # la conversion ne se défait pas : on garde l'originale à côté
+			_write(SAVE_V6, t)
 		restore(d)
 
 
@@ -1437,9 +1448,54 @@ func restore(d: Dictionary) -> void:
 		worn[k] = clampi(int(worn[k]), -1, 5)
 		if worn[k] >= 0 and not gear.has("%s_%d" % [k, worn[k]]):
 			worn[k] = -1
+	if int(d.get("v", 1)) < 7:
+		_etale()
 	var gap := now() - float(d.get("time", now()))
 	if gap > Data.AWAY_MIN:
 		vigil(gap)
+
+
+## Version 7 : vingt étapes par paysage au lieu de cinq, et une pente plus raide. Ce qui était débloqué le reste (acquis) ;
+## la partie reprend à la plus haute étape que ce joueur tiendrait, avec l'entraînement que l'or de cette étape peut payer.
+func _etale() -> void:
+	var was := peak
+	for a: Array in Data.ANCIEN:
+		if was >= a[0]:
+			acquis = a[1]
+	stats.boss = int(stats.boss) * 3
+	var own := levels.duplicate()
+	var mine := purse
+	var s := 1
+	var lost := 0
+	while lost < 10:                     # quelques étapes d'écart : un gardien est plus dur que le géant d'après
+		stage = s + lost + 1
+		_entraine(own)
+		if boss_fight(Data.AWAY_SPARE) > 0.0:
+			s = stage
+			lost = 0
+		else:
+			lost += 1
+	stage = s
+	best = s
+	peak = s
+	kills = 0
+	farming = false
+	_entraine(own)
+	purse = minf(mine, foe_gold_l() + Big.of(200.0))
+	best_hit = minf(best_hit, attack_l() + Big.of(20.0))
+	trial_level.tour = mini(trial_level.tour, maxi(1, (s - Data.TOWER) / 2))
+	for id: String in Data.TRIALS:
+		trial_level[id] = mini(trial_level[id], maxi(1, s / 4))
+	colosse.record = mini(colosse.record, maxi(1, s / 10))
+	etale = [was, s]
+
+
+## Ramène l'attaque et la vie à ce que 300 monstres de l'étape paient, sans jamais dépasser ce qu'elles étaient.
+func _entraine(own: Dictionary) -> void:
+	for id: String in ["atk", "hp"]:
+		var u: Dictionary = Data.UPGRADES[id]
+		var n := int((foe_gold_l() + Big.of(300.0) - Big.of(u.cost * Data.TRAIN)) / Big.of(u.growth))
+		levels[id] = clampi(n, 0, int(own[id]))
 
 
 func _merge(cur: Dictionary, v: Dictionary) -> void:

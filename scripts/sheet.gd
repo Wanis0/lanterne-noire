@@ -649,7 +649,7 @@ func _expeditions() -> void:
 		_add(Style.card(r, "carte_or" if back else "carte"))
 	if Game.expe.size() >= Game.expe_slots():
 		for s: int in Data.EXPE_SLOTS:
-			if Game.peak < s:
+			if Game.reach() < s:
 				_add(_text("Un départ de plus à l'étape %d." % s, Style.DIM))
 				break
 		return
@@ -657,7 +657,7 @@ func _expeditions() -> void:
 	g.alignment = BoxContainer.ALIGNMENT_CENTER
 	for id: String in Data.EXPEDITIONS:
 		var d: Dictionary = Data.EXPEDITIONS[id]
-		var open_: bool = Game.peak >= d.stage
+		var open_: bool = Game.reach() >= d.stage
 		var ic: Texture2D = load("res://assets/ui/%s.png" % Style.grand(d.icon))
 		var b := Style.touch(Vector2(66, 60), func() -> void:
 			trip = id
@@ -711,7 +711,7 @@ func _expeditions() -> void:
 			envoy = ""
 			rebuild())
 	go.custom_minimum_size = Vector2(88, 40)
-	go.disabled = Game.peak < d.stage
+	go.disabled = Game.reach() < d.stage
 	hint = go
 	r.add_child(go)
 	_add(Style.card(r))
@@ -1530,14 +1530,17 @@ func _presence() -> void:
 
 func _carte() -> void:
 	var last := Data.chapter_of(Game.best)
-	for c in range(last, maxi(-1, last - 12), -1):
+	for c in range(last, maxi(-1, last - 6), -1):
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 4)
 		var h := Style.row(4)
 		h.add_child(Style.label("Chapitre %d" % (c + 1), "gras", Style.OCRE))
 		h.add_child(Style.label(Data.CHAPTERS[c % Data.CHAPTERS.size()].name, "texte", Style.BRUN))
 		v.add_child(h)
-		var r := Style.row(5)
+		var r := GridContainer.new()       # un gardien toutes les deux lignes
+		r.columns = Data.GUARD_EVERY / 2
+		r.add_theme_constant_override("h_separation", 5)
+		r.add_theme_constant_override("v_separation", 3)
 		for i in Data.STAGES_PER_CHAPTER:
 			var s := c * Data.STAGES_PER_CHAPTER + i + 1
 			var b := Style.button(str(s), func() -> void:
