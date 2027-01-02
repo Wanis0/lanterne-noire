@@ -2,17 +2,36 @@ class_name Drawer
 extends PanelContainer
 ## Panneau en pixels, onglets en haut : entraînement, techniques, équipement, percée, royaume, registre, invocation...
 
-const GROUPS := [["entrainement", "techniques", "talents", "percee", "renaissance"], ["equipement", "runes", "tenues", "compagnons", "heros", "invocation"], ["quetes", "missions", "carte", "bestiaire", "recit"], ["presence", "fete"], ["royaume", "expeditions", "colosse", "defis"]]
-const HEAD := 36.0
+## Les cinq sections de la barre du bas. Chaque écran est rangé à un seul endroit.
+const SECTIONS := [
+	{"name": "Héros", "icon": "entrainement", "tabs": ["entrainement", "techniques", "talents", "percee", "renaissance"]},
+	{"name": "Arsenal", "icon": "equipement", "tabs": ["equipement", "ensembles", "runes", "heros", "invocation"]},
+	{"name": "Troupe", "icon": "tenues", "tabs": ["tenues", "compagnons", "expeditions"]},
+	{"name": "Aventure", "icon": "royaume", "tabs": ["carte", "royaume", "colosse", "defis", "bestiaire"]},
+	{"name": "Journal", "icon": "quetes", "tabs": ["quetes", "missions", "presence", "fete", "recit"]}]
 const NUIT := Color(0.17, 0.14, 0.26)        ## silhouette d'une créature inconnue
-const TITLES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équiper", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "compagnons": "Amis", "presence": "Présence", "carte": "Carte", "bestiaire": "Bestiaire", "recit": "Récit", "fete": "Fête", "reglages": "Réglages", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis", "profil": "Mon profil", "absence": "Pendant ton absence"}
+const TITLES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "talents": "Talents", "percee": "Percée", "renaissance": "Renaître",
+	"equipement": "Équipement", "ensembles": "Ensembles", "runes": "Runes", "heros": "Armes", "invocation": "Invoquer",
+	"tenues": "Personnages", "compagnons": "Compagnons", "expeditions": "Expéditions",
+	"carte": "Carte", "royaume": "Épreuves", "colosse": "Colosse", "defis": "Défis", "bestiaire": "Bestiaire",
+	"quetes": "Quêtes", "missions": "Missions", "presence": "Présence", "fete": "Fête", "recit": "Récit",
+	"profil": "Mon profil", "reglages": "Réglages", "absence": "Pendant ton absence"}
+## À quoi sert l'écran ouvert, sur la ligne du titre.
+const ROLES := {"entrainement": "Ton or devient de la force", "techniques": "Les six pouvoirs que tu lances", "talents": "Un point par niveau gagné", "percee": "Passer au rang suivant", "renaissance": "Recommencer plus fort",
+	"equipement": "Ce que tu portes", "ensembles": "Les trésors des gardiens rares", "runes": "Six bonus à poser", "heros": "Changer d'arme et la forger", "invocation": "Le jade contre des objets",
+	"tenues": "Qui se bat pour toi", "compagnons": "Qui t'accompagne", "expeditions": "Envoyer les autres au loin",
+	"carte": "Choisir où te battre", "royaume": "La tour et les lieux du jour", "colosse": "Un géant par semaine", "defis": "Renaître avec une contrainte", "bestiaire": "Les créatures rencontrées",
+	"quetes": "Ce que la lanterne te demande", "missions": "Objectifs du jour et succès", "presence": "Un cadeau par jour", "fete": "Chaque samedi et dimanche", "recit": "L'histoire, à relire ici"}
 
 var ui: Ui
-const HAUTES := ["techniques", "runes", "expeditions", "profil", "tenues", "heros", "bestiaire", "equipement", "recit", "fete"]     ## écrans qui prennent plus de place
+const HAUTES := ["techniques", "runes", "expeditions", "profil", "tenues", "heros", "bestiaire", "equipement", "ensembles", "recit", "fete"]     ## écrans qui prennent plus de place
 var current := ""
 var body := VBoxContainer.new()
 var scroll := ScrollContainer.new()
-var tabs := Style.row(3)
+var tabs := Style.row(2)
+var tete := Style.column(4)          ## nom de la section, puis ses onglets
+var titre := Control.new()
+var vus := {}                        ## dernier écran ouvert dans chaque section
 var extra := Style.row(5)            ## onglets du bas
 var fixe := Style.column(0)          ## fiche qui reste en vue au-dessus du défilement
 var hint: Control                    ## bouton que montre la flèche du guide
@@ -26,7 +45,6 @@ var mue := 0                         ## forme qu'on essaie des yeux ; 0 : celle 
 var friend := ""                     ## compagnon regardé
 var won: Control
 var bete := "loup"                   ## créature regardée
-var ensembles := false               ## écran Équiper : les ensembles plutôt que l'équipement
 var parure := ""                     ## ensemble regardé, par son paysage
 var piece := 0
 var page := ""                       ## scène du récit dépliée
@@ -46,20 +64,27 @@ var copy := {}                       ## partie lue dans le presse-papiers, à co
 func _ready() -> void:
 	visible = false
 	add_theme_stylebox_override("panel", Style.box("p_panneau", Vector2(8, 7)))
-	# socle clair sous les onglets
+	# bandeau sombre derrière le titre et les onglets
 	draw.connect(func() -> void:
-		draw_rect(Rect2(2, 4, size.x - 4, HEAD - 2), Color("3a3150"))
-		draw_rect(Rect2(2, HEAD, size.x - 4, 2), Color("15111c"))
-		draw_rect(Rect2(2, HEAD + 2, size.x - 4, 1), Color("5a4f74")))
+		var y := 7.0 + tete.size.y
+		draw_rect(Rect2(2, 3, size.x - 4, y - 3), Color("15111c"))
+		draw_rect(Rect2(2, y - 1, size.x - 4, 1), Color("75689a")))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	add_child(v)
+	v.add_child(tete)
 	var h := Style.row(4)
-	h.custom_minimum_size.y = HEAD - 8
-	v.add_child(h)
-	tabs.size_flags_horizontal = SIZE_EXPAND_FILL
-	h.add_child(tabs)
-	var x := Style.touch(Vector2(26, 28), close)
+	tete.add_child(h)
+	tete.add_child(tabs)
+	titre.size_flags_horizontal = SIZE_EXPAND_FILL
+	titre.mouse_filter = MOUSE_FILTER_IGNORE
+	titre.draw.connect(func() -> void:
+		var i := section(current)
+		var nom: String = SECTIONS[i].name if i >= 0 else TITLES.get(current, "")
+		Style.write(titre, Vector2(2, 18), nom, "moyen_or", Color.WHITE)
+		Style.write(titre, Vector2(12 + Style.width(nom, "moyen_or"), 17), ROLES.get(current, ""), "texte", Style.GRIS))
+	h.add_child(titre)
+	var x := Style.touch(Vector2(26, 26), close)
 	x.add_child(Style.image("fermer", 26))
 	h.add_child(x)
 	scroll.size_flags_vertical = SIZE_EXPAND_FILL
@@ -81,9 +106,27 @@ func toggle(id: String) -> void:
 		open(id)
 
 
+## Rang de la section où se trouve cet écran, -1 s'il est à part (profil, réglages).
+static func section(id: String) -> int:
+	for i in SECTIONS.size():
+		if SECTIONS[i].tabs.has(id):
+			return i
+	return -1
+
+
+## La barre du bas : ouvre la section là où on l'avait laissée, ou la referme.
+func va(i: int) -> void:
+	if section(current) == i:
+		close()
+	else:
+		open(vus.get(i, SECTIONS[i].tabs[0]))
+
+
 func open(id: String) -> void:
 	Son.joue("ouvrir")
 	current = id
+	if section(id) >= 0:
+		vus[section(id)] = id
 	wiping = false
 	trying = ""
 	copy = {}
@@ -104,7 +147,7 @@ func close() -> void:
 
 ## Hauteur de tout le contenu.
 func _haut() -> float:
-	return body.get_combined_minimum_size().y + (98.0 if extra.visible else 58.0) + (fixe.get_combined_minimum_size().y + 8.0 if fixe.visible else 0.0)
+	return body.get_combined_minimum_size().y + tete.get_combined_minimum_size().y + (70.0 if extra.visible else 30.0) + (fixe.get_combined_minimum_size().y + 8.0 if fixe.visible else 0.0)
 
 
 func layout(s: Vector2) -> Rect2:
@@ -113,7 +156,7 @@ func layout(s: Vector2) -> Rect2:
 		size = Vector2(384, clampf(_haut(), 180.0, s.y - 24))
 		position = Vector2(s.x - ui.inset.size.x - 396, 12)
 		return Rect2(0, 30, s.x - (396 if current != "" else 0), s.y - 90)
-	var h := clampf(_haut(), 150.0, minf(440.0 if current in HAUTES else 384.0, s.y * (0.54 if current in HAUTES else 0.47)))
+	var h := clampf(_haut(), 150.0, minf(464.0 if current in HAUTES else 408.0, s.y * (0.57 if current in HAUTES else 0.5)))
 	size = Vector2(s.x - 8, h)
 	position = Vector2(4, ui.nav.position.y - h - 2)
 	return Rect2(0, t, s.x, position.y - t) if current != "" else Rect2(0, 0, s.x, s.y - 60.0)
@@ -131,21 +174,11 @@ func rebuild() -> void:
 		c.get_parent().remove_child(c)
 		c.queue_free()
 	hint = null
-	var g: Array = [current]
-	for l: Array in GROUPS:
-		if l.has(current):
-			g = l
+	var g: Array = SECTIONS[section(current)].tabs if section(current) >= 0 else []
+	tabs.visible = not g.is_empty()
 	for id: String in g:
-		var b := Style.button(TITLES[id], func() -> void: open(id), "actif" if id == current else "sombre", "cerne")
-		b.size_flags_horizontal = SIZE_EXPAND_FILL
-		b.size_flags_stretch_ratio = Style.width(TITLES[id], "cerne") + 12.0      # un mot long prend plus de place
-		b.custom_minimum_size.y = 28
-		b.clip_text = true
-		b.draw.connect(func() -> void:
-			if id != current and ui.dots.get(id, false):
-				b.draw_texture(ui.tex.point, Vector2(b.size.x - 11, -2)))
-		live.append(b.queue_redraw)
-		tabs.add_child(b)
+		tabs.add_child(_onglet(id))
+	titre.queue_redraw()
 	call("_" + current)
 	extra.visible = extra.get_child_count() > 0
 	fixe.visible = fixe.get_child_count() > 0
@@ -153,6 +186,24 @@ func rebuild() -> void:
 	# la hauteur des textes n'est connue qu'une fois la mise en page faite
 	await get_tree().process_frame
 	ui.sheet_moved()
+
+
+## Un onglet de dossier : celui de l'écran ouvert est soudé au panneau, les autres sont en retrait.
+func _onglet(id: String) -> Button:
+	var on := id == current
+	var b := Style.touch(Vector2(0, 27), func() -> void:
+		if id != current:
+			open(id))
+	b.size_flags_horizontal = SIZE_EXPAND_FILL
+	b.size_flags_stretch_ratio = Style.width(TITLES[id], "cerne") + 12.0      # un mot long prend plus de place
+	b.draw.connect(func() -> void:
+		b.draw_style_box(Style.box("onglet_on" if on else "onglet"), Rect2(0, 0 if on else 3, b.size.x, 27 if on else 23))
+		Style.write(b, Vector2(0, 17 if on else 18), TITLES[id], "cerne", Style.GOLD if on else Style.GRIS, HORIZONTAL_ALIGNMENT_CENTER, b.size.x)
+		if not on and ui.dots.get(id, false):
+			b.draw_texture(ui.tex.point, Vector2(b.size.x - 11, -2)))
+	live.append(b.queue_redraw)
+	b.set_meta("ecran", id)
+	return b
 
 
 func _add(c: Control) -> void:
@@ -457,22 +508,6 @@ func _gain(d: Dictionary, n: int) -> String:
 
 # ---------------------------------------------------------------- équipement
 func _equipement() -> void:
-	var choix := Style.row(5)
-	for e: bool in [false, true]:
-		var b := Style.button("Ensembles" if e else "Équipement", func() -> void:
-			ensembles = e
-			rebuild(), "actif" if ensembles == e else "sombre", "cerne")
-		b.size_flags_horizontal = SIZE_EXPAND_FILL
-		b.custom_minimum_size.y = 28
-		if e:
-			b.draw.connect(func() -> void:
-				if not ensembles and Game.parures.keys().any(func(k: String) -> bool: return Game.can_parure(k.get_slice("_", 0), int(k.get_slice("_", 1)))):
-					b.draw_texture(ui.tex.point, Vector2(b.size.x - 11, -2)))
-		choix.add_child(b)
-	_add(choix)
-	if ensembles:
-		_ensembles()
-		return
 	hint = Style.button("Tout équiper", func() -> void:
 		for s: String in Data.GEAR:
 			if Game.best_gear(s) >= 0:
@@ -894,7 +929,7 @@ func _expeditions() -> void:
 	_add(g)
 	var free := Game.expe_free()
 	if free.is_empty():
-		_add(_text("Il faut un autre personnage que celui que tu joues. L'onglet Persos dit comment les obtenir.", Style.OCRE))
+		_add(_text("Il faut un autre personnage que celui que tu joues. L'onglet Personnages dit comment les obtenir.", Style.OCRE))
 		return
 	free.sort_custom(func(a: String, b: String) -> bool: return Game.expe_gain(trip, a) > Game.expe_gain(trip, b))
 	if not free.has(envoy):

@@ -12,6 +12,7 @@ func _fresh() -> void:
 	for k: String in Game.KEYS:
 		Game.set(k, _start[k].duplicate(true) if _start[k] is Dictionary or _start[k] is Array else _start[k])
 	Game.trial = ""
+	Game._compte_etoiles()               # une vraie partie a pu être lue au lancement
 
 
 var _start := {}
@@ -1066,10 +1067,24 @@ func _screen() -> void:
 		get_window().size = r
 		await _frames(4)
 		var ok := 0
-		for i in Ui.NAV.size():
+		ui.sheet.vus = {}
+		for i in Drawer.SECTIONS.size():     # chaque section, puis chacun de ses onglets, au doigt
 			await _tap(ui.nav.get_child(i))
-			ok += int(ui.sheet.current == Ui.NAV[i] and ui.sheet.visible)
-		check(ok == Ui.NAV.size(), "%s : %d panneaux sur %d ouverts" % [r, ok, Ui.NAV.size()])
+			for id: String in Drawer.SECTIONS[i].tabs:
+				await _tap(ui.sheet.tabs.get_child(Drawer.SECTIONS[i].tabs.find(id)))
+				await _frames(2)
+				var titre := 12.0 + Style.width(Drawer.SECTIONS[i].name, "moyen_or") + Style.width(Drawer.ROLES[id], "texte")
+				ok += int(ui.sheet.current == id and ui.sheet.visible and titre <= ui.sheet.titre.size.x and _outside(ui) == 0 and not ui.sheet.get_global_rect().intersects(ui.banner.get_global_rect()))
+			await _tap(ui.nav.get_child(i))
+			ok += int(ui.sheet.current == "")
+			await _tap(ui.nav.get_child(i))
+			ok += int(ui.sheet.current == Drawer.SECTIONS[i].tabs[-1])
+		var total := 0
+		for d: Dictionary in Drawer.SECTIONS:
+			total += d.tabs.size() + 2
+		check(ok == total and total == 23 + 10, "%s : %d gestes sur %d, chaque écran à sa place, chaque section se referme et se rouvre où on l'a laissée" % [r, ok, total])
+		ui.sheet.close()
+		await _menu(ui)
 		ui.sheet.open("entrainement")
 		await _frames(4)
 		Game.gold = 1000.0
@@ -1146,6 +1161,47 @@ func _name_panel(ui: Ui) -> void:
 			await _tap(b)
 			break
 	check(Game.pseudo == "Éloïse du La" and ui.popup == null, "annuler ne change rien")
+
+
+## La flèche du guide mène à la section, à l'onglet, puis au bouton. À droite, seulement ce qui est à prendre.
+func _menu(ui: Ui) -> void:
+	var avant := [Game.quest, Game.day_taken, Game.fete.duplicate(), Game.braises, Game.jour_force]
+	var ok := 0
+	var vus := 0
+	for i in Data.QUESTS.size():
+		var p: String = Data.QUESTS[i].panel
+		Game.quest = i
+		if p == "" or Game.quest_done():
+			continue
+		vus += 1
+		var s := Drawer.section(p)
+		ui.battle.boss = null                # pas de flèche pendant un gardien
+		Game.kills = 0
+		ui.sheet.close()
+		await _frames(2)
+		var un: bool = ui._cible() == ui.nav.get_child(s)
+		ui.sheet.open(Drawer.SECTIONS[s].tabs[0 if Drawer.SECTIONS[s].tabs[0] != p else 1])
+		await _frames(2)
+		var o := ui._cible()
+		var deux: bool = o != null and o.get_meta("ecran", "") == p
+		if o:
+			await _tap(o)
+		ok += int(un and deux and ui.sheet.current == p)
+	check(ok == vus and vus > 8, "la flèche mène à la section puis à l'onglet : %d missions sur %d" % [ok, vus])
+	ui.sheet.close()
+	Game.quest = avant[0]
+	Game.jour_force = 21000 - (21000 + 3) % 7          # un lundi
+	Game.day_taken = false
+	ui.dirty = true
+	await _frames(20)
+	var cadeau: bool = ui.side.get_child(0).visible
+	Game.day_taken = true
+	ui.dirty = true
+	await _frames(20)
+	check(cadeau and not ui.side.get_child(0).visible and not ui.side.get_child(-1).visible, "à droite : le cadeau du jour s'en va une fois pris, pas de Fête en semaine")
+	Game.day_taken = avant[1]
+	Game.jour_force = avant[4]
+	ui.dirty = true
 
 
 func _outside(ui: Ui) -> int:
@@ -2136,8 +2192,7 @@ func _bestiaire() -> void:
 	check(Game.parure("braises") == 0.0 and Game._parures("atk") == 0.0, "le défi sans équipement retire aussi les ensembles")
 	Game.defi = ""
 	# --- écrans
-	for p: String in ["bestiaire", "equipement"]:
-		m.ui.sheet.ensembles = true
+	for p: String in ["bestiaire", "ensembles"]:
 		m.ui.sheet.open(p)
 		await _frames(4)
 		check(_outside(m.ui) == 0, "%s : rien ne dépasse" % p)

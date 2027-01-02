@@ -131,6 +131,23 @@ Tout se règle dans `scripts/data.gd` :
 - Les couleurs passent par `shaders/teinte.gdshaderinc`, sur le décor seulement : les personnages gardent les leurs.
 - Ajouter un monde : sa ligne dans `MONDES`, sa règle dans `scripts/mondes.gd`, `art/generes/relique_<id>.png` (32 × 32) puis `python3 tools/icones.py`. Contrôle : `tests/sim.tscn -- mondes`.
 
+## Menus
+
+Cinq sections en bas, chaque écran à un seul endroit (`SECTIONS` dans `scripts/sheet.gd`) :
+
+| Section | Écrans |
+|---|---|
+| Héros | Entraîner, Pouvoirs, Talents, Percée, Renaître |
+| Arsenal | Équipement, Ensembles, Runes, Armes, Invoquer |
+| Troupe | Personnages, Compagnons, Expéditions |
+| Aventure | Carte, Épreuves, Colosse, Défis, Bestiaire |
+| Journal | Quêtes, Missions, Présence, Fête, Récit |
+
+- Une section se rouvre sur l'écran où on l'avait laissée. La toucher encore la referme. Le titre du panneau dit où l'on est, `ROLES` à quoi sert l'écran.
+- À droite du combat (`ATTEND` dans `scripts/ui.gd`), seulement ce qui attend d'être récupéré.
+- La flèche du guide (`_cible`) montre la section, puis l'onglet, puis le bouton.
+- Nouvel écran : une fonction `_nom()` dans `scripts/sheet.gd`, son nom dans `SECTIONS`, `TITLES` et `ROLES`.
+
 ## Bestiaire, gardiens rares et ensembles
 
 - **Bestiaire** (`scripts/fiches.gd`) : 37 fiches, une par créature. Cinq étoiles par fiche selon le nombre de vaincus (`PALIERS`) ; chaque étoile donne attaque et vie +1 % et du jade. Les absences comptent.

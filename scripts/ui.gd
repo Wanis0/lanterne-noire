@@ -3,8 +3,7 @@ extends Control
 ## Écran de jeu, en pixels : combat en plein écran, bandeau, techniques, quête, barre du bas,
 ## rubans, butin, bulle et flèche de la petite lanterne qui guide.
 
-const NAV := ["entrainement", "techniques", "equipement", "percee", "royaume", "quetes", "invocation"]
-const NAMES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "presence": "Présence", "carte": "Carte", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis", "compagnons": "Amis", "bestiaire": "Bestiaire", "fete": "Fête"}
+const ATTEND := ["presence", "missions", "expeditions", "fete"]      ## à droite, seulement quand il y a quelque chose à prendre
 const SLOT := 42.0
 
 var battle: Battle
@@ -295,38 +294,44 @@ func _draw_banner() -> void:
 
 
 # ---------------------------------------------------------------- côtés, quête, techniques, barre du bas
-func _emblem(id: String, w: float, n: String) -> Button:
-	var b := Style.touch(Vector2(w, 52), func() -> void: sheet.toggle(id))
-	var t: Texture2D = load("res://assets/ui/ic_%s.png" % id)
-	b.draw.connect(func() -> void:
-		var on := sheet.current == id
-		var c := Vector2(roundf(w / 2.0), 19)
-		if on:
-			b.draw_style_box(Style.box("p_carte_or"), Rect2(1, -1, w - 2, 52))
-			Style.put(b, tex.fermer, c)
-		else:
-			Style.put(b, t, c)
-		Style.write(b, Vector2(-6, 47), "Fermer" if on else NAMES[id], n, Style.GOLD if on else Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, w + 12)
-		if dots.get(id, false):
-			b.draw_texture(tex.point, Vector2(c.x + 9, 0)))
-	return b
-
-
+## À droite du combat : ce qui attend d'être récupéré. Le bouton s'en va une fois que c'est fait.
 func _build_side() -> void:
-	var i := 0
-	for id: String in ["presence", "missions", "talents", "expeditions", "tenues", "compagnons", "fete"]:
-		var b := _emblem(id, 50, "cerne")
-		b.position = Vector2(0, i * 54)
+	for id: String in ATTEND:
+		var b := Style.touch(Vector2(50, 52), func() -> void: sheet.toggle(id))
+		var t: Texture2D = load("res://assets/ui/ic_%s.png" % id)
+		b.draw.connect(func() -> void:
+			Style.put(b, t, Vector2(25, 19))
+			Style.write(b, Vector2(-6, 47), Drawer.TITLES[id], "cerne", Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, 62)
+			if dots.get(id, false):
+				b.draw_texture(tex.point, Vector2(34, 0)))
 		side.add_child(b)
-		i += 1
 
 
 func _build_nav() -> void:
 	nav.draw.connect(func() -> void:
 		var out := 600.0 if landscape else 0.0
 		nav.draw_style_box(Style.box("nav"), Rect2(-out, 0, nav.size.x + out * 2.0, nav.size.y + 6)))
-	for id: String in NAV:
-		nav.add_child(_emblem(id, 54, "texte"))
+	for i in Drawer.SECTIONS.size():
+		var b := Style.touch(Vector2(72, 54), func() -> void: sheet.va(i))
+		var t: Texture2D = load("res://assets/ui/ic_%s.png" % Drawer.SECTIONS[i].icon)
+		b.draw.connect(func() -> void:
+			var on := Drawer.section(sheet.current) == i
+			var c := Vector2(roundf(b.size.x / 2.0), 20)
+			if on:                       # la section ouverte rejoint le panneau
+				b.draw_style_box(Style.box("nav_on"), Rect2(1, -7, b.size.x - 2, 60))
+			Style.put(b, t, c)
+			Style.write(b, Vector2(0, 48), Drawer.SECTIONS[i].name, "cerne" if on else "texte", Style.GOLD if on else Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, b.size.x)
+			if _attire(i):
+				b.draw_texture(tex.point, Vector2(c.x + 11, 0)))
+		nav.add_child(b)
+
+
+## Un point rouge sur la section si un de ses autres écrans en a un. Entraîner n'y compte pas : on peut presque toujours y dépenser.
+func _attire(i: int) -> bool:
+	for id: String in Drawer.SECTIONS[i].tabs:
+		if id != "entrainement" and id != sheet.current and dots.get(id, false):
+			return true
+	return false
 
 
 ## Le dialogue : un portrait, un nom, une réplique qui s'écrit. Le combat continue derrière.
@@ -575,20 +580,21 @@ func _process(dt: float) -> void:
 	var forge := Game.can_fuse()
 	for k: String in Game.gear:
 		forge = forge or Game.gear[k].n >= Game.gear_need(k)
-	for k: String in Game.parures:
-		forge = forge or Game.can_parure(k.get_slice("_", 0), int(k.get_slice("_", 1)))
+	var rentre := range(Game.expe.size()).any(func(i: int) -> bool: return Game.expe_left(i) <= 0.0)
 	for s: String in Game.worn:
 		forge = forge or Game.best_gear(s) != Game.worn[s]
 	dots = {"entrainement": Game.can_pay(Game.cost_l("atk")), "techniques": skill, "equipement": forge, "percee": Game.can_rank(), "royaume": Game.tries["or"] + Game.tries.jade > 0,
-		"quetes": Game.quest_done() or Game.gifts(), "invocation": Game.jade >= Data.DRAW_COST * 10, "presence": not Game.day_taken, "missions": Game.gifts(),
+		"quetes": Game.quest_done(), "ensembles": Game.parures.keys().any(func(k: String) -> bool: return Game.can_parure(k.get_slice("_", 0), int(k.get_slice("_", 1)))), "invocation": Game.jade >= Data.DRAW_COST * 10, "presence": not Game.day_taken, "missions": Game.gifts(),
 		"talents": Game.talent_points() > 0, "renaissance": Data.PERKS.keys().any(func(k: String) -> bool: return Game.braises >= Game.perk_cost(k)),
 		"tenues": Data.SKINS.keys().any(Game.skin_ready), "compagnons": Data.COMPAGNONS.keys().any(Game.ami_ready), "runes": Game.runes_ready(), "heros": Game.can_hone(Game.weapon),
 		"fete": Game.fete_prets() > 0, "recit": not Recit.a_lire().is_empty(),
-		"expeditions": range(Game.expe.size()).any(func(i: int) -> bool: return Game.expe_left(i) <= 0.0) or (Game.expe.size() < Game.expe_slots() and not Game.expe_free().is_empty()), "colosse": int(Game.colosse.bars) == 0 and Game.peak > 10}
-	dots.royaume = dots.royaume or dots.expeditions or dots.colosse
-	dots.equipement = dots.equipement or dots.runes or dots.compagnons or dots.heros
-	dots.quetes = dots.quetes or dots.recit
-	(side.get_child(-1) as Control).visible = Game.fete_on() or dots.fete
+		"expeditions": rentre or (Game.expe.size() < Game.expe_slots() and not Game.expe_free().is_empty()), "colosse": int(Game.colosse.bars) == 0 and Game.peak > 10}
+	var y := 0.0
+	for k in ATTEND.size():
+		var b: Control = side.get_child(k)
+		b.visible = Game.fete_on() or dots.fete if ATTEND[k] == "fete" else rentre if ATTEND[k] == "expeditions" else bool(dots[ATTEND[k]])
+		b.position.y = y
+		y += 54.0 if b.visible else 0.0
 	for b in nav.get_children() + side.get_children():
 		b.queue_redraw()
 
@@ -813,23 +819,30 @@ func _draw_talk() -> void:
 
 ## Flèche verte : montre où toucher pour la mission en cours.
 func _draw_guide() -> void:
+	var c := _cible()
+	if c:
+		var r := c.get_global_rect()
+		Style.put(front, tex.fleche, Vector2(r.get_center().x, r.position.y - 9.0 - 6.0 * absf(sin(battle.clock * 3.5))))
+
+
+## Ce que la flèche montre : la mission finie, sinon la section, puis l'onglet, puis le bouton.
+func _cible() -> Control:
 	if Game.quest >= Data.QUESTS.size() or battle.boss != null:
-		return
+		return null
 	var c: Control = null
 	var q := Game.quest_def()
+	var dans := Drawer.section(q.panel)
 	if sheet.current == "":
-		if Game.quest_done():
-			c = quest
-		elif NAV.has(q.panel):
-			c = nav.get_child(NAV.find(q.panel))
-	elif sheet.current == q.panel and not Game.quest_done():
+		c = quest if Game.quest_done() else nav.get_child(dans) as Control if dans >= 0 else null
+	elif Game.quest_done() or dans < 0:
+		return null
+	elif sheet.current == q.panel:
 		c = sheet.hint
-	if c == null or not c.is_visible_in_tree() or (c is Button and c.disabled):
-		return
-	var r := c.get_global_rect()
-	if sheet.current != "" and not sheet.get_global_rect().encloses(r):
-		return
-	Style.put(front, tex.fleche, Vector2(r.get_center().x, r.position.y - 9.0 - 6.0 * absf(sin(battle.clock * 3.5))))
+		if c and not sheet.get_global_rect().encloses(c.get_global_rect()):
+			return null
+	elif Drawer.section(sheet.current) == dans:      # bonne section, autre onglet
+		c = sheet.tabs.get_child(Drawer.SECTIONS[dans].tabs.find(q.panel))
+	return c if c and c.is_visible_in_tree() and not (c is Button and c.disabled) else null
 
 
 ## Récompense plein écran, entre deux filets d'or, sur des rayons.
@@ -980,7 +993,8 @@ func layout(s: Vector2, ins: Rect2) -> Rect2:
 	nav.position = Vector2(roundf((w - nw) / 2.0), s.y - nh)
 	var i := 0
 	for b: Control in nav.get_children():
-		var u := (i + 0.5) / NAV.size()
+		var u := (i + 0.5) / Drawer.SECTIONS.size()
+		b.size.x = roundf(nw / Drawer.SECTIONS.size()) - 4.0
 		b.position = Vector2(roundf(nw * u - b.size.x / 2), 7.0)
 		i += 1
 	var lw := 6 * (SLOT + 5) + 54.0

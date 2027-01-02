@@ -84,7 +84,6 @@ func _ready() -> void:
 			name_ += "_rare"
 		if a.has("p_" + id):                 # p_temple : cet ensemble à l'écran
 			m.ui.sheet.parure = id
-			m.ui.sheet.ensembles = true
 		if a.has("b_" + id):                 # b_temple : la fiche de son gardien rare
 			m.ui.sheet.bete = "rare_" + id
 	if not " ".join(a).contains(" f_"):

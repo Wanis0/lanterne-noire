@@ -41,6 +41,10 @@ def plaques():
     a = plaque(24, 24, TONS["nuit"], 4); a[1, 4:-4, :3] = hx("ffde5e"); a[2, 2:-2, :3] = hx("9a5a0e"); a[1, 3, :3] = a[1, -4, :3] = hx("d48e18"); save(a, "p_panneau")
     a = plaque(24, 24, ("9a5a0e", "ffde5e", "4a3a4c", "3e3044", "2a1f30")); save(a, "p_carte_or")
     a = plaque(24, 24, TONS["nuit"]); a[..., 3] *= .86; save(a, "p_voile")
+    # onglets : le bas est ouvert, celui de l'écran affiché a la couleur du panneau et un liseré d'or
+    a = plaque(24, 30, ("75689a", "ffde5e", "2a2338", "2a2338", "2a2338"), 4)[:24]; a[2, 3:-3, :3] = hx("9a5a0e"); save(a, "onglet_on")
+    a = plaque(24, 30, ("3e384a", "3e384a", "221c30", "1e1929", "1e1929"), 4)[:24]; save(a, "onglet")
+    a = plaque(24, 30, ("9a5a0e", "4a3a4c", "4a3a4c", "3e3044", "2a1f30"), 4)[6:]; save(a, "nav_on")
     for k in ("vert", "or", "rouge", "violet", "gris"):
         save(plaque(24, 24, TONS[k], 3, 3), "b_" + k + "_n"); save(plaque(24, 24, TONS[k], 3, 1, enfonce=True), "b_" + k + "_p")
     a = plaque(24, 24, TONS["bulle"], 5, 2); save(a, "p_bulle")
