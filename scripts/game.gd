@@ -3,6 +3,7 @@ extends Node
 
 signal changed
 signal stage_changed
+signal palier                         ## un cadeau de fête de plus est prêt
 signal etoile(k: String, n: int)     ## une créature gagne sa n-ième étoile au bestiaire
 signal travelled                     ## le joueur a choisi une autre étape
 signal levelled
@@ -60,6 +61,12 @@ var parures := {}                    ## pièces d'ensemble, "montagne_0" : {"l":
 var mis := ["", "", ""]              ## ensemble porté à chaque place : masque, gants, bottes
 var rare := ""                       ## paysage du gardien rare qu'on combat
 var rare_t := 180.0                  ## secondes de jeu avant le prochain
+var lus := {}                        ## scènes du récit déjà lues
+var fete := {"week": -1, "n": 0, "pris": 0, "vu": false}     ## dernière fête : sa semaine, lampions, cadeaux pris, annonce faite
+var lampes := {}                     ## lanternes de fête : niveau
+var lampe := ""                      ## celle qui t'accompagne, "" : la noire
+var absent := false                  ## on rejoue une absence : les règles de la fête ne jouent pas
+var jour_force := -1                 ## essais : jour imposé, compté depuis 1970
 var peak := 1                        ## plus haute étape, renaissances comprises : ce qui est débloqué le reste
 var acquis := 0                      ## étape qui valait ce qui était déjà débloqué avant la version 7, voir _etale
 var peak_level := 1
@@ -191,7 +198,7 @@ func foe_hp_l() -> float: return Big.of(28.0) + (fight_stage() - 1) * Big.of(Dat
 func foe_atk_l() -> float: return Big.of(3.0) + (fight_stage() - 1) * Big.of(Data.FOE_ATK)
 func foe_gold_l() -> float: return Big.of(6.0) + gold_l() + (fight_stage() - 1) * Big.of(Data.FOE_GOLD)
 func foe_xp() -> float: return (1.0 + Data.FOE_XP * fight_stage()) * xp_mult()
-func xp_mult() -> float: return (1.0 + boost("xp")) * (1.0 + Data.PERKS.xp.mul * int(perks.xp)) * Big.val(defi_l("xp")) * (2.0 if blessed("b_xp") else 1.0)
+func xp_mult() -> float: return (1.0 + boost("xp")) * (1.0 + Data.PERKS.xp.mul * int(perks.xp)) * Big.val(defi_l("xp")) * (2.0 if blessed("b_xp") else 1.0) * (2.0 if fete_regle("etoile") else 1.0)
 func skill_level(id: String) -> int: return skills[id].l if skills.has(id) else 1
 func skill_mult(id: String) -> float: return Big.val(defi_l("tech")) * (1.0 + 0.15 * (skill_level(id) - 1)) * (1.0 + boost("tech"))
 func might_l() -> float: return Big.add(attack_l() + Big.of(8.0 * attack_speed()), hp_l())
@@ -508,7 +515,7 @@ func recall(i: int) -> void:
 
 
 # --- colosse de la semaine ---
-func week() -> int: return int((Time.get_unix_time_from_datetime_string(Time.get_date_string_from_system()) / 86400 + 3) / 7)
+func week() -> int: return (int(_heure_locale() / 86400.0) + 3) / 7
 func colosse_kind() -> String: return Data.COLOSSES[week() % Data.COLOSSES.size()]
 func colosse_fear() -> String: return Data.CLASSES.keys()[week() % Data.CLASSES.size()]
 
@@ -624,9 +631,88 @@ func boost(k: String) -> float:
 	if k == "atk" or k == "hp":
 		b += etoiles * Fiches.ETOILE
 	b += _parures(k)
+	for id: String in lampes:            # toutes comptent, portées ou non
+		if Fetes.lampe(id).boost == k:
+			b += Fetes.valeur(id, lampes[id])
 	if Data.HARMONIE.has(k) and harmony():
 		b += Data.HARMONIE[k]
 	return b
+
+
+# --- fête du week-end ---
+## Heure de l'appareil, en secondes ; lundi est le jour 0.
+func _heure_locale() -> float:
+	var t := float(Time.get_unix_time_from_datetime_string(Time.get_datetime_string_from_system()))
+	return t if jour_force < 0 else jour_force * 86400.0 + fmod(t, 86400.0)
+func jour() -> int: return posmod(int(_heure_locale() / 86400.0) + 3, 7)
+func fete_on() -> bool: return jour() >= 5 and reach() >= Fetes.STAGE
+func fete_regle(id: String) -> bool: return not absent and trial == "" and fete_on() and Fetes.theme(week()).id == id
+func fete_prets() -> int: return Fetes.franchis(fete.n) - int(fete.pris)
+
+
+## Secondes avant le prochain changement : la fin de la fête, ou son début.
+func fete_reste() -> float:
+	var d := 7 - jour() if jour() >= 5 else 5 - jour()
+	return d * 86400.0 - fmod(_heure_locale(), 86400.0)
+
+
+## La fête de cette semaine commence ; les cadeaux oubliés de la précédente sont donnés.
+func _fete_ouvre(w: int) -> void:
+	if int(fete.week) == w:
+		return
+	while fete_prets() > 0:
+		claim_fete()
+	fete = {"week": w, "n": 0.0, "pris": 0, "vu": false}
+
+
+func ramasse(n: float) -> void:
+	if not fete_on():
+		return
+	_fete_ouvre(week())
+	var avant := Fetes.franchis(fete.n)
+	fete.n += n
+	if Fetes.franchis(fete.n) > avant:
+		palier.emit()
+		changed.emit()
+
+
+## Le prochain cadeau gagné : [genre, ce qu'on en dit], ou rien.
+func claim_fete() -> Array:
+	if fete_prets() <= 0:
+		return []
+	var c := Fetes.cadeau(int(fete.pris))
+	fete.pris += 1
+	var t := ""
+	match c[0]:
+		"lampe":
+			var id: String = Fetes.theme(int(fete.week)).id
+			if int(lampes.get(id, 0)) >= Fetes.NIVEAU_MAX:
+				t = gift("jade", 300)
+			else:
+				lampes[id] = int(lampes.get(id, 0)) + 1
+				if lampes[id] == 1:
+					lampe = id
+				t = Fetes.texte(id, lampes[id])
+		"parure":
+			var id: String = Fiches.RARES.keys().pick_random()
+			t = piece_name(id, _piece(id))
+		_:
+			t = gift(c[0], c[1])
+	changed.emit()
+	return [c[0], t]
+
+
+## Lampions trouvés pendant une absence de « gap » secondes qui s'achève maintenant.
+func _lampions_absence(gap: float, vaincus: int) -> void:
+	if reach() < Fetes.STAGE:
+		return
+	var fin := _heure_locale()
+	for w: int in [week() - 1, week()]:
+		var samedi := (w * 7 + 2) * 86400.0
+		var part := clampf((minf(fin, samedi + 2.0 * 86400.0) - maxf(fin - gap, samedi)) / maxf(1.0, gap), 0.0, 1.0)
+		if part > 0.0:
+			_fete_ouvre(w)
+			fete.n += vaincus * Fetes.PAR_ENNEMI * part
 
 
 # --- bestiaire ---
@@ -715,18 +801,23 @@ func rare_falls() -> Array:
 	var id := rare
 	var got := []
 	for n in mini(3, 1 + Data.monde_of(stage)):
-		var l := range(3).filter(func(i: int) -> bool: return parure_level(id, i) == 0)
-		var i: int = (l if not l.is_empty() else range(3)).pick_random()
-		_gain(parures, "%s_%d" % [id, i])
-		if mis[i] == "":
-			mis[i] = id
-		got.append(i)
+		got.append(_piece(id))
 	rare = ""
 	rare_t = randf_range(Fiches.RARE_ATTENTE[0], Fiches.RARE_ATTENTE[1])
 	count("rare")
 	changed.emit()
 	save_game()
 	return got
+
+
+## Gagne une pièce de cet ensemble, d'abord celles qui manquent ; renvoie laquelle.
+func _piece(id: String) -> int:
+	var l := range(3).filter(func(i: int) -> bool: return parure_level(id, i) == 0)
+	var i: int = (l if not l.is_empty() else range(3)).pick_random()
+	_gain(parures, "%s_%d" % [id, i])
+	if mis[i] == "":
+		mis[i] = id
+	return i
 
 
 func piece_name(id: String, i: int) -> String: return "%s %s" % [Fiches.PIECES[i][1], Fiches.RARES[id].de]
@@ -1111,6 +1202,9 @@ func new_day() -> void:
 	if int(colosse.week) != week():
 		colosse.week = week()
 		colosse.bars = 0
+	if fete_on() and int(fete.week) != week():
+		_fete_ouvre(week())
+		changed.emit()
 	if d != day:
 		day = d
 		day_taken = false
@@ -1301,6 +1395,7 @@ func vigil(gap: float) -> void:
 	var found := Big.ZERO
 	var stuck := false
 	set_block_signals(true)
+	absent = true
 	purse = Big.ZERO
 	trial = ""
 	guard = false
@@ -1328,6 +1423,8 @@ func vigil(gap: float) -> void:
 	purse = Big.add(purse, mine)
 	fer += (int(stats.boss) - was.boss) * Data.FER.boss + (int(stats.kill) - was.kill) / 150
 	today = own
+	_lampions_absence(gap, int(stats.kill) - was.kill)
+	absent = false
 	set_block_signals(false)
 	offline = {"time": gap, "gold": found, "stuck": stuck, "defi": won_defi, "stage": [was.stage, best], "level": [was.level, level], "rank": [was.rank, rank], "jade": jade - was.jade, "fer": fer - was.fer,
 		"boss": int(stats.boss) - was.boss, "kill": int(stats.kill) - was.kill, "atk": levels.atk - was.levels.atk, "hp": levels.hp - was.levels.hp,
@@ -1390,7 +1487,7 @@ func apply_options() -> void:
 
 
 # --- sauvegarde : fichier temporaire puis renommage, pour survivre à une coupure ---
-const KEYS := ["pseudo", "played", "since", "purse", "best_hit", "skins", "skin", "amis", "ami", "jade", "stage", "best", "farming", "weapon", "lames", "fer", "levels", "level", "xp", "rank", "gear", "worn", "skills", "auto", "quest", "quest_kills", "stats", "blessings", "day", "day_index", "day_taken", "tries", "trial_level", "options", "teams", "team", "team_boss", "runes", "socket", "expe", "colosse", "defi", "defis", "peak", "acquis", "peak_level", "peak_rank", "braises", "births", "perks", "talents", "today", "today_done", "feats", "fiches", "parures", "mis", "rare_t"]
+const KEYS := ["pseudo", "played", "since", "purse", "best_hit", "skins", "skin", "amis", "ami", "jade", "stage", "best", "farming", "weapon", "lames", "fer", "levels", "level", "xp", "rank", "gear", "worn", "skills", "auto", "quest", "quest_kills", "stats", "blessings", "day", "day_index", "day_taken", "tries", "trial_level", "options", "teams", "team", "team_boss", "runes", "socket", "expe", "colosse", "defi", "defis", "peak", "acquis", "peak_level", "peak_rank", "braises", "births", "perks", "talents", "today", "today_done", "feats", "fiches", "parures", "mis", "rare_t", "lus", "fete", "lampes", "lampe"]
 
 
 func save_game() -> void:
@@ -1529,6 +1626,14 @@ func restore(d: Dictionary) -> void:
 				for id: String in v:
 					if id.get_slice("_", 0) in Fiches.RARES and id.get_slice("_", 1) in ["0", "1", "2"] and id.count("_") == 1 and v[id] is Dictionary:
 						parures[id] = {"l": clampi(int(v[id].get("l", 1)), 1, Fiches.NIVEAU_MAX), "n": maxi(0, int(v[id].get("n", 0)))}
+			elif k == "lus" and v is Dictionary:
+				for id: String in v:
+					if Recit.SCENES.has(id):
+						lus[id] = true
+			elif k == "lampes" and v is Dictionary:
+				for id: String in v:
+					if not Fetes.lampe(id).is_empty() and (v[id] is float or v[id] is int):
+						lampes[id] = clampi(int(v[id]), 1, Fetes.NIVEAU_MAX)
 			elif k == "feats" and v is Dictionary:
 				for id: String in v:
 					if Data.FEATS.has(id):
@@ -1627,6 +1732,10 @@ func restore(d: Dictionary) -> void:
 	for i in mis.size():
 		if mis[i] != "" and parure_level(mis[i], i) == 0:
 			mis[i] = ""
+	if not lampes.has(lampe):
+		lampe = ""
+	fete.n = clampi(int(fete.n), 0, 1_000_000)
+	fete.pris = clampi(int(fete.pris), 0, Fetes.franchis(fete.n))
 	rare_t = clampf(rare_t, 5.0, Fiches.RARE_ATTENTE[1])
 	if not d.has("fiches"):
 		_retrouve()

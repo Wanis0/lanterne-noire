@@ -4,7 +4,7 @@ extends Control
 ## rubans, butin, bulle et flèche de la petite lanterne qui guide.
 
 const NAV := ["entrainement", "techniques", "equipement", "percee", "royaume", "quetes", "invocation"]
-const NAMES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "presence": "Présence", "carte": "Carte", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis", "compagnons": "Amis", "bestiaire": "Bestiaire"}
+const NAMES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équipement", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "presence": "Présence", "carte": "Carte", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis", "compagnons": "Amis", "bestiaire": "Bestiaire", "fete": "Fête"}
 const SLOT := 42.0
 
 var battle: Battle
@@ -38,6 +38,9 @@ var gain := {"a": 0.0, "b": 0.0, "t": 9.0}
 var said := -1                       ## quête déjà commentée
 var talk := 0.0
 var popup: Control
+var boite: Button                    ## dialogue du récit, au-dessus de la mission
+var scene := {}                      ## scène jouée : k, ligne i, temps t, touche
+var ouvertes := 0                    ## scènes ouvertes quand on a regardé la dernière fois
 var toast: Label
 var toast_sub: Label
 var dirty := true
@@ -47,7 +50,7 @@ var tex := {}
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	for n: String in ["or", "jade", "tome", "or_p", "jade_p", "tome_p", "pt_crane", "filet", "fleche", "horloge", "fermer", "auto", "anneau", "voile", "onde", "point", "sceau", "queue", "ruban_rouge", "pt_deplacer", "pt_repeter", "pt_avancer", "pt_menu", "case", "braise_p", "fer_p", "rune_p", "objet_p", "ami_p", "etoile", "etoile_0"]:
+	for n: String in ["or", "jade", "tome", "or_p", "jade_p", "tome_p", "pt_crane", "filet", "fleche", "horloge", "fermer", "auto", "anneau", "voile", "onde", "point", "sceau", "queue", "ruban_rouge", "pt_deplacer", "pt_repeter", "pt_avancer", "pt_menu", "case", "braise_p", "fer_p", "rune_p", "objet_p", "ami_p", "lampion_p", "etoile", "etoile_0"]:
 		tex[n] = load("res://assets/ui/%s.png" % n)
 	for id: String in Data.SPELLS:
 		tex["spell_" + id] = load("res://assets/ui/spell_%s.png" % id)
@@ -65,6 +68,7 @@ func _ready() -> void:
 	_build_side()
 	_build_low()
 	_build_nav()
+	_build_boite()
 	toast = Style.label("", "grand_or")
 	toast_sub = Style.label("", "cerne")
 	for l: Label in [toast, toast_sub]:
@@ -106,6 +110,11 @@ func _ready() -> void:
 		var p := "parure_%s_%s" % [id, Fiches.PIECES[got[0]][0]]
 		reward(r.name, p, Game.piece_name(id, got[0]) if got.size() == 1 else "%d pièces de son ensemble" % got.size(), 3.5))
 	Game.etoile.connect(func(k: String, n: int) -> void: _loot("jade", "%s, étoile %d : jade +%d" % [Fiches.nom(k), n, Fiches.ETOILE_JADE * n]))
+	Game.palier.connect(func() -> void: _loot("lampion", "Un cadeau de fête t'attend"))
+	battle.lampion_pris.connect(func(n: int, touche: bool) -> void:
+		_loot("lampion", "Lampions +%d" % n)
+		if touche:
+			band("Lampion attrapé : +%d" % n))
 	battle.floor_cleared.connect(func(f: int, g: Array) -> void:
 		_loot("jade", "Jade +%d" % g[0])
 		if g[1] > 0:
@@ -161,6 +170,9 @@ func _ready() -> void:
 		Game.etale = []
 	if not Game.offline.is_empty():
 		sheet.open.call_deferred("absence")
+	ouvertes = Recit.ouvertes().size()
+	if ouvertes == 1 and Recit.a_lire().size() == 1:      # tout premier départ
+		ouvertes = 0
 
 
 # ---------------------------------------------------------------- haut
@@ -302,7 +314,7 @@ func _emblem(id: String, w: float, n: String) -> Button:
 
 func _build_side() -> void:
 	var i := 0
-	for id: String in ["presence", "missions", "talents", "expeditions", "tenues", "compagnons"]:
+	for id: String in ["presence", "missions", "talents", "expeditions", "tenues", "compagnons", "fete"]:
 		var b := _emblem(id, 50, "cerne")
 		b.position = Vector2(0, i * 54)
 		side.add_child(b)
@@ -315,6 +327,102 @@ func _build_nav() -> void:
 		nav.draw_style_box(Style.box("nav"), Rect2(-out, 0, nav.size.x + out * 2.0, nav.size.y + 6)))
 	for id: String in NAV:
 		nav.add_child(_emblem(id, 54, "texte"))
+
+
+## Le dialogue : un portrait, un nom, une réplique qui s'écrit. Le combat continue derrière.
+func _build_boite() -> void:
+	boite = Style.touch(Vector2(374, 84), func() -> void: _suite(true))
+	boite.visible = false
+	boite.draw.connect(func() -> void:
+		if scene.is_empty():
+			return
+		var l: Array = Recit.SCENES[scene.k][1][scene.i]
+		var w := boite.size.x
+		boite.draw_style_box(Style.box("p_panneau"), Rect2(Vector2.ZERO, boite.size))
+		var x := 16.0
+		if l[0] != "":
+			x = 66.0
+			Recit.portrait(boite, l[0], Vector2(9, 10), battle.clock)
+			Style.write(boite, Vector2(x, 20), Recit.nom(l[0]), "gras", Recit.couleur(l[0]))
+		var t: String = l[1]
+		var avant := 0
+		var y := 34.0 if l[0] != "" else 26.0
+		for s: String in _lignes(t, w - x - 14.0):
+			var vu := clampi(int(scene.t * 48.0) - avant, 0, s.length())
+			avant += s.length()
+			Style.write(boite, Vector2(x, y), s.left(vu), "texte", Style.PALE if l[0] != "" else Color("b8a8e0"))
+			y += 13.0
+		if scene.t * 48.0 > t.length() and fmod(battle.clock, 0.8) < 0.5:
+			Style.write(boite, Vector2(x, boite.size.y - 9), "Toucher", "texte", Style.DIM, HORIZONTAL_ALIGNMENT_RIGHT, w - x - 12.0))
+	add_child(boite)
+	var b := Style.touch(Vector2(58, 26), func() -> void:
+		Game.lus[scene.k] = true
+		_fin_scene())
+	b.name = "Passer"
+	b.draw.connect(func() -> void: Style.write(b, Vector2(0, 17), "Passer", "texte", Style.GRIS, HORIZONTAL_ALIGNMENT_RIGHT, 48.0))
+	boite.add_child(b)
+
+
+## Coupe une réplique à la largeur donnée.
+static func _lignes(t: String, w: float) -> PackedStringArray:
+	var l := PackedStringArray([""])
+	for m in t.split(" "):
+		var essai := m if l[-1] == "" else l[-1] + " " + m
+		if Style.width(essai, "texte") > w and l[-1] != "":
+			l.append(m)
+		else:
+			l[-1] = essai
+	return l
+
+
+func raconte(k: String) -> void:
+	scene = {"k": k, "i": 0, "t": 0.0, "touche": false}
+
+
+## Réplique suivante ; un toucher termine d'abord celle qui s'écrit.
+func _suite(touche: bool) -> void:
+	if scene.is_empty():
+		return
+	var l: Array = Recit.SCENES[scene.k][1]
+	scene.touche = scene.touche or touche
+	if touche and scene.t * 48.0 < (l[scene.i][1] as String).length():
+		scene.t = (l[scene.i][1] as String).length() / 48.0
+		return
+	scene.i += 1
+	scene.t = 0.0
+	if scene.i >= l.size():
+		if scene.touche:                 # personne n'a touché l'écran : elle reste à lire dans le Récit
+			Game.lus[scene.k] = true
+		_fin_scene()
+
+
+func _fin_scene() -> void:
+	scene = {}
+	boite.visible = false
+	dirty = true
+
+
+func _recite(dt: float) -> void:
+	var libre := popup == null and sheet.won == null and low.visible and (sheet.current == "" or landscape)
+	var n := Recit.ouvertes()
+	if n.size() > ouvertes:              # la plus récente ; les autres attendent dans le Récit
+		ouvertes = n.size()
+		var l := Recit.a_lire().filter(func(k: String) -> bool: return k != "retour" or Game.best < 5)
+		if not l.is_empty():
+			raconte(l[-1])
+	ouvertes = mini(ouvertes, n.size())
+	boite.visible = libre and not scene.is_empty() and shows.is_empty()
+	if boite.visible:
+		var r: Array = Recit.SCENES[scene.k][1][scene.i]
+		scene.t += dt
+		if scene.t > Recit.lecture(r[1]):
+			_suite(false)
+		boite.queue_redraw()
+	elif libre and shows.is_empty() and scene.is_empty() and Game.fete_on() and not Game.fete.vu and int(Game.fete.week) == Game.week():
+		Game.fete.vu = true
+		var f := Fetes.theme(Game.week())
+		Son.joue("victoire")
+		_show("annonce", f.name, f.regle, "ic_fete", 4.5)
 
 
 func _build_low() -> void:
@@ -415,6 +523,7 @@ func _tap_quest() -> void:
 
 # ---------------------------------------------------------------- vie de l'écran
 func _process(dt: float) -> void:
+	_recite(dt)
 	for c: CanvasItem in [banner, quest, auto, own, left_btn, right_btn, portrait]:
 		c.queue_redraw()
 	for s: Control in slots:
@@ -433,7 +542,7 @@ func _process(dt: float) -> void:
 	note.t += dt
 	cut.t += dt
 	gain.t += dt
-	talk -= dt
+	talk -= dt if not boite.visible else 0.0
 	if not shows.is_empty():
 		shows[0].t += dt
 		if shows[0].t > shows[0].life:
@@ -474,9 +583,12 @@ func _process(dt: float) -> void:
 		"quetes": Game.quest_done() or Game.gifts(), "invocation": Game.jade >= Data.DRAW_COST * 10, "presence": not Game.day_taken, "missions": Game.gifts(),
 		"talents": Game.talent_points() > 0, "renaissance": Data.PERKS.keys().any(func(k: String) -> bool: return Game.braises >= Game.perk_cost(k)),
 		"tenues": Data.SKINS.keys().any(Game.skin_ready), "compagnons": Data.COMPAGNONS.keys().any(Game.ami_ready), "runes": Game.runes_ready(), "heros": Game.can_hone(Game.weapon),
+		"fete": Game.fete_prets() > 0, "recit": not Recit.a_lire().is_empty(),
 		"expeditions": range(Game.expe.size()).any(func(i: int) -> bool: return Game.expe_left(i) <= 0.0) or (Game.expe.size() < Game.expe_slots() and not Game.expe_free().is_empty()), "colosse": int(Game.colosse.bars) == 0 and Game.peak > 10}
 	dots.royaume = dots.royaume or dots.expeditions or dots.colosse
 	dots.equipement = dots.equipement or dots.runes or dots.compagnons or dots.heros
+	dots.quetes = dots.quetes or dots.recit
+	(side.get_child(-1) as Control).visible = Game.fete_on() or dots.fete
 	for b in nav.get_children() + side.get_children():
 		b.queue_redraw()
 
@@ -496,7 +608,7 @@ func announce(t: String, s := "") -> void:
 
 ## Butin récent, sur de petites plaques à gauche.
 func _draw_log() -> void:
-	if talk > 0.0 and not Game.quest_done():
+	if (talk > 0.0 and not Game.quest_done()) or boite.visible:
 		return
 	var y := quest.position.y - 30.0
 	for i in range(log_.size() - 1, -1, -1):
@@ -561,14 +673,15 @@ func _draw_front() -> void:
 	if popup == null and sheet.won == null:
 		if not shows.is_empty() and (sheet.current == "" or landscape):
 			_draw_show(shows[0], cx, minf(w, 470.0))
-		if talk > 0.0 and low.visible and shows.is_empty() and Game.quest_def().has("dit") and not Game.quest_done():
+		if talk > 0.0 and low.visible and not boite.visible and shows.is_empty() and Game.quest_def().has("dit") and not Game.quest_done():
 			_draw_talk()
-		_draw_guide()
+		if not boite.visible:
+			_draw_guide()
 	if cut.t < 1.1 and low.visible:
 		_draw_cut()
 	if gain.t < 1.4:
 		var a := 1.0 - smoothstep(1.0, 1.4, gain.t)
-		var y: float = (sheet.position.y - 40.0) if sheet.current != "" and not landscape else low.position.y - 40.0
+		var y: float = (sheet.position.y - 40.0) if sheet.current != "" and not landscape else low.position.y - (128.0 if boite.visible else 40.0)
 		_plate("Puissance %s > %s" % [Big.text(gain.a), Big.text(lerpf(gain.a, gain.b, minf(1.0, gain.t * 2.5)))], cx, y, Style.VERT, a)
 	if note.t < 1.4:
 		var a := 1.0 - smoothstep(1.0, 1.4, note.t)
@@ -585,7 +698,7 @@ func _draw_cut() -> void:
 	var n: String = Data.SIGNATURES[cut.id].name
 	var w := Style.width(n, "moyen_or") + 78.0
 	var x := roundf(low.position.x - 240.0 * pow(1.0 - minf(1.0, cut.t / 0.16), 3.0))
-	var y := roundf(low.position.y + quest.position.y - (98.0 if gain.t < 1.4 else 62.0))
+	var y := roundf(low.position.y + quest.position.y - (98.0 if gain.t < 1.4 else 62.0) - (88.0 if boite.visible else 0.0))
 	for i in 5:                              # traînées de vitesse
 		var l := 60.0 + 34.0 * ((i * 7) % 4)
 		front.draw_rect(Rect2(x + w - 6.0 + 26.0 * ((i * 3) % 4), y + 6.0 + i * 8.0, l * (1.0 - minf(1.0, cut.t / 0.5)), 2), Color(c, a))
@@ -878,6 +991,9 @@ func layout(s: Vector2, ins: Rect2) -> Rect2:
 	for c: Control in slots:
 		c.position.y = 54
 	auto.position = Vector2(lw - 50, 50)
+	boite.size = Vector2(minf(w - 12.0, 374.0), 84)
+	boite.position = Vector2(roundf((w - boite.size.x) / 2.0), low.position.y - 90.0)
+	(boite.get_child(0) as Control).position = Vector2(boite.size.x - 60.0, 0)
 	side.position = Vector2(s.x - ins.size.x - 54, banner.position.y + (64.0 if landscape else 84.0))
 	toast.position = Vector2(0, banner.position.y + 80.0)
 	toast.size = Vector2(w, 40)

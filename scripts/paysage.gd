@@ -49,6 +49,7 @@ var poses := {}                        ## case -> nœud posé
 var derniere := Rect2i()
 var sol: Image
 var pluie := Grains.new()
+var lampions := Grains.new()            ## ceux de la fête, qui montent dans le ciel
 var vents: Array[ShaderMaterial] = []   ## les quatre premiers balancent, le dernier est immobile
 var nuages: Texture2D = load("res://assets/decor/nuages.png")
 
@@ -130,6 +131,9 @@ func change(g: String, w := 0) -> void:
 	if pluie.get_parent() == null:          # devant les combattants, derrière les effets
 		b.world.add_child(pluie)
 		b.world.move_child(pluie, b.over.get_index())
+		b.world.add_child(lampions)
+		b.world.move_child(lampions, pluie.get_index())
+		lampions.regle([14, ["ffffff", "ffe8d0"], "lampion", -13.0, 5.0, false])
 	pluie.regle(temps().grains)
 
 
@@ -141,6 +145,11 @@ func suit() -> void:
 	pluie.zone = a.grow(12.0)
 	pluie.t = b.clock
 	pluie.queue_redraw()
+	lampions.visible = Game.fete_on() and Game.trial == ""
+	if lampions.visible:
+		lampions.zone = pluie.zone
+		lampions.t = b.clock
+		lampions.queue_redraw()
 	var c0 := Vector2i((a.position / CASE).floor()) - Vector2i(1, 0)
 	var c1 := Vector2i((a.end / CASE).floor()) + Vector2i(1, 1)
 	var r := Rect2i(c0, c1 - c0 + Vector2i.ONE)

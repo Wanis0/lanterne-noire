@@ -74,7 +74,7 @@ def tout():
     N = lambda n, c, *s: [I.save(natif(I.C.GEN + n + ".png", c), q) for q in s]
     # classes : une pastille par famille
     for k, s in (("feu", "mn_braise"), ("givre", "pouvoir_eau"), ("foudre", "pouvoir_foudre"), ("astre", "pouvoir_lune"), ("acier", "pouvoir_lames"), ("bois", "pouvoir_feuilles"), ("ombre", "pouvoir_ombre")): N(s, 32, "cl_" + k)
-    for n in ("bestiaire", "ensembles", "carte", "colosse", "compagnons", "defis", "entrainement", "equipement", "expeditions", "heros", "invocation", "missions", "percee", "presence", "quetes", "renaissance", "royaume", "talents", "techniques", "tour"): N("mn_" + n, 32, "ic_" + n)
+    for n in ("bestiaire", "ensembles", "carte", "colosse", "compagnons", "defis", "entrainement", "equipement", "expeditions", "fete", "heros", "invocation", "missions", "percee", "presence", "quetes", "recit", "renaissance", "royaume", "talents", "techniques", "tour"): N("mn_" + n, 32, "ic_" + n)
     N("obj_habit_5", 32, "ic_tenues"); N("rune_orage", 32, "ic_runes"); N("mn_crane", 32, "pt_crane"); N("mn_tour", 40, "tour_g"); N("mn_cadenas", 32, "cadenas")
     N("mn_or", 40, "or_g"); N("mn_jade", 40, "jade_g"); N("mn_tome", 40, "tome_g"); N("mn_braise", 40, "braise_g"); N("mn_coffre", 44, "coffre"); N("mn_coffre_ouvert", 44, "coffre_g"); N("mn_sablier", 40, "horloge_g")
     for c, q in ((20, ""), (14, "_p")): I.save(piece(c), "or" + q); I.save(anneau(c), "jade" + q)
@@ -90,6 +90,12 @@ def tout():
         I.save(natif(f, 36), os.path.basename(f)[:-4]); I.save(natif(f, 40), os.path.basename(f)[:-4] + "_g")
     for f in sorted(glob.glob(I.C.GEN + "relique_*.png")):
         I.save(natif(f, 36), os.path.basename(f)[:-4]); I.save(natif(f, 40), os.path.basename(f)[:-4] + "_g")
+    a = natif(I.C.GEN + "fx_lampion.png", 34); Image.fromarray(a).save("assets/fx/lampion.png"); I.save(natif(I.C.GEN + "fx_lampion.png", 36), "lampion"); p = I.icone(a, 14); I.save(p, "lampion_p")
+    Image.fromarray(np.tile(p, (1, 4, 1)).astype(np.uint8)).save("assets/decor/grain_lampion.png")      # ceux du ciel
+    b = np.asarray(Image.open("assets/sprites/lanterne_bulle_idle.png").convert("RGBA")); b = b[:, :b.shape[1] // 8]
+    for k, *c in re.findall(r'"id": "(\w+)".*\n.*"noir": Color\("(\w+)"\), "milieu": Color\("(\w+)"\), "clair": Color\("(\w+)"\)', open("scripts/fetes.gd").read()):
+        v = np.clip(b[..., :3] @ (.35, .5, .15) / 255 * 1.35, 0, 1)[..., None]; n, m, l = (np.array(hx(x), float) for x in c); o = b.copy()      # comme shaders/actor.gdshader, « rare »
+        o[..., :3] = np.where(v < .5, n + (m - n) * v * 2, m + (l - m) * (v * 2 - 1)) * .85 + b[..., :3] * .15; I.save(o, "lampe_" + k)
     N("rune_echo", 34, "rune"); N("rune_echo", 40, "rune_g"); I.save(grille(PIERRE, dict(l="d8b0ff", g="9a5ad8", s="6a34a4", d="4a2478"))[1:15, 1:15], "rune_p")
     e = "...k...|..kyk..|kkywykk|kyywyyk|.kyyyk.|.kykyk.|.kk.kk."; I.save(grille(e, dict(y="ffce3a", w="fff8d0")), "etoile"); I.save(grille(e, dict(y="4a4266", w="4a4266")), "etoile_0")
     t = np.asarray(Image.open("assets/ui/obj_arme_2.png").convert("RGBA")); I.save(I.icone(t, 14), "objet_p"); I.save(t, "objet_g"); I.save(t, "objet")

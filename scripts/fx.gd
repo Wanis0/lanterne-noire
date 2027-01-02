@@ -167,6 +167,44 @@ class Chest extends Node2D:
 		draw_texture_rect_region(tx, Rect2((Vector2(-s.x, -s.y * 2.0 - z) / 2.0).round() * 2.0, s * 2.0), Rect2(Vector2(s.x if open > 0.0 else 0.0, 0), s))
 
 
+class Lampion extends Node2D:
+	## Lampion de fête : il traverse l'écran en se balançant, où que soit le héros.
+	var b: Battle
+	var t := 0.0
+	var pris := 0.0
+	var sens := 1.0
+	var haut := -100.0
+
+	func _ready() -> void:
+		var g := Sprite2D.new()
+		g.texture = b.tex.glow
+		g.material = b.glow_mat
+		g.modulate = Color(1.0, 0.6, 0.2, 0.55)
+		g.scale = Vector2.ONE * 2.0
+		g.show_behind_parent = true
+		add_child(g)
+		suit()
+
+	func suit() -> void:
+		if pris == 0.0:
+			var large := minf(b.view.size.x, 560.0) / 2.0 - 34.0
+			position = (b.view.get_center() - b.world.position + Vector2(sens * lerpf(-large, large, t / Fetes.VOL), haut + 9.0 * sin(t * 1.9))).round()
+
+	func _process(dt: float) -> void:
+		t += dt
+		suit()
+		if pris > 0.0:
+			pris += dt
+			position.y -= 60.0 * dt
+			if pris > 0.35:
+				queue_free()
+		modulate.a = minf(1.0, t * 3.0) * (1.0 - pris / 0.35)
+		queue_redraw()
+
+	func _draw() -> void:
+		draw_texture(b.tex.lampion, Vector2(-17, -17))
+
+
 class Leaf extends Sprite2D:
 	## Brin projeté, qui retombe en tournant.
 	var t := 0.0

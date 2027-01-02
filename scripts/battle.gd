@@ -10,6 +10,7 @@ signal floor_cleared(floor: int, reward: Array)
 signal signed(id: String)            ## le personnage lance son pouvoir propre
 signal colosse_ended(result: Dictionary)
 signal chest_opened(got: Array, touched: bool)
+signal lampion_pris(n: int, touche: bool)
 signal loot(icon: String, text: String)
 
 const HERO_ORIGIN := Vector2(100, 192)
@@ -52,6 +53,7 @@ var numbers := Fx.Numbers.new()     ## posés par main.gd, devant le héros
 var night := ColorRect.new()
 var night_mat := ShaderMaterial.new()
 var halo := Sprite2D.new()
+var halo_c := Color(1.0, 0.62, 0.22)  ## lueur de la lanterne
 var add_mat := CanvasItemMaterial.new()
 var glow_mat := ShaderMaterial.new()
 var tex := {}
@@ -72,6 +74,9 @@ var boss_max := Data.BOSS_TIME       ## durée du combat en cours contre un gard
 var elite_t := 15.0                  ## avant la prochaine élite
 var chest_t := 45.0                  ## avant le prochain coffre
 var chest: Fx.Chest
+var lampion_t := 25.0                ## avant le prochain lampion volant
+var lampion: Fx.Lampion
+var eclat := ""                      ## lanterne de fête portée, telle qu'elle est dessinée
 var strikes := 0                     ## coups portés, pour la rune du météore
 var soldat_t := 2.0                  ## avant le prochain soldat d'argile
 var frenesie := {"n": 0, "t": 0.0}   ## ennemis vaincus d'affilée
@@ -80,7 +85,7 @@ var land := {}                       ## chapitre dont on voit le paysage
 
 
 func _ready() -> void:
-	for f: String in ["arc", "lame", "touffe", "glow", "spark", "piece", "circle", "circle_p", "talisman", "glyph_feu", "glyph_eau", "glyph_foudre", "glyph_ombre", "glyph_lune", "glyph_lames", "glyph_bois", "arc_b", "lame_b", "coffre", "enclume"]:
+	for f: String in ["arc", "lame", "touffe", "glow", "spark", "piece", "circle", "circle_p", "talisman", "glyph_feu", "glyph_eau", "glyph_foudre", "glyph_ombre", "glyph_lune", "glyph_lames", "glyph_bois", "arc_b", "lame_b", "coffre", "enclume", "lampion"]:
 		tex[f] = load("res://assets/fx/%s.png" % f)
 	for f: String in Planches.T:
 		tex[f] = load("res://assets/fx/%s.png" % f)
@@ -188,6 +193,10 @@ func _process(dt: float) -> void:
 	pet.position = pet.position.lerp(spot, 1.0 - exp(-7.0 * dt))
 	pet.flip_h = hero.facing < 0.0
 	pet.frame = int(clock * 9.0) % 8
+	if Game.lampe != eclat:
+		eclat = Game.lampe
+		Fetes.habille(pet.material, eclat)
+	halo_c = Color(1.0, 0.62, 0.22) if eclat == "" else Fetes.lampe(eclat).color
 
 
 func after(t: float, f: Callable) -> void:
@@ -221,8 +230,9 @@ func _update_spawns(dt: float) -> void:
 		for i in randi_range(2, 4):
 			_spawn(_pick(), randf() * TAU)
 		if elite_t <= 0.0 and Game.stage >= Data.ELITE_STAGE:
-			elite_t = randf_range(18.0, 30.0)
-			crown(_spawn(_pick(), randf() * TAU), Data.ELITES.keys().pick_random())
+			var or_ := Game.fete_regle("renard")
+			elite_t = randf_range(18.0, 30.0) * (0.5 if or_ else 1.0)
+			crown(_spawn(_pick(), randf() * TAU), "dore" if or_ and randf() < 0.5 else Data.ELITES.keys().pick_random())
 
 
 # ---------------------------------------------------------------- élites et coffres
@@ -254,14 +264,21 @@ func _update_surprises(dt: float) -> void:
 		frenesie.n = 0
 	if is_instance_valid(chest) and chest.open == 0.0 and chest.t > Data.CHEST_TIME:
 		open_chest(false)
+	if is_instance_valid(lampion) and lampion.pris == 0.0 and lampion.t > Fetes.VOL:
+		prend_lampion(false)
 	if boss or Game.trial != "" or respawn > 0.0:
 		return
 	if Game.stage >= Fiches.RARE_STAGE:
-		Game.rare_t -= dt
+		Game.rare_t -= dt * (3.0 if Game.fete_regle("jade") else 1.0)
 		if Game.rare_t <= 0.0:
 			Game.rare = land.ground
 			_start_boss()
 			return
+	if Game.fete_on() and not is_instance_valid(lampion):
+		lampion_t -= dt * (3.0 if Game.fete_regle("rouge") else 1.0)
+		if lampion_t <= 0.0:
+			lampion_t = randf_range(Fetes.ATTENTE[0], Fetes.ATTENTE[1])
+			lance_lampion()
 	elite_t -= dt
 	chest_t -= dt
 	if chest_t <= 0.0 and not is_instance_valid(chest):
@@ -294,8 +311,35 @@ func open_chest(touched: bool) -> void:
 	chest_opened.emit(Game.open_chest(touched), touched)
 
 
-## Le doigt touche le combat en p (écran). Vrai s'il y avait un coffre dessous.
+## Un lampion de fête traverse l'écran ; on le touche, ou il laisse un peu moins en partant.
+func lance_lampion() -> void:
+	lampion = Fx.Lampion.new()
+	lampion.b = self
+	lampion.sens = 1.0 if randf() < 0.5 else -1.0
+	lampion.haut = randf_range(-150.0, -70.0)
+	front.add_child(lampion)
+
+
+func prend_lampion(touche: bool) -> void:
+	if not is_instance_valid(lampion) or lampion.pris > 0.0:
+		return
+	lampion.pris = 0.01
+	var n: float = Fetes.GAIN["vole" if touche else "echappe"]
+	if touche:
+		Son.joue("recompense")
+		Son.vibre(60, 0.5)
+		for i in 7:
+			_spark(lampion.position + Vector2(randf_range(-34, 34), randf_range(-34, 24)), [Color("ffd23a"), Color("ff7a4a"), Color("fff4bc")].pick_random())
+	_pop("glow", lampion.position, Color("ff9a3a"), 0.4, 2.2 if touche else 1.0, 0.5)
+	Game.ramasse(n)
+	lampion_pris.emit(int(n), touche)
+
+
+## Le doigt touche le combat en p (écran). Vrai s'il y avait un lampion ou un coffre dessous.
 func tap(p: Vector2) -> bool:
+	if is_instance_valid(lampion) and lampion.pris == 0.0 and p.distance_to(world.position + lampion.position) < 40.0:
+		prend_lampion(true)
+		return true
 	if not is_instance_valid(chest) or chest.open > 0.0 or p.distance_to(world.position + chest.position + Vector2(0, -20)) > 40.0:
 		return false
 	open_chest(true)
@@ -1082,6 +1126,7 @@ func _kill(e: Actor, reward: bool) -> void:
 			var id := Game.rare
 			pause = 1.2
 			_pop("circle", e.position, Fiches.RARES[id].color, 0.3, 2.4, 0.8, 3.0)
+			Game.ramasse(Fetes.GAIN.rare)
 			rare_ended.emit(id, Game.rare_falls())
 			return
 		if Game.trial == "tour":
@@ -1097,12 +1142,14 @@ func _kill(e: Actor, reward: bool) -> void:
 			trial_ended.emit(true, r)
 			return
 		loot.emit("fer", Game.gift("fer", Data.FER.boss))
+		Game.ramasse(Fetes.GAIN.gardien)
 		Game.next_stage()
 		_load_ground()
 		boss_ended.emit(true)
 		return
 	Game.count("kill")
-	Game.observe(e.kind)
+	Game.observe(e.kind, 2.0 if Game.fete_regle("etoile") else 1.0)
+	Game.ramasse(Fetes.PAR_ENNEMI)
 	if Game.parure("bambous") > 0.0:
 		frenesie = {"n": mini(10, frenesie.n + 1), "t": 4.0}
 	Game.bond(1)
@@ -1119,6 +1166,7 @@ func _kill(e: Actor, reward: bool) -> void:
 func _elite_falls(e: Actor) -> void:
 	Son.vibre(80, 0.5)
 	Game.count("elite")
+	Game.ramasse(Fetes.GAIN.elite)
 	Game.jade += Data.ELITE_JADE
 	loot.emit("jade", "Élite : jade +%d" % Data.ELITE_JADE)
 	loot.emit("fer", Game.gift("fer", Data.FER.elite))
@@ -1306,10 +1354,15 @@ func _draw_front() -> void:
 				var d: Dictionary = Data.ELITES[e.trait_]
 				Style.write(front, e.position + Vector2(-60, -e.h - 16.0), d.name, "cerne", d.color, HORIZONTAL_ALIGNMENT_CENTER, 120.0)
 	if is_instance_valid(chest) and chest.open == 0.0 and chest.t > 0.5:
-		var p := chest.position + Vector2(0, -44.0 - 3.0 * absf(sin(clock * 4.0)))
-		Style.write(front, p + Vector2(-60, 0), "Touche !", "cerne", Color("ffe88a"), HORIZONTAL_ALIGNMENT_CENTER, 120.0)
-		front.draw_rect(Rect2(p + Vector2(-20, 4), Vector2(40, 4)), Color("140c18"))
-		front.draw_rect(Rect2(p + Vector2(-19, 5), Vector2(roundf(38.0 * (1.0 - chest.t / Data.CHEST_TIME)), 2)), Color("ffd23a"))
+		_touche(chest.position + Vector2(0, -44.0 - 3.0 * absf(sin(clock * 4.0))), 1.0 - chest.t / Data.CHEST_TIME)
+	if is_instance_valid(lampion) and lampion.pris == 0.0:
+		_touche((lampion.position + Vector2(0, -26)).round(), 1.0 - lampion.t / Fetes.VOL)
+
+
+func _touche(p: Vector2, reste: float) -> void:
+	Style.write(front, p + Vector2(-60, 0), "Touche !", "cerne", Color("ffe88a"), HORIZONTAL_ALIGNMENT_CENTER, 120.0)
+	front.draw_rect(Rect2(p + Vector2(-20, 4), Vector2(40, 4)), Color("140c18"))
+	front.draw_rect(Rect2(p + Vector2(-19, 5), Vector2(roundf(38.0 * reste), 2)), Color("ffd23a"))
 
 
 func _life(a: Actor, w: float, c: Color) -> void:
@@ -1332,7 +1385,7 @@ func _update_camera(dt: float) -> void:
 	world.position = ((c - cam) / PX).round() * PX
 	numbers.position = world.position
 	halo.position = hero.position + Vector2(0, -18)
-	halo.modulate = Color(1.0, 0.62, 0.22, (0.3 + 0.04 * sin(clock * 9.0) + 0.03 * sin(clock * 23.0)) * land.nuit)
+	halo.modulate = Color(halo_c, (0.3 + 0.04 * sin(clock * 9.0) + 0.03 * sin(clock * 23.0)) * land.nuit)
 	halo.scale = Vector2.ONE * 1.5 * PX
 	halo.visible = respawn <= 0.0
 	paysage.suit()

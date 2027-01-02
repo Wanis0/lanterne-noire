@@ -87,6 +87,25 @@ func _ready() -> void:
 			m.ui.sheet.ensembles = true
 		if a.has("b_" + id):                 # b_temple : la fiche de son gardien rare
 			m.ui.sheet.bete = "rare_" + id
+	if not " ".join(a).contains(" f_"):
+		Game.jour_force = Game.week() * 7 - 1    # un mercredi : pas de fête sur les captures ordinaires
+	for k: String in Recit.SCENES:
+		if a.has("s_" + k):                  # s_10 : cette scène du récit
+			Game.best_hit = 300.0            # pas d'annonce par-dessus
+			m.ui.raconte(k)
+			m.ui.sheet.page = k
+			name_ += "_scene"
+	for i in Fetes.THEMES.size():            # f_jade : samedi de ce thème
+		if a.has("f_" + Fetes.THEMES[i].id):
+			Game.jour_force = (Game.week() - Game.week() % 4 + i) * 7 + 2
+			Game.lampes = {"rouge": 2, "renard": 1}
+			Game.lampe = "rouge" if a.has("porte") else ""
+			Game._fete_ouvre(Game.week())
+			Game.fete.n = 812
+			Game.fete.pris = 3
+			Game.fete.vu = not a.has("annonce")
+			m.battle.lampion_t = 1.0
+			name_ += "_fete"
 	if a.has("boss"):
 		Game.kills = Data.KILLS_PER_STAGE
 	for p: String in Drawer.TITLES:

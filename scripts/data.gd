@@ -400,14 +400,14 @@ const AMI_KILLS := 60                ## ennemis à vaincre ensemble, fois le niv
 
 ## Quêtes guides, dans l'ordre. dit : phrase de la petite lanterne ; panel : écran ouvert quand on touche une quête inachevée.
 const QUESTS := [
-	{"text": "Vaincre 15 ennemis", "dit": "Bienvenue. Je porte la lumière, toi l'arme. Commence par éclaircir ce sentier.", "kind": "kill", "n": 15, "jade": 30, "panel": ""},
+	{"text": "Vaincre 15 ennemis", "dit": "Je porte la lumière, toi l'arme. Commence par éclaircir ce sentier.", "kind": "kill", "n": 15, "jade": 30, "panel": ""},
 	{"text": "Attaque au niveau 5", "dit": "L'or ramassé affûte ta lame. Touche Entraîner.", "kind": "atk", "n": 5, "jade": 30, "panel": "entrainement"},
 	{"text": "Terminer l'étape 1", "dit": "Un géant garde chaque étape. Trente secondes pour l'abattre.", "kind": "stage", "n": 2, "jade": 60, "panel": ""},
 	{"text": "Invoquer 10 équipements", "dit": "Le jade attire les objets perdus. Essaie Invoquer.", "kind": "draw_gear", "n": 10, "jade": 50, "panel": "invocation"},
 	{"text": "Porter une arme", "dit": "Une arme dans le sac ne coupe rien. Ouvre Équipement.", "kind": "worn", "n": 1, "jade": 30, "panel": "equipement"},
 	{"text": "Vie au niveau 10", "dit": "Les bêtes mordent plus fort par là-haut. Endurcis-toi.", "kind": "hp", "n": 10, "jade": 40, "panel": "entrainement"},
 	{"text": "Terminer l'étape 5", "kind": "stage", "n": 6, "jade": 60, "panel": ""},
-	{"text": "Invoquer 5 pouvoirs", "dit": "Tes pouvoirs gagnent à être répétées.", "kind": "draw_skill", "n": 5, "jade": 60, "panel": "invocation"},
+	{"text": "Invoquer 5 pouvoirs", "dit": "Tes pouvoirs gagnent à être répétés.", "kind": "draw_skill", "n": 5, "jade": 60, "panel": "invocation"},
 	{"text": "Réussir une épreuve", "dit": "Un royaume caché s'ouvre trois fois par jour.", "kind": "trial", "n": 1, "jade": 60, "panel": "royaume"},
 	{"text": "Vaincre le premier gardien", "dit": "Un vrai gardien attend au bout de dix étapes. Il ne ressemble pas aux autres.", "kind": "stage", "n": 11, "jade": 100, "panel": ""},
 	{"text": "Réussir une percée", "dit": "Tu es prêt pour le rang suivant. Touche Percée.", "kind": "rank", "n": 1, "jade": 100, "panel": "percee"},

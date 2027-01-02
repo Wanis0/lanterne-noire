@@ -30,6 +30,7 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 | Refaire sols, horizons, arbres, statues et nuages | `python3 tools/paysages.py` |
 | Ajouter un élément de décor depuis une image 1024 | `python3 tools/paysages.py --element nom image.png` |
 | Contrôler les mondes, leurs règles et les reliques | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- mondes` |
+| Contrôler la fête du week-end, puis le récit | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- fete` (ou `recit`) |
 | Contrôler le bestiaire, les gardiens rares et les ensembles | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- bestiaire` |
 | Contrôler le terrain des cinq paysages | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- paysages` |
 | Ajouter un personnage depuis une image 1024 | `python3 tools/heros.py --image nom image.png` |
@@ -146,6 +147,28 @@ Tout se règle dans `scripts/data.gd` :
 
 - Une partie d'avant le bestiaire retrouve ses étoiles d'après les ennemis déjà vaincus (`Game._retrouve`), sans jade.
 - Ajouter une créature : sa note dans `NOTES`. Contrôle : `tests/sim.tscn -- bestiaire`.
+
+## Récit
+
+- `scripts/recit.gd` : 37 scènes. Le premier monde en a onze (le départ, puis une à chaque gardien), les suivants cinq chacun, à la fin de chaque paysage, et une dernière s'ouvre à la première renaissance. Parlent la lanterne, l'ombre et le gardien qu'on vient de battre ; le héros ne dit rien.
+- La scène s'affiche au-dessus de la mission (`_build_boite` dans `scripts/ui.gd`), le combat continue. Elle avance au toucher ou toute seule ; si personne n'a touché l'écran, elle garde un point rouge dans le Registre, onglet Récit, où tout se relit.
+- Ajouter une scène : une entrée dans `SCENES`, trois lignes au plus par réplique. Contrôle : `tests/sim.tscn -- recit`.
+
+## Fête du week-end
+
+Samedi et dimanche, à l'heure de l'appareil, à partir de l'étape 10 (`scripts/fetes.gd`). Quatre thèmes tournent d'une semaine à l'autre :
+
+| Thème | Règle du week-end | Lanterne |
+|---|---|---|
+| Fête des lampions | Trois fois plus de lampions volants | rouge, or |
+| Nuit dorée | Deux fois plus de monstres dorés | d'or, expérience |
+| Grande chasse | Trois fois plus de gardiens rares | de jade, vie |
+| Pluie d'étoiles | Expérience et bestiaire comptent double | d'étoiles, attaque |
+
+- Les lampions se comptent, ils ne se dépensent pas : un par étape environ, davantage avec les élites, les gardiens et les lampions volants qu'on touche (`GAIN`). Les absences comptent, au prorata des heures de fête.
+- Dix paliers (`PALIERS`, `CADEAUX`), puis un cadeau tous les 500. Le sixième donne la lanterne du thème, qui colore la petite lanterne du héros ; la regagner la monte d'un niveau, cinq au plus. Toutes comptent, portées ou non.
+- Rien ne se perd : les cadeaux non pris restent là toute la semaine, puis sont donnés à l'ouverture de la fête suivante.
+- Essais : `Game.jour_force` impose un jour. Contrôle : `tests/sim.tscn -- fete`. Capture : argument `f_jade`, `s_10` pour une scène du récit.
 
 ## Absence
 

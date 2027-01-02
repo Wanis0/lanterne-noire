@@ -1,6 +1,6 @@
 extends Node
 ## Partie automatique accélérée : mesure le rythme et contrôle les règles.
-## godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- regles | ecran | surprises | betes | paysages | absence [ÉTAPE] | infini 400 | jours 60 14 (minutes par jour, jours) | cadence 1.5 | jian 240 | jian 90 30
+## godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- regles | ecran | surprises | betes | paysages | bestiaire | mondes | fete | recit | absence [ÉTAPE] | infini 400 | jours 60 14 (minutes par jour, jours) | cadence 1.5 | jian 240 | jian 90 30
 
 func check(ok: bool, what: String) -> void:
 	print("%s %s" % ["ok   " if ok else "ÉCHEC", what])
@@ -25,6 +25,7 @@ func _ready() -> void:
 	for k: String in Game.KEYS:
 		_start[k] = g.get(k)
 	g.free()
+	Game.jour_force = 21000 - 21003 % 7 + 2    # un mercredi : pas de fête, sauf dans son propre essai
 	_fresh()
 	Game.new_day()
 	seed(1)
@@ -67,6 +68,14 @@ func _ready() -> void:
 		return
 	if a[0] == "bestiaire":
 		await _bestiaire()
+		get_tree().quit()
+		return
+	if a[0] == "fete":
+		await _fete()
+		get_tree().quit()
+		return
+	if a[0] == "recit":
+		await _recit()
 		get_tree().quit()
 		return
 	if a[0] == "surprises":
@@ -1672,6 +1681,296 @@ func _mondes() -> void:
 		var k: int = Game.stats.kill
 		await _frames(300)
 		check(int(Game.stats.kill) > k + 4, "%s : %d vaincus en 10 s (force %.1f contre %.1f)" % [Data.monde_name(w), int(Game.stats.kill) - k, Game.attack_l(), Game.foe_hp_l()])
+
+
+func _fete() -> void:
+	var lundi: int = 20000 - 20003 % 7
+	# --- calendrier
+	Game.peak = 30
+	var on := ""
+	for i in 7:
+		Game.jour_force = lundi + i
+		on += str(int(Game.fete_on())) + str(Game.jour())
+	check(on == "00010203041516", "fête le samedi et le dimanche seulement")
+	Game.jour_force = lundi + 5
+	var r := Game.fete_reste()
+	check(r > 86400.0 and r <= 2.0 * 86400.0, "samedi : fin dans %.1f h" % (r / 3600.0))
+	Game.jour_force = lundi
+	check(Game.fete_reste() > 4.0 * 86400.0 and Game.fete_reste() <= 5.0 * 86400.0, "lundi : dans cinq jours")
+	var ids := []
+	for w in 4:
+		Game.jour_force = lundi + 5 + w * 7
+		ids.append(Fetes.theme(Game.week()).id)
+		check(Game.fete_regle(ids[-1]) and not Game.fete_regle(ids[-1] + "x"), "règle du week-end : %s" % ids[-1])
+	check(ids.size() == 4 and ids.all(func(i: String) -> bool: return ids.count(i) == 1), "quatre thèmes à la suite")
+	check(Fetes.THEMES.all(func(t: Dictionary) -> bool: return ResourceLoader.exists("res://assets/ui/lampe_%s.png" % t.id) and Fetes.texte(t.id, 1).contains("30 %")), "quatre lanternes dessinées")
+	check(Fetes.THEMES.all(func(t: Dictionary) -> bool: return Style.width(t.regle, "gras") + 82.0 < 384.0), "chaque règle tient sur sa plaque")
+	Game.peak = 9
+	check(not Game.fete_on(), "pas de fête avant l'étape 10")
+	Game.peak = 30
+	# --- lampions et paliers
+	Game.jour_force = lundi + 2
+	Game.ramasse(99.0)
+	check(Game.fete.n == 0, "en semaine, aucun lampion")
+	Game.jour_force = lundi + 5 + 7 * posmod(-((lundi + 3) / 7), 4)        # un week-end « rouge »
+	var vus := [0]
+	Game.palier.connect(func() -> void: vus[0] += 1)
+	Game.new_day()
+	check(int(Game.fete.week) == Game.week() and not Game.fete.vu, "la fête s'ouvre d'elle-même")
+	for i in 1250:
+		Game.ramasse(Fetes.PAR_ENNEMI)
+	check(absf(Game.fete.n - 50.0) < 0.01, "1250 ennemis : 50 lampions")
+	Game.ramasse(1.0)
+	check(vus[0] == 1 and Game.fete_prets() == 1, "premier palier annoncé une fois")
+	var j: float = Game.jade
+	var c := Game.claim_fete()
+	check(c[0] == "jade" and Game.jade == j + 100.0 and Game.fete_prets() == 0 and Game.claim_fete().is_empty(), "cadeau reçu une seule fois")
+	Game.ramasse(949.5)
+	check(Game.fete_prets() == 5, "mille lampions : cinq cadeaux à prendre")
+	var or_ := Game.gold_l()
+	while Game.fete_prets() > 0:
+		c = Game.claim_fete()
+	check(c[0] == "lampe" and Game.lampes == {"rouge": 1} and Game.lampe == "rouge" and Game.gold_l() > or_ + 0.05, "le sixième : la lanterne rouge, portée, or +30 %")
+	Game.lampe = ""
+	check(Game.gold_l() > or_ + 0.05, "rangée, elle compte encore")
+	Game.ramasse(2500.0)
+	check(Fetes.franchis(2499.0) == 9 and Fetes.franchis(2500.0) == 10 and Fetes.franchis(3500.0) == 12 and Game.fete_prets() == 6, "après le dernier palier, un cadeau tous les 500")
+	# --- cadeaux oubliés, semaine suivante
+	j = Game.jade
+	Game.jour_force += 7
+	Game.new_day()
+	check(Game.fete.n == 0.0 and Game.fete.pris == 0 and Game.jade >= j + 360.0 and not Game.parures.is_empty(), "cadeaux oubliés donnés à la fête suivante")
+	Game.lampes.rouge = 5
+	Game.fete = {"week": int(Game.fete.week) - 1, "n": 1000.0, "pris": 5, "vu": true}
+	j = Game.jade
+	c = Game.claim_fete()
+	check(Game.lampes.rouge == 5 and Game.jade == j + 300.0, "lanterne au niveau 5 : du jade à la place")
+	# --- absences
+	Game.stage = 30
+	Game.best = 30
+	Game.levels.atk = 300
+	Game.levels.hp = 300
+	for e: Array in [[lundi + 2, 0.0, 0.0], [lundi + 6, 1.0, 1.0]]:
+		Game.jour_force = e[0]
+		Game.fete = {"week": -1, "n": 0.0, "pris": 0, "vu": false}
+		var k: int = Game.stats.kill
+		Game.vigil(7200.0)
+		var attendu: float = (Game.stats.kill - k) * Fetes.PAR_ENNEMI
+		var h: float = fmod(Game._heure_locale(), 86400.0)
+		check((Game.fete.n == 0.0) if e[1] == 0.0 else absf(Game.fete.n - attendu) < 0.1 and attendu > 5.0, "absence %s : %.0f lampions" % ["en semaine" if e[1] == 0.0 else "du dimanche", Game.fete.n])
+		check(h >= 0.0 and not Game.absent, "l'absence finie, les règles reviennent")
+	# absence de vendredi soir à samedi : seules les heures du samedi comptent
+	Game.jour_force = lundi + 5
+	Game.fete = {"week": -1, "n": 0.0, "pris": 0, "vu": false}
+	var h2: float = fmod(Game._heure_locale(), 86400.0)
+	Game._lampions_absence(h2 + 3600.0, 10000)
+	check(absf(Game.fete.n - 400.0 * h2 / (h2 + 3600.0)) < 1.0, "parti vendredi, revenu samedi : au prorata (%.0f)" % Game.fete.n)
+	Game.jour_force = lundi + 7
+	Game.fete = {"week": -1, "n": 0.0, "pris": 0, "vu": false}
+	h2 = fmod(Game._heure_locale(), 86400.0)
+	Game._lampions_absence(h2 + 3600.0, 10000)
+	check(absf(Game.fete.n - 400.0 * 3600.0 / (h2 + 3600.0)) < 1.0 and int(Game.fete.week) == Game.week() - 1, "parti dimanche, revenu lundi : comptés pour la fête finie (%.0f)" % Game.fete.n)
+	# --- sauvegarde
+	Game.jour_force = lundi + 2
+	Game.fete = {"week": Game.week() - 1, "n": 320.6, "pris": 1, "vu": true}
+	Game.lampes = {"rouge": 3, "jade": 1}
+	Game.lampe = "jade"
+	var d: Dictionary = JSON.parse_string(JSON.stringify(Game._state()))
+	d.time = Game.now()
+	d.lampes.intruse = 4
+	d.lampes.etoile = 99
+	Game._restart(d)
+	check(Game.fete.n == 320 and Game.fete.pris == 1 and Game.fete.vu and Game.fete_prets() == 2 and Game.lampes == {"rouge": 3, "jade": 1, "etoile": 5} and Game.lampe == "jade", "sauvegarde relue, intrus écartés")
+	d.lampe = "renard"
+	d.fete = {"n": -5, "pris": 900, "week": "x"}
+	Game._restart(d)
+	check(Game.lampe == "" and Game.fete.pris == 0, "valeurs folles ramenées dans le jeu")
+	# --- en combat
+	_fresh()
+	Game.lampes = {}
+	Game.auto = false
+	Game.levels.atk = 1500
+	Game.levels.hp = 1500
+	Game.lus = {"1": true}
+	var rouge := lundi + 5 + 7 * posmod(-((lundi + 3) / 7), 4)
+	Game.jour_force = rouge
+	Game.stage = 31
+	Game.best = 31
+	Game.peak = 31
+	add_child(load("res://scenes/main.tscn").instantiate())
+	var m: Control = get_child(0)
+	var b: Battle = m.battle
+	var annonce: bool = await _until(func() -> bool: return Game.fete.vu, 300)
+	check(annonce and m.ui.shows.any(func(s: Dictionary) -> bool: return s.a == "Fête des lampions"), "la fête est annoncée à l'ouverture")
+	await _calme(b, 31, 100)
+	check(b.paysage.lampions.visible and (m.ui.side.get_child(-1) as Control).visible, "lampions dans le ciel, bouton Fête")
+	b.lampion_t = 0.01
+	b.pause = 0.0
+	await _until(func() -> bool: return is_instance_valid(b.lampion), 30)
+	await _frames(30)
+	var n: float = Game.fete.n
+	var p: Vector2 = b.world.position + b.lampion.position
+	check(Rect2(Vector2.ZERO, b.full).has_point(p), "un lampion volant traverse l'écran")
+	check(b.tap(p) and Game.fete.n == n + 10.0 and not b.tap(p), "touché : dix lampions, une seule fois")
+	await _frames(20)
+	check(not is_instance_valid(b.lampion), "il disparaît")
+	b.lance_lampion()
+	n = Game.fete.n
+	b.pause = 99.0
+	await _until(func() -> bool: return not is_instance_valid(b.lampion), 30 * 16)
+	check(is_equal_approx(Game.fete.n, n + 4.0), "laissé filer : quatre lampions")
+	Game.trial = "or"
+	check(not Game.fete_regle("rouge"), "pas de règle dans les épreuves")
+	Game.trial = ""
+	for t: String in ["jade", "etoile"]:
+		var i: int = Fetes.THEMES.find_custom(func(x: Dictionary) -> bool: return x.id == t)
+		Game.jour_force = rouge + 7 * i
+		await _calme(b, 31, 100)
+		if t == "jade":
+			Game.rare_t = 500.0
+			b.pause = 999.0
+			await _frames(60)
+			check(absf(500.0 - Game.rare_t - 6.0) < 0.4, "grande chasse : l'attente passe trois fois plus vite")
+		else:
+			Game.fiches = {}
+			b._kill(_mannequin(b, Vector2(60, 0)), true)
+			check(Game.fiches.values() == [2.0], "pluie d'étoiles : compte double")
+	Game.lampes = {"jade": 1}
+	Game.lampe = "jade"
+	await _frames(3)
+	check((b.pet.material as ShaderMaterial).get_shader_parameter("rare") == 0.85 and b.halo_c == Fetes.lampe("jade").color, "la petite lanterne change de couleur")
+	Game.lampe = ""
+	await _frames(3)
+	check((b.pet.material as ShaderMaterial).get_shader_parameter("rare") == 0.0, "et reprend la sienne")
+	# --- l'écran, au doigt
+	Game.fete = {"week": Game.week(), "n": 1100.0, "pris": 5, "vu": true}
+	Game.lampes = {}
+	Game.changed.emit()
+	for taille: Vector2i in [Vector2i(1170, 2532), Vector2i(1920, 1080)]:
+		get_window().size = taille
+		await _frames(4)
+		var ui: Ui = m.ui
+		ui.sheet.close()
+		await _frames(8)
+		await _tap(ui.side.get_child(-1))
+		check(ui.sheet.current == "fete", "%s : le bouton ouvre la fête" % taille)
+		var hors := 0
+		for x: Control in ui.sheet.find_children("*", "Control", true, false):
+			hors += int(x.is_visible_in_tree() and x.get_global_rect().end.x > ui.size.x + 0.5)
+		check(hors == 0, "rien ne dépasse")
+		if Game.lampes.is_empty():
+			await _tap(_button(ui, "Recevoir"))
+			check(Game.lampes == {"etoile": 1} and ui.popup != null and ui.popup.get_meta("image") != null, "lanterne reçue au toucher, image comprise")
+			await _tap(ui.popup)
+			ui.sheet.scroll.scroll_vertical = 999
+			await _frames(3)
+			await _tap(_button(ui, "Ranger"))
+			check(Game.lampe == "", "rangée au toucher")
+
+
+func _recit() -> void:
+	# --- textes
+	var permis := FileAccess.get_file_as_string("res://tools/police.py")
+	var f := Style.font("texte")
+	var faux := []
+	var longues := []
+	for k: String in Recit.SCENES:
+		var d: Array = Recit.SCENES[k]
+		for l: Array in d[1] + [["", d[0]]]:
+			if l[0] not in ["L", "O", ""] and not Recit.TETES.has(l[0]):
+				faux.append([k, l[0]])
+			for c: String in l[1]:
+				if c != " " and (not f.has_char(c.unicode_at(0)) or c in ";…→«»—"):
+					faux.append([k, c])
+			if Ui._lignes(l[1], 374.0 - 80.0).size() > 3:
+				longues.append(k)
+	check(permis != "" and faux.is_empty(), "37 scènes, toutes les lettres existent %s" % [faux])
+	check(longues.is_empty(), "trois lignes au plus par réplique %s" % [longues])
+	check(Recit.SCENES.size() == 37, "onze scènes, puis cinq par monde, et le retour")
+	# ceux qui parlent sont bien les gardiens de l'étape
+	check(Recit.SCENES.keys().all(func(k: String) -> bool: return k in ["1", "retour"] or Recit.SCENES[k][1].any(func(l: Array) -> bool: return l[0] == Data.guardian(int(k)))), "chaque gardien parle à sa propre étape")
+	# --- ouverture
+	check(Recit.ouvertes() == ["1"] and Recit.a_lire() == ["1"], "partie neuve : une scène")
+	Game.peak = 11
+	check(Recit.ouvertes() == ["1", "10"], "gardien de l'étape 10 vaincu : la suivante")
+	Game.peak = 601
+	check(Recit.ouvertes().size() == 36, "étape 601 : tout, sauf le retour")
+	Game.births = 1
+	check(Recit.ouvertes().size() == 37, "et le retour, après une renaissance")
+	_fresh()
+	# --- en jeu
+	get_window().size = Vector2i(1170, 2532)
+	Game.levels.atk = 1500
+	Game.levels.hp = 1500
+	add_child(load("res://scenes/main.tscn").instantiate())
+	var m: Control = get_child(0)
+	var ui: Ui = m.ui
+	var b: Battle = m.battle
+	await _until(func() -> bool: return ui.boite.visible, 300)      # l'annonce du premier grand coup passe d'abord
+	await _frames(6)
+	check(ui.boite.is_visible_in_tree() and ui.scene.k == "1", "la première scène s'ouvre au départ")
+	var tues: int = Game.stats.kill
+	await _calme(b, 1, 1)                # ni gardien ni annonce pendant qu'on lit
+	ui.raconte("1")
+	await _until(func() -> bool: return ui.shows.is_empty() and ui.boite.visible, 300)
+	ui.raconte("1")
+	await _tap(ui.boite)
+	check(ui.scene.i == 0 and ui.scene.t > 1.1, "un toucher finit d'écrire la réplique")
+	for i in 3:
+		await _tap(ui.boite)
+		await _tap(ui.boite)
+	await _tap(ui.boite)
+	check(ui.scene.is_empty() and not ui.boite.visible and Game.lus.has("1"), "lue jusqu'au bout au doigt")
+	b.pause = 0.0
+	await _until(func() -> bool: return Game.stats.kill > tues, 200)
+	check(Game.stats.kill > tues, "le combat continue derrière")
+	# sans personne : elle défile seule et reste à lire
+	await _calme(b, 10, 11)
+	await _until(func() -> bool: return ui.boite.visible, 300)
+	check(not ui.scene.is_empty() and ui.scene.k == "10", "le gardien de l'étape 10 parle")
+	ui.sheet.open("carte")
+	await _frames(4)
+	var t: float = ui.scene.t
+	await _frames(20)
+	check(not ui.boite.visible and ui.scene.t == t, "un panneau ouvert la met en attente")
+	ui.sheet.close()
+	var seule: bool = await _until(func() -> bool: return ui.scene.is_empty(), 30 * 50)
+	check(seule and not Game.lus.has("10") and Recit.a_lire() == ["10"], "sans un toucher, elle défile et reste à lire")
+	Game.births = 1
+	Game.peak = 41
+	Game.best = 1
+	await _until(func() -> bool: return ui.boite.visible, 300)
+	check(ui.scene.get("k", "") == "retour", "la renaissance a sa scène")
+	await _tap(ui.boite.get_child(0))
+	check(ui.scene.is_empty() and Game.lus.has("retour"), "Passer la ferme")
+	await _frames(10)
+	check(ui.scene.is_empty(), "les autres attendent dans le Récit")
+	for taille: Vector2i in [Vector2i(1170, 2532), Vector2i(1920, 1080)]:
+		get_window().size = taille
+		await _frames(4)
+		ui.raconte("600")
+		await _frames(6)
+		var r := ui.boite.get_global_rect()
+		check(Rect2(Vector2.ZERO, ui.size).encloses(r) and not r.intersects(ui.quest.get_global_rect()) and not r.intersects(ui.nav.get_global_rect()), "%s : le dialogue a sa place" % taille)
+		ui._fin_scene()
+		ui.sheet.page = ""
+		ui.sheet.open("recit")
+		await _frames(4)
+		var bouton := _button(ui, "Un taureau sans chair") if taille.x > taille.y else _button(ui, "Le fleuve est vide")
+		check((bouton == null) == (taille.x > taille.y), "l'étape 50 reste cachée" if bouton == null else "la scène du dragon est là")
+		if bouton:
+			await _tap(bouton)
+			check(Game.lus.has("30") and ui.sheet.page == "30" and ui.sheet.body.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text.contains("autre rive")), "dépliée et lue au toucher")
+		var hors := 0
+		for x: Control in ui.sheet.find_children("*", "Control", true, false):
+			hors += int(x.is_visible_in_tree() and x.get_global_rect().end.x > ui.size.x + 0.5)
+		check(hors == 0, "rien ne dépasse")
+	# --- sauvegarde
+	var s: Dictionary = JSON.parse_string(JSON.stringify(Game._state()))
+	s.time = Game.now()
+	s.lus["999"] = true
+	Game._restart(s)
+	check(Game.lus.has("30") and not Game.lus.has("999"), "lectures gardées")
 
 
 func _bestiaire() -> void:

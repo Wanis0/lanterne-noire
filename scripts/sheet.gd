@@ -2,13 +2,13 @@ class_name Drawer
 extends PanelContainer
 ## Panneau en pixels, onglets en haut : entraînement, techniques, équipement, percée, royaume, registre, invocation...
 
-const GROUPS := [["entrainement", "techniques", "talents", "percee", "renaissance"], ["equipement", "runes", "tenues", "compagnons", "heros", "invocation"], ["quetes", "missions", "presence", "carte", "bestiaire"], ["royaume", "expeditions", "colosse", "defis"]]
+const GROUPS := [["entrainement", "techniques", "talents", "percee", "renaissance"], ["equipement", "runes", "tenues", "compagnons", "heros", "invocation"], ["quetes", "missions", "carte", "bestiaire", "recit"], ["presence", "fete"], ["royaume", "expeditions", "colosse", "defis"]]
 const HEAD := 36.0
 const NUIT := Color(0.17, 0.14, 0.26)        ## silhouette d'une créature inconnue
-const TITLES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équiper", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "compagnons": "Amis", "presence": "Présence", "carte": "Carte", "bestiaire": "Bestiaire", "reglages": "Réglages", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis", "profil": "Mon profil", "absence": "Pendant ton absence"}
+const TITLES := {"entrainement": "Entraîner", "techniques": "Pouvoirs", "equipement": "Équiper", "percee": "Percée", "royaume": "Royaume", "quetes": "Registre", "invocation": "Invoquer", "heros": "Armes", "tenues": "Persos", "compagnons": "Amis", "presence": "Présence", "carte": "Carte", "bestiaire": "Bestiaire", "recit": "Récit", "fete": "Fête", "reglages": "Réglages", "talents": "Talents", "missions": "Missions", "renaissance": "Renaître", "expeditions": "Expéditions", "runes": "Runes", "colosse": "Colosse", "defis": "Défis", "profil": "Mon profil", "absence": "Pendant ton absence"}
 
 var ui: Ui
-const HAUTES := ["techniques", "runes", "expeditions", "profil", "tenues", "heros", "bestiaire", "equipement"]     ## écrans qui prennent plus de place
+const HAUTES := ["techniques", "runes", "expeditions", "profil", "tenues", "heros", "bestiaire", "equipement", "recit", "fete"]     ## écrans qui prennent plus de place
 var current := ""
 var body := VBoxContainer.new()
 var scroll := ScrollContainer.new()
@@ -29,6 +29,7 @@ var bete := "loup"                   ## créature regardée
 var ensembles := false               ## écran Équiper : les ensembles plutôt que l'équipement
 var parure := ""                     ## ensemble regardé, par son paysage
 var piece := 0
+var page := ""                       ## scène du récit dépliée
 var relique := 0                     ## relique de monde regardée
 var place := 0                       ## case de pouvoir choisie
 var spell := "feu"                   ## pouvoir regardé
@@ -1711,9 +1712,9 @@ func _bond() -> Control:
 func _process(_dt: float) -> void:
 	if current == "expeditions" and int(ui.battle.clock * 2.0) != int((ui.battle.clock - _dt) * 2.0):
 		refresh()
-	if current == "profil" and int(ui.battle.clock * 2.0) != int((ui.battle.clock - _dt) * 2.0):
+	if current in ["profil", "fete"] and int(ui.battle.clock * 2.0) != int((ui.battle.clock - _dt) * 2.0):
 		refresh()
-	if current in ["tenues", "compagnons", "bestiaire"]:
+	if current in ["tenues", "compagnons", "bestiaire", "fete", "recit"]:
 		for p: Control in find_children("*", "Control", true, false):
 			if p.has_meta("vif"):
 				p.queue_redraw()
@@ -1748,6 +1749,166 @@ func _presence() -> void:
 	b.disabled = Game.day_taken
 	b.custom_minimum_size.y = 42
 	_add(b)
+
+
+# ---------------------------------------------------------------- fête du week-end
+func _fete() -> void:
+	var on := Game.fete_on()
+	var f := Fetes.theme(Game.week())
+	var r := Style.row(10)
+	r.add_child(Style.tile("ic_fete", 50))
+	var c := Style.column(3)
+	c.size_flags_horizontal = SIZE_EXPAND_FILL
+	c.add_child(Style.label(f.name, "moyen_or"))
+	c.add_child(_text(f.regle, Style.PALE))
+	var reste := _text("")
+	live.append(func() -> void:
+		var h := int(Game.fete_reste() / 3600.0)
+		var t := "%d j %d h" % [h / 24, h % 24] if h >= 24 else "%d h %02d min" % [h, int(Game.fete_reste() / 60.0) % 60]
+		reste.text = "À partir de l'étape %d." % Fetes.STAGE if Game.reach() < Fetes.STAGE else ("Encore %s." if on else "Dans %s, samedi et dimanche.") % t)
+	c.add_child(reste)
+	r.add_child(c)
+	_add(Style.card(r, "carte_or" if on else "carte"))
+	# les paliers de la dernière fête : ils restent à prendre jusqu'à la suivante
+	var n := int(Game.fete.n)
+	var pris := int(Game.fete.pris)
+	var v := Style.column(6)
+	v.add_child(Style.label(("%d lampions" if on else "La dernière fête : %d lampions") % n, "gras", Style.OCRE))
+	var g := GridContainer.new()
+	g.columns = 5
+	g.add_theme_constant_override("h_separation", 4)
+	g.add_theme_constant_override("v_separation", 4)
+	var debut := maxi(0, pris - Fetes.PALIERS.size() + 1) if pris >= Fetes.PALIERS.size() else 0
+	for i in range(debut, debut + Fetes.PALIERS.size()):
+		g.add_child(_palier(i, n, pris))
+	v.add_child(g)
+	var b := Style.button("Recevoir", func() -> void:
+		var id: String = Fetes.theme(int(Game.fete.week)).id
+		var got := Game.claim_fete()
+		if got.is_empty():
+			return
+		if got[0] == "lampe" and Game.lampes.has(id):
+			Son.joue("rare")
+			ui.reward(Fetes.lampe(id).lampe, "lampe_" + id, got[1], 4.0)
+		else:
+			Son.joue("recompense")
+			ui.band(got[1])
+		rebuild())
+	b.custom_minimum_size.y = 36
+	live.append(func() -> void: b.disabled = Game.fete_prets() <= 0)
+	hint = b
+	v.add_child(b)
+	_add(Style.card(v))
+	_add(_text("Chaque étape, chaque élite et chaque gardien laisse des lampions. Ceux qui traversent le ciel valent le plus : touche-les. Tes absences comptent, et un cadeau oublié te sera donné à la fête suivante."))
+	_add(Style.label("Lanternes de fête", "moyen_or"))
+	_add(_text("Une par thème. Elles comptent toutes, même rangées. Une lanterne déjà gagnée monte d'un niveau."))
+	for t: Dictionary in Fetes.THEMES:
+		_add(_lampe(t))
+
+
+func _palier(i: int, n: int, pris: int) -> Control:
+	var d := Fetes.cadeau(i)
+	var s := Fetes.seuil(i)
+	var ic := "lampe_" + str(Fetes.theme(int(Game.fete.week) if Game.fete_on() or n > 0 else Game.week()).id) if d[0] == "lampe" else "ic_ensembles" if d[0] == "parure" else Style.grand(d[0])
+	var t: Texture2D = load("res://assets/ui/%s.png" % ic)
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(60, 68)
+	c.size_flags_horizontal = SIZE_EXPAND_FILL
+	c.mouse_filter = MOUSE_FILTER_IGNORE
+	c.draw.connect(func() -> void:
+		var w := c.size.x
+		var a := i < pris
+		c.draw_style_box(Style.box("p_carte_or") if n >= s and not a else Style.box("case", Vector2.ZERO, 5), Rect2(0, 0, w, 54))
+		Style.put(c, t, Vector2(roundf(w / 2.0), 24), Color.WHITE if not a else Color(0.36, 0.34, 0.44))
+		Style.write(c, Vector2(0, 50), "Reçu" if a else "" if d[0] in ["lampe", "parure"] else "x%d" % d[1], "cerne", Style.DIM if a else Style.PALE, HORIZONTAL_ALIGNMENT_RIGHT, w - 5.0)
+		Style.write(c, Vector2(0, 65), str(s), "texte", Style.OCRE if n >= s else Style.GRIS, HORIZONTAL_ALIGNMENT_CENTER, w))
+	return c
+
+
+func _lampe(t: Dictionary) -> Control:
+	var l := int(Game.lampes.get(t.id, 0))
+	var r := Style.row(8)
+	var im := Control.new()
+	im.custom_minimum_size = Vector2(40, 48)
+	im.mouse_filter = MOUSE_FILTER_IGNORE
+	if l > 0:
+		im.material = ShaderMaterial.new()
+		(im.material as ShaderMaterial).shader = Actor.MAT
+		Fetes.habille(im.material, t.id)
+	im.draw.connect(func() -> void: Style.frame(im, ui.tex.lanterne, 8, int(ui.battle.clock * 8.0) % 8 if l > 0 else 0, Vector2(2, 1), Color.WHITE if l > 0 else NUIT))
+	im.set_meta("vif", true)
+	r.add_child(im)
+	var c := Style.column(3)
+	c.size_flags_horizontal = SIZE_EXPAND_FILL
+	c.add_child(Style.label(t.lampe + ("" if l == 0 else "   Niv. %d" % l), "gras", t.color if l > 0 else Style.GRIS))
+	c.add_child(_text(Fetes.texte(t.id, maxi(1, l)), Style.VERT if l > 0 else Style.GRIS))
+	c.add_child(_text("Thème : %s" % t.name))
+	r.add_child(c)
+	if l > 0:
+		var b := Style.button("Ranger" if Game.lampe == t.id else "Porter", func() -> void:
+			Game.lampe = "" if Game.lampe == t.id else t.id
+			Son.joue("porter")
+			Game.changed.emit()
+			rebuild(), "sombre" if Game.lampe == t.id else "vert", "cerne")
+		b.custom_minimum_size = Vector2(70, 34)
+		b.size_flags_vertical = SIZE_SHRINK_CENTER
+		r.add_child(b)
+	return Style.card(r, "carte_or" if Game.lampe == t.id else "carte")
+
+
+# ---------------------------------------------------------------- récit
+func _recit() -> void:
+	var ouv := Recit.ouvertes()
+	_add(Style.label("%d scènes sur %d" % [ouv.size(), Recit.SCENES.size()], "gras", Style.OCRE))
+	if not Recit.a_lire().is_empty():
+		_add(_text("Un point rouge : pas encore lue.", Style.GRIS))
+	var par := {}
+	for k: String in Recit.SCENES:
+		var m := Recit.monde_de(k)
+		par[m] = par.get(m, []) + [k]
+	var la := Data.monde_of(Game.peak)
+	for m: int in range(mini(la, Data.MONDES.size() - 1), -2, -1):
+		if m == -1 and not "retour" in ouv:
+			continue
+		_add(Style.label("Entre deux voyages" if m < 0 else Data.monde_name(m), "moyen_or"))
+		for k: String in par[m]:
+			_add(_scene(k, k in ouv))
+
+
+func _scene(k: String, ouverte: bool) -> Control:
+	var d: Array = Recit.SCENES[k]
+	var v := Style.column(5)
+	var b := Style.button(d[0] if ouverte else "Étape %s" % k, func() -> void:
+		page = "" if page == k else k
+		Game.lus[k] = true
+		ui.dirty = true
+		rebuild(), "actif" if page == k else "sombre", "cerne")
+	b.disabled = not ouverte
+	b.custom_minimum_size.y = 32
+	if ouverte and not Game.lus.has(k):
+		b.draw.connect(func() -> void: b.draw_texture(ui.tex.point, Vector2(b.size.x - 14, 2)))
+	v.add_child(b)
+	if page != k or not ouverte:
+		return v
+	for l: Array in d[1]:
+		var r := Style.row(8)
+		if l[0] != "":
+			var p := Control.new()
+			p.custom_minimum_size = Vector2(48, 48)
+			p.mouse_filter = MOUSE_FILTER_IGNORE
+			p.draw.connect(func() -> void: Recit.portrait(p, l[0], Vector2.ZERO, ui.battle.clock))
+			p.set_meta("vif", true)
+			r.add_child(p)
+		var c := Style.column(2)
+		c.size_flags_horizontal = SIZE_EXPAND_FILL
+		if l[0] != "":
+			c.add_child(Style.label(Recit.nom(l[0]), "gras", Recit.couleur(l[0])))
+		c.add_child(_text(l[1], Style.PALE if l[0] != "" else Color("b8a8e0")))
+		r.add_child(c)
+		v.add_child(Style.card(r))
+	if k in ["100", "200", "300", "400", "500", "600"]:
+		v.add_child(_text("Fin du monde %d." % (int(k) / 100), Style.DIM))
+	return v
 
 
 func _carte() -> void:
