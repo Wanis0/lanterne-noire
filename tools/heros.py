@@ -142,6 +142,7 @@ def lame(genre, n):
     src = forme(genre, n); M = 130; res = {}
     for g, L in gestes(lambda p=0., lame=0., **k: lame, genre).items():
         im = [c.arme(np.zeros((2 * M, 2 * M, 4), np.uint8), (M + .5, M + .5), a, genre, src) for a in L]; bords = []
+        for a in im: l, _ = nd.label(a[..., 3] > 0, np.ones((3, 3))); a[np.bincount(l.ravel())[l] < 6] = 0          # miettes laissées par la rotation
         for a in im: m = a[..., 3] > 0; b = nd.binary_dilation(m) & ~m; o = np.zeros_like(a); o[b] = AURA.get(n, (*c.ENCRE, 255)); bords.append(o)
         v = np.any([b[..., 3] > 0 for b in bords], 0); ys, xs = np.nonzero(v); y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1; f = f"{c.SPR}lame_{genre}{n}_{g}.png"
         Image.fromarray(np.concatenate([np.concatenate([a[y0:y1, x0:x1] for a in l], 1) for l in (im, bords)], 0)).save(f); importe(f); res[g] = (int(M - x0), int(M - y0))
