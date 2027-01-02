@@ -5,7 +5,7 @@ class_name Paysage
 const CASE := Vector2(230, 185)        ## un élément au plus par case
 const PLEIN := 0.55                    ## part des cases occupées
 
-## n : chances de sortir ; vent : pixels de balancement ; feu : lueur (hauteur, couleur) ; bord : pousse aussi au pied de l'horizon, deux fois plus grand
+## n : chances de sortir ; vent : pixels de balancement ; feu : lueur (hauteur, couleur) ; bord : pousse aussi au pied de l'horizon
 const ELEMENTS := {
 	"montagne": {
 		"pin": {"n": 3, "vent": 1.5, "bord": true},
@@ -155,7 +155,7 @@ func _pose(k: Vector2i) -> Element:
 	var z := RandomNumberGenerator.new()
 	z.seed = hash([k.x, k.y, ici])
 	var bord := k.y == -1
-	if k.y < -1 or z.randf() > (0.8 if bord else PLEIN):
+	if k.y < -1 or z.randf() > (0.6 if bord else PLEIN):
 		return null
 	var l: Dictionary = ELEMENTS[ici]
 	var noms := []
@@ -172,12 +172,10 @@ func _pose(k: Vector2i) -> Element:
 	var d: Dictionary = l[nom]
 	var t: Texture2D = load("res://assets/decor/p_%s.png" % nom)
 	var e := Element.new()
-	var s := 2.0 if bord else 1.0
 	e.loin = bord
 	e.position = p
 	e.image.texture = t
 	e.image.centered = false
-	e.image.scale = Vector2.ONE * s
 	e.image.flip_h = z.randf() < 0.5
 	e.image.offset = Vector2(-t.get_width() / 2, 3 - t.get_height())
 	if d.has("vent"):

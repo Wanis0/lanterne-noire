@@ -53,7 +53,8 @@ def horizons():
     for i, n in enumerate(NOMS):
         f = f"{GEN}vue_{n}.png"; a = np.asarray(Image.open(f).convert("RGB")).astype(float) if os.path.exists(f) else reduit(LISSE + f"horizon_{n}.png", L, 262)
         h = len(a); rng = np.random.default_rng(i); s = np.median(np.asarray(Image.open(OUT + f"sol_{n}.png").convert("RGB")).reshape(-1, 3), 0); yy = np.arange(h)[:, None]
-        v = np.clip((yy - (h - 60)) / 60, 0, 1) * np.ones((1, L)); l = a.mean(2, keepdims=True); a = a * (1 - .7 * v[..., None]) + (s + (l - l[-50:].mean()) * .7) * .7 * v[..., None]
+        v = np.clip((yy - (h - 120)) / 105, 0, 1); v = (v * v * (3 - 2 * v) * np.ones((1, L)))[..., None]; l = a.mean(2, keepdims=True); m = nd.gaussian_filter1d(l, 45, axis=1, mode="wrap")[-30:].mean(0, keepdims=True)
+        a = a * (1 - v) + (s * (1 + np.clip((l - l[-30:].mean()) / 255 - (m - l[-30:].mean()) / 255 * .6, -.32, .3) * 1.5)) * v
         o = np.dstack([teintes(a, 48), np.full((h, L), 255, np.uint8)]); touffe = bruit(L, h, 46, 20, rng, 3) * 26 + rng.integers(0, 5, (1, L)); o[yy > h - 1 - touffe[h // 2][None] + 4, 3] = 0
         Image.fromarray(o).save(OUT + f"horizon_{n}.png")
 
