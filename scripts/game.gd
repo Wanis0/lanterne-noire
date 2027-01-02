@@ -122,6 +122,47 @@ func _notification(what: int) -> void:
 func now() -> float: return Time.get_unix_time_from_system()
 
 
+# --- mondes ---
+## Les règles du monde où l'on se bat ; aucune dans les épreuves et la tour.
+func regle(id: String) -> bool:
+	if trial != "":
+		return false
+	var w := Data.monde_of(stage)
+	var n := Data.MONDES.size()
+	return Data.MONDES[w % n].id == id or (w >= n and Data.MONDES[(w + 1) % n].id == id)
+
+
+## Niveau de la relique du monde i : combien de fois on l'a fini.
+func relic_level(i: int) -> int: return (Data.monde_of(peak) - i + Data.MONDES.size() - 1) / Data.MONDES.size()
+
+
+## Force de la relique, 0 si on ne l'a pas.
+func relic(id: String) -> float:
+	for i in Data.MONDES.size():
+		if Data.MONDES[i].id == id:
+			return relic_value(i, relic_level(i)) if relic_level(i) > 0 else 0.0
+	return 0.0
+
+
+func relic_value(i: int, l: int) -> float:
+	var d: Dictionary = Data.MONDES[i]
+	var v: float = d.v + d.p * (l - 1)
+	return v if not d.has("borne") else maxf(d.borne, v) if d.p < 0.0 else minf(d.borne, v)
+
+
+func relic_text(i: int, l: int) -> String:
+	var v := relic_value(i, l)
+	return Data.MONDES[i].don % ("%s %%" % num(v * 100.0) if Data.MONDES[i].u == "%" else num(v))
+
+
+## 2 ou 2,5 : une décimale seulement si elle sert.
+func num(v: float) -> String: return (str(roundi(v)) if absf(v - roundf(v)) < 0.05 else "%.1f" % v).replace(".", ",")
+
+
+## Ennemis à vaincre avant le gardien de l'étape.
+func kills_need() -> int: return Data.KILLS_PER_STAGE - (int(relic("vivants")) if stage < peak else 0)
+
+
 # --- formules : tout ce qui finit par _l est un logarithme (voir Big) ---
 func fight_stage() -> int:
 	if trial == "":
@@ -1082,6 +1123,8 @@ func _advance() -> void:
 	if fresh:
 		peak = best
 		jade += Data.RECORD_JADE
+		if best % Data.WORLD == 1:
+			jade += Data.MONDE_JADE
 	if defi != "" and best >= defi_goal(defi):
 		defis[defi] += 1
 		won_defi = defi
@@ -1151,7 +1194,7 @@ func vigil(gap: float) -> void:
 			_invest()
 			var fight := boss_fight(Data.AWAY_SPARE)
 			var rate := clampf(pace() * 2.0, 0.02, Data.AWAY_RATE)
-			var need := Data.KILLS_PER_STAGE / rate + fight if fight > 0.0 else 120.0
+			var need := kills_need() / rate + fight if fight > 0.0 else 120.0
 			var dt := minf(need, gap - t)
 			found = Big.add(found, _slay(rate * dt))
 			t += dt

@@ -8,6 +8,9 @@ uniform float dissolve = 0.0;
 // élite : liseré d'un pixel et corps teinté
 uniform vec4 aura : source_color = vec4(1.0);
 uniform float elite = 0.0;
+// mondes : pris dans une coque de glace, relevé en ombre d'encre
+uniform float givre = 0.0;
+uniform float ombre = 0.0;
 
 varying float voile;
 
@@ -23,6 +26,14 @@ void fragment() {
 	float l = dot(c.rgb, vec3(0.35, 0.5, 0.15));
 	c.rgb = mix(c.rgb, flash.rgb * (0.35 + 1.1 * l), amount);
 	c.rgb = mix(c.rgb, vec3(0.035, 0.03, 0.05), ink);
+	if (givre > 0.0) {
+		float clair = l * 1.2 + 0.30 * step(0.86, fract((px.x + px.y) * 0.045));
+		c.rgb = mix(c.rgb, mix(vec3(0.20, 0.42, 0.75), vec3(0.93, 0.99, 1.0), clamp(clair, 0.0, 1.0)), 0.75);
+	}
+	if (ombre > 0.0) {
+		c.rgb = mix(vec3(0.05, 0.04, 0.09), vec3(0.46, 0.40, 0.60), l * l * 1.3);
+		c.a *= 0.88;
+	}
 	if (elite > 0.0) {
 		float beat = 0.75 + 0.25 * sin(TIME * 7.0);
 		c.rgb = mix(c.rgb, aura.rgb * (0.25 + 1.1 * l), 0.38 * elite);

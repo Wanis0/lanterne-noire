@@ -124,6 +124,8 @@ func _ready() -> void:
 			_show("or", "Étape réussie", "Chapitre %d, étape %d" % [Data.chapter_of(Game.stage - 1) + 1, Game.stage - 1], "", 2.0)
 			if Game.fresh:
 				_loot("jade", "Jade +%d" % Data.RECORD_JADE)
+				if Game.stage % Data.WORLD == 1:
+					_monde()
 			if Game.won_defi != "":
 				reward("Défi réussi", "braise", Data.DEFIS[Game.won_defi].gain)
 				Game.won_defi = ""
@@ -264,9 +266,9 @@ func _draw_banner() -> void:
 	var name_: String = Data.chapter(Game.stage).name
 	var x := roundf((338.0 - Style.width(n, "moyen_or") - 7.0 - Style.width(name_, "gras")) / 2.0)
 	Style.write(banner, Vector2(x, 27), n, "moyen_or")
-	Style.write(banner, Vector2(x + Style.width(n, "moyen_or") + 7.0, 26), name_, "gras")
-	Style.bar(banner, Rect2(58, 35, 222, 16), float(Game.kills) / Data.KILLS_PER_STAGE, Color("f0a020"), 5)
-	Style.write(banner, Vector2(58, 46), "Répétition" if Game.farming else "%d / %d" % [mini(Game.kills, Data.KILLS_PER_STAGE), Data.KILLS_PER_STAGE], "cerne", Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, 222.0)
+	Style.write(banner, Vector2(x + Style.width(n, "moyen_or") + 7.0, 26), name_, "gras", Style.PALE if Game.stage <= Data.WORLD else Data.monde(Game.stage).color)
+	Style.bar(banner, Rect2(58, 35, 222, 16), float(Game.kills) / Game.kills_need(), Color("f0a020"), 5)
+	Style.write(banner, Vector2(58, 46), "Répétition" if Game.farming else "%d / %d" % [mini(Game.kills, Game.kills_need()), Game.kills_need()], "cerne", Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, 222.0)
 
 
 # ---------------------------------------------------------------- côtés, quête, techniques, barre du bas
@@ -747,6 +749,18 @@ func reward(t: String, icon: String, text: String, life := 0.0) -> void:
 			out.call())
 	if life > 0.0:
 		p.create_tween().tween_callback(out).set_delay(life)
+
+
+## Un monde de fini : sa relique, puis le nom et la règle du suivant.
+func _monde() -> void:
+	var w := Data.monde_of(Game.stage)
+	var i := (w - 1) % Data.MONDES.size()
+	var l := Game.relic_level(i)
+	reward(Data.MONDES[i].relique, "relique_" + Data.MONDES[i].id, "Relique gagnée" if l == 1 else "Relique au niveau %d" % l, 4.0)
+	popup.tree_exited.connect(func() -> void:          # l'un après l'autre
+		if is_inside_tree():
+			_show("annonce", Data.monde_name(w), Data.MONDES[w % Data.MONDES.size()].regle, "relique_" + Data.MONDES[w % Data.MONDES.size()].id, 4.5))
+	_loot("jade", "Nouveau monde : jade +%d" % Data.MONDE_JADE)
 
 
 ## Saisie du pseudo, en haut de l'écran : le clavier du téléphone couvre le bas.

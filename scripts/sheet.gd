@@ -24,6 +24,7 @@ var blade := ""                      ## arme regardée
 var mue := 0                         ## forme qu'on essaie des yeux ; 0 : celle du moment
 var friend := ""                     ## compagnon regardé
 var won: Control
+var relique := 0                     ## relique de monde regardée
 var place := 0                       ## case de pouvoir choisie
 var spell := "feu"                   ## pouvoir regardé
 var node := "0_0"                    ## talent regardé
@@ -1529,6 +1530,7 @@ func _presence() -> void:
 
 
 func _carte() -> void:
+	_mondes()
 	var last := Data.chapter_of(Game.best)
 	for c in range(last, maxi(-1, last - 6), -1):
 		var v := VBoxContainer.new()
@@ -1536,6 +1538,12 @@ func _carte() -> void:
 		var h := Style.row(4)
 		h.add_child(Style.label("Chapitre %d" % (c + 1), "gras", Style.OCRE))
 		h.add_child(Style.label(Data.CHAPTERS[c % Data.CHAPTERS.size()].name, "texte", Style.BRUN))
+		var w := Data.monde_of(c * Data.STAGES_PER_CHAPTER + 1)
+		if w > 0:
+			var m := Style.label(Data.monde_name(w), "texte", Data.MONDES[w % Data.MONDES.size()].color)
+			m.size_flags_horizontal = SIZE_EXPAND_FILL
+			m.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			h.add_child(m)
 		v.add_child(h)
 		var r := GridContainer.new()       # un gardien toutes les deux lignes
 		r.columns = Data.GUARD_EVERY / 2
@@ -1551,6 +1559,42 @@ func _carte() -> void:
 			r.add_child(b)
 		v.add_child(r)
 		_add(Style.card(v))
+
+
+## Le monde où l'on se bat, sa règle, et les reliques gagnées en finissant les autres.
+func _mondes() -> void:
+	var w := Data.monde_of(Game.stage)
+	var n := Data.MONDES.size()
+	var d: Dictionary = Data.MONDES[w % n]
+	var c := Style.column(3)
+	c.add_child(Style.label("Monde %d : %s" % [w + 1, Data.monde_name(w)], "gras", d.color))
+	c.add_child(_text(d.regle, Style.PALE))
+	if w >= n:
+		c.add_child(_text(Data.MONDES[(w + 1) % n].regle, Style.PALE))
+	c.add_child(_text("Le finir, étape %d : relique %s." % [(w + 1) * Data.WORLD, d.relique] if Game.peak <= (w + 1) * Data.WORLD else "Fini : sa relique est à toi."))
+	var g := Style.row(2)
+	g.alignment = BoxContainer.ALIGNMENT_CENTER
+	for i in n:
+		var l := Game.relic_level(i)
+		var ic: Texture2D = load("res://assets/ui/relique_%s.png" % Data.MONDES[i].id)
+		var b := Style.touch(Vector2(54, 54), func() -> void:
+			relique = i
+			rebuild())
+		b.draw.connect(func() -> void:
+			b.draw_style_box(Style.box("p_carte_or") if l > 0 else Style.box("case", Vector2.ZERO, 5), Rect2(5, 0, 44, 42))
+			Style.put(b, ic, Vector2(27, 21), Color.WHITE if l > 0 else Color(0.16, 0.14, 0.22))
+			Style.write(b, Vector2(0, 52), "Niv. %d" % l if l > 0 else "Ét. %d" % ((i + 1) * Data.WORLD), "texte", Style.OCRE if l > 0 else Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, 54.0)
+			if relique == i:
+				b.draw_rect(Rect2(4.5, -0.5, 45, 43), Color.WHITE, false, 1.0))
+		g.add_child(b)
+	c.add_child(g)
+	var r: Dictionary = Data.MONDES[relique]
+	var l := Game.relic_level(relique)
+	c.add_child(Style.label(r.relique, "gras", r.color))
+	c.add_child(_text(Game.relic_text(relique, maxi(1, l)), Style.PALE if l > 0 else Style.GRIS))
+	if l > 0 and Game.relic_text(relique, l + 1) != Game.relic_text(relique, l):
+		c.add_child(_text("Au prochain passage, étape %d : %s" % [(l * n + relique + 1) * Data.WORLD, Game.relic_text(relique, l + 1)]))
+	_add(Style.card(c))
 
 
 func _reglages() -> void:

@@ -86,6 +86,8 @@ def tout():
     a = np.zeros((h, w * 2, 4), np.uint8); a[h - f.shape[0]:, :w] = f; a[:, w:] = o; Image.fromarray(a).save("assets/fx/coffre.png")
     for f in sorted(glob.glob(I.C.GEN + "obj_*.png")): I.save(natif(f, 40), os.path.basename(f)[:-4])
     for f in sorted(glob.glob(I.C.GEN + "rune_*.png")): I.save(natif(f, 34), os.path.basename(f)[:-4])
+    for f in sorted(glob.glob(I.C.GEN + "relique_*.png")):
+        I.save(natif(f, 36), os.path.basename(f)[:-4]); I.save(natif(f, 40), os.path.basename(f)[:-4] + "_g")
     N("rune_echo", 34, "rune"); N("rune_echo", 40, "rune_g"); I.save(grille(PIERRE, dict(l="d8b0ff", g="9a5ad8", s="6a34a4", d="4a2478"))[1:15, 1:15], "rune_p")
     t = np.asarray(Image.open("assets/ui/obj_arme_2.png").convert("RGBA")); I.save(I.icone(t, 14), "objet_p"); I.save(t, "objet_g"); I.save(t, "objet")
     I.save(grille("..kk.kk...|.kwykwyk..|.kyykyykkk|kkkkkkkkyk|kykkwykkyk|kykwyyyokk|.kkyyyyok.|..kyooyok.|..kkkkkkk.", dict(y="f2b26a", w="ffe6c0", o="b8702c")), "ami_p")

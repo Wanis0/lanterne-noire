@@ -48,6 +48,7 @@ var elan := Vector2.ZERO
 var elan_t := 0.0
 var elan_force := 1.0
 var elan_fait := false
+var coque := false                   ## une coque de glace avale le prochain coup
 var pierre := 0.0                    ## secondes changé en pierre
 var colosse := false                 ## trois fois plus grand
 

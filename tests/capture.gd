@@ -97,6 +97,9 @@ func _ready() -> void:
 		m.ui.reward(Data.WEAPONS[Game.weapon].name, "arme_%s2" % Game.weapon, "Forme %s : %s" % [(Data.FORMES[1].name as String).to_lower(), Data.FORMES[1].desc])
 	if a.has("converti"):                    # annonce d'une partie d'avant la version 7
 		m.ui.reward("Le chemin s'allonge", "tour", "Ton étape 443 vaut l'étape 126")
+	if a.has("monde"):                       # un monde de fini
+		m.ui._monde()
+		name_ = "monde"
 	if a.has("cadeau"):
 		m.ui.reward("Cadeau du jour", "jade", "60 jade")
 		name_ = "cadeau"

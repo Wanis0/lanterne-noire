@@ -38,13 +38,18 @@ const TEMPS := {
 	"braises": {"nuages": Color(1.0, 0.25, 0.05, 0.10), "va": Vector2(8, -8), "grains": [90, ["ffc050", "ff8030", "fff0a0"], "braise", -42.0, 10.0, true]},
 }
 
+## Réglages de shaders/teinte.gdshaderinc quand le monde n'en dit rien.
+const COULEURS := {"feuille": Vector3.ONE, "feuillage": 0.0, "sature": 1.0, "noir": Vector3.ZERO, "milieu": Vector3(0.5, 0.5, 0.5), "clair": Vector3.ONE, "mele": 0.0, "coiffe": 0.0}
+
 var b: Battle
 var ici := ""
+var monde := {}                        ## Data.MONDES : ses couleurs et sa météo
+var sol_mat := ShaderMaterial.new()
 var poses := {}                        ## case -> nœud posé
 var derniere := Rect2i()
 var sol: Image
 var pluie := Grains.new()
-var vents: Array[ShaderMaterial] = []
+var vents: Array[ShaderMaterial] = []   ## les quatre premiers balancent, le dernier est immobile
 var nuages: Texture2D = load("res://assets/decor/nuages.png")
 
 
@@ -92,18 +97,30 @@ class Grains extends Node2D:
 
 func _init(battle: Battle) -> void:
 	b = battle
-	for i in 4:
+	sol_mat.shader = load("res://shaders/sol.gdshader")
+	for i in 5:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/vent.gdshader")
 		m.set_shader_parameter("phase", i * 1.7)
+		if i == 4:
+			m.set_shader_parameter("force", 0.0)
 		vents.append(m)
 
 
-## Change de paysage : on efface tout, la météo suit.
-func change(g: String) -> void:
-	if g == ici:
+## Change de paysage ou de monde : on efface tout, la météo et les couleurs suivent.
+func change(g: String, w := 0) -> void:
+	var m: Dictionary = Data.MONDES[w % Data.MONDES.size()]
+	var c: Dictionary = m.get("teinte", {})
+	if not c.is_empty():
+		b.land = b.land.merged({"herbe": Mondes.teinte(b.land.herbe, c)}, true)
+	if g == ici and m.id == monde.get("id", ""):
 		return
 	ici = g
+	monde = m
+	b.under.material = null if c.is_empty() else sol_mat
+	for s: ShaderMaterial in vents + [sol_mat] as Array[ShaderMaterial]:
+		for k: String in COULEURS:
+			s.set_shader_parameter(k, c.get(k, COULEURS[k]))
 	sol = (b.tex.ground as Texture2D).get_image()
 	for k: Vector2i in poses:
 		if poses[k]:
@@ -113,7 +130,10 @@ func change(g: String) -> void:
 	if pluie.get_parent() == null:          # devant les combattants, derrière les effets
 		b.world.add_child(pluie)
 		b.world.move_child(pluie, b.over.get_index())
-	pluie.regle(TEMPS[g].grains)
+	pluie.regle(temps().grains)
+
+
+func temps() -> Dictionary: return monde if monde.has("grains") else TEMPS[ici]
 
 
 func suit() -> void:
@@ -180,6 +200,8 @@ func _pose(k: Vector2i) -> Element:
 	e.image.offset = Vector2(-t.get_width() / 2, 3 - t.get_height())
 	if d.has("vent"):
 		e.image.material = vents[z.randi() % 4]
+	elif monde.has("teinte"):
+		e.image.material = vents[4]
 	if bord:                               # plus loin : un peu fondu dans la teinte du paysage
 		e.image.modulate = Color.WHITE.lerp(b.land.herbe, 0.25).darkened(0.18)
 	e.large = t.get_width() * 0.34
@@ -210,7 +232,7 @@ func _chaud(p: Vector2) -> bool:
 
 ## Ombres de nuages, brume ou lueurs, posées sur le sol.
 func dessine(r: Rect2) -> void:
-	var t: Dictionary = TEMPS[ici]
+	var t := temps()
 	var bas := r
 	bas.position.y = maxf(r.position.y, Battle.NORTH - 30.0)
 	bas.size.y = r.end.y - bas.position.y

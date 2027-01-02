@@ -29,6 +29,7 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 | Refaire les personnages et les armes | `python3 tools/heros.py` |
 | Refaire sols, horizons, arbres, statues et nuages | `python3 tools/paysages.py` |
 | Ajouter un élément de décor depuis une image 1024 | `python3 tools/paysages.py --element nom image.png` |
+| Contrôler les mondes, leurs règles et les reliques | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- mondes` |
 | Contrôler le terrain des cinq paysages | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- paysages` |
 | Ajouter un personnage depuis une image 1024 | `python3 tools/heros.py --image nom image.png` |
 | Refaire les compagnons | `python3 tools/compagnons.py [nom...]` |
@@ -108,6 +109,25 @@ Tout se règle dans `scripts/data.gd` :
 - `COLOSSES` : un par semaine, une minute, chaque barre vaut dix étapes de plus. Seules les barres nouvelles de la semaine paient.
 - `DEFIS` : renaissances sous contrainte, bonus permanents.
 - Équipes : `Game.teams`, trois jeux de six pouvoirs. `Game.team_boss` désigne celle qui affronte les gardiens.
+
+## Mondes
+
+- Cinq paysages font un monde : 100 étapes (`WORLD`). Ensuite ils recommencent sous d'autres couleurs, une autre météo et une règle : table `MONDES` de `scripts/data.gd`, règles dans `scripts/mondes.gd`.
+
+| Monde | Étapes | Règle | Relique |
+|---|---|---|---|
+| Monde des vivants | 1 à 100 | aucune | Bottes du pèlerin : une étape connue demande 10 ennemis de moins |
+| Automne sans fin | 101 à 200 | les monstres explosent en mourant | Graine de braise : tes ennemis vaincus explosent sur les autres |
+| Hiver blanc | 201 à 300 | une coque de glace avale le premier coup | Manteau de givre : un coup annulé toutes les 10 s |
+| Orage éternel | 301 à 400 | la foudre tombe sur tout le monde | Tambour du tonnerre : les critiques appellent la foudre |
+| Lune de sang | 401 à 500 | les monstres se soignent en blessant | Coupe écarlate : chaque ennemi vaincu rend 2 % de vie |
+| Monde d'encre | 501 à 600 | un mort sur trois se relève | Pinceau du vide : ton ombre répète un coup d'arme sur 6 |
+
+- Après le sixième, le tour recommence : chaque monde prend aussi la règle du suivant, et sa relique monte d'un niveau.
+- Le niveau d'une relique se déduit du record (`Game.relic_level`) : rien à sauvegarder, et la renaissance les garde.
+- Une règle entame le héros sans jamais l'achever ; aucune ne s'applique dans la tour, les épreuves et le colosse.
+- Les couleurs passent par `shaders/teinte.gdshaderinc`, sur le décor seulement : les personnages gardent les leurs.
+- Ajouter un monde : sa ligne dans `MONDES`, sa règle dans `scripts/mondes.gd`, `art/generes/relique_<id>.png` (32 × 32) puis `python3 tools/icones.py`. Contrôle : `tests/sim.tscn -- mondes`.
 
 ## Absence
 

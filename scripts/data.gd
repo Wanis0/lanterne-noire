@@ -38,6 +38,38 @@ const CHAPTERS := [
 	{"name": "Mont des braises", "ground": "braises", "mobs": ["yaksha_braise", "salamandre", "buffle_braise", "golem", "renarde"], "boss": ["dragon", "cendres"], "nuit": 0.7, "herbe": Color("ff8a3a")},
 ]
 
+## Mondes : les cinq paysages recommencent toutes les WORLD étapes, sous d'autres couleurs et avec une règle.
+## Après le dernier, on refait le tour : chaque monde garde sa règle et prend aussi celle du suivant.
+## Finir un monde donne sa relique, qui retourne la règle à l'avantage du héros ; la finir encore la renforce.
+## v, p : force de la relique au niveau 1, puis par niveau, jusqu'à borne ; u : unité écrite (« % » : fraction).
+## teinte : réglages de shaders/teinte.gdshaderinc, pour le décor seulement ; nuages et grains : comme Paysage.TEMPS.
+const WORLD := 100
+const MONDES := [
+	{"id": "vivants", "name": "Monde des vivants", "regle": "Aucune règle. C'est ici que tout commence.", "color": Color("8fe08a"),
+		"relique": "Bottes du pèlerin", "don": "Une étape déjà connue demande %s ennemis de moins.", "v": 10.0, "p": 2.0, "borne": 20.0, "u": ""},
+	{"id": "automne", "name": "Automne sans fin", "regle": "Les monstres explosent en mourant.", "color": Color("ffa03c"),
+		"relique": "Graine de braise", "don": "Tes ennemis vaincus explosent : %s fois ton attaque autour d'eux.", "v": 0.8, "p": 0.3, "u": "",
+		"teinte": {"feuille": Vector3(1.42, 0.80, 0.34), "feuillage": 1.0, "noir": Vector3(0.12, 0.04, 0.08), "milieu": Vector3(0.66, 0.32, 0.16), "clair": Vector3(1.0, 0.86, 0.55), "mele": 0.36},
+		"nuages": Color(0.25, 0.06, 0.02, 0.13), "va": Vector2(20, 6), "grains": [70, ["ff9a30", "e8582a", "ffcc50"], "feuille", 34.0, 44.0, false]},
+	{"id": "hiver", "name": "Hiver blanc", "regle": "Une coque de glace avale le premier coup.", "color": Color("a8dcff"),
+		"relique": "Manteau de givre", "don": "Il annule un coup reçu toutes les %s secondes.", "v": 10.0, "p": -1.0, "borne": 4.0, "u": "",
+		"teinte": {"noir": Vector3(0.07, 0.11, 0.24), "milieu": Vector3(0.70, 0.81, 0.94), "clair": Vector3(1.0, 1.0, 1.0), "mele": 0.80, "coiffe": 4.0},
+		"nuages": Color(0.16, 0.26, 0.46, 0.12), "va": Vector2(-16, 5), "grains": [130, ["ffffff", "e4f0ff", "c4dcf8"], "flocon", 38.0, -22.0, false]},
+	{"id": "orage", "name": "Orage éternel", "regle": "La foudre tombe, sur eux comme sur toi.", "color": Color("ffe14a"),
+		"relique": "Tambour du tonnerre", "don": "Tes critiques appellent la foudre : %s fois ton attaque.", "v": 2.0, "p": 0.6, "u": "",
+		"teinte": {"sature": 0.55, "noir": Vector3(0.02, 0.03, 0.10), "milieu": Vector3(0.29, 0.33, 0.52), "clair": Vector3(0.72, 0.78, 0.92), "mele": 0.58},
+		"nuages": Color(0.02, 0.02, 0.10, 0.24), "va": Vector2(46, 10), "grains": [150, ["a8c0e8", "7c98cc", "d0e0ff"], "pluie", 420.0, -110.0, false]},
+	{"id": "sang", "name": "Lune de sang", "regle": "Les monstres se soignent en te blessant.", "color": Color("ff5a6a"),
+		"relique": "Coupe écarlate", "don": "Chaque ennemi vaincu te rend %s de ta vie.", "v": 0.02, "p": 0.005, "borne": 0.05, "u": "%",
+		"teinte": {"noir": Vector3(0.09, 0.01, 0.07), "milieu": Vector3(0.62, 0.10, 0.18), "clair": Vector3(1.0, 0.66, 0.60), "mele": 0.84},
+		"nuages": Color(0.30, 0.0, 0.06, 0.18), "va": Vector2(-8, 3), "grains": [70, ["ff4a5a", "ff8a80", "c01838"], "petale", 24.0, 20.0, false]},
+	{"id": "encre", "name": "Monde d'encre", "regle": "Un mort sur trois se relève en ombre.", "color": Color("d8d0c0"),
+		"relique": "Pinceau du vide", "don": "Ton ombre répète un coup d'arme sur %s.", "v": 6.0, "p": -1.0, "borne": 2.0, "u": "",
+		"teinte": {"noir": Vector3(0.05, 0.05, 0.08), "milieu": Vector3(0.50, 0.48, 0.45), "clair": Vector3(0.97, 0.94, 0.86), "mele": 0.95},
+		"nuages": Color(0.05, 0.05, 0.08, 0.16), "va": Vector2(6, 2), "grains": [46, ["16141c", "3a3640", "26222c"], "luciole", 16.0, 12.0, false]},
+]
+const MONDE_JADE := 300              ## à la première arrivée dans un monde
+
 const UPGRADES := {
 	"atk": {"name": "Attaque", "icon": "arme_4", "cost": 12.0, "growth": 1.09, "stage": 1, "max": 0},
 	"hp": {"name": "Vie", "icon": "habit_5", "cost": 12.0, "growth": 1.09, "stage": 1, "max": 0},
@@ -396,7 +428,7 @@ const QUESTS := [
 	{"text": "Gravir 10 étages de la tour", "dit": "La tour n'a pas de toit. Monte tant que tu tiens.", "kind": "floor", "n": 10, "jade": 200, "panel": "royaume"},
 	{"text": "Renaître une fois", "dit": "Revenir au début n'est pas perdre : les braises restent.", "kind": "birth", "n": 1, "jade": 400, "panel": "renaissance"},
 	{"text": "Réussir un défi", "dit": "Renaître les mains liées rend plus fort pour toujours.", "kind": "defi", "n": 1, "jade": 500, "panel": "defis"},
-	{"text": "Atteindre l'étape 150", "kind": "stage", "n": 150, "jade": 500, "panel": ""},
+	{"text": "Atteindre l'Automne sans fin", "dit": "Au bout des cinq paysages, tout recommence sous d'autres couleurs. Et avec d'autres règles.", "kind": "stage", "n": 101, "jade": 500, "panel": ""},
 	{"text": "Gravir 50 étages de la tour", "kind": "floor", "n": 50, "jade": 500, "panel": "royaume"},
 ]
 const REPEAT := {"text": "Vaincre 200 ennemis", "kind": "kill", "n": 200, "jade": 40, "panel": ""}
@@ -472,6 +504,16 @@ static func guardian(stage: int) -> String:
 
 static func chapter_of(stage: int) -> int: return (stage - 1) / STAGES_PER_CHAPTER
 static func chapter(stage: int) -> Dictionary: return CHAPTERS[chapter_of(stage) % CHAPTERS.size()]
+## 0 pour le premier monde, sans fin.
+static func monde_of(stage: int) -> int: return (stage - 1) / WORLD
+static func monde(stage: int) -> Dictionary: return MONDES[monde_of(stage) % MONDES.size()]
+
+
+static func monde_name(w: int) -> String:
+	var tour := w / MONDES.size()
+	return MONDES[w % MONDES.size()].name + (" %d" % (tour + 1) if tour > 0 else "")
+
+
 static func tint(spell: String) -> Color: return CLASSES[SPELLS[spell].cl].color
 
 

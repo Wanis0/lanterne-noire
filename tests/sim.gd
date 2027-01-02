@@ -61,6 +61,10 @@ func _ready() -> void:
 		await _away(int(a[1]) if a.size() > 1 else 31)
 		get_tree().quit()
 		return
+	if a[0] == "mondes":
+		await _mondes()
+		get_tree().quit()
+		return
 	if a[0] == "surprises":
 		await _surprises()
 		get_tree().quit()
@@ -1501,3 +1505,159 @@ func _paysages() -> void:
 		var communs: Array = places[0].keys().filter(func(k: Vector2i) -> bool: return places[3].has(k))
 		check(communs.size() > 5 and communs.all(func(k: Vector2i) -> bool: return places[0][k] == places[3][k]), "%s : le même endroit au retour" % g)
 	check(b.actors.get_children().filter(func(n: Node) -> bool: return n is Paysage.Element and not n.is_queued_for_deletion()).size() == b.paysage.poses.values().filter(func(e: Variant) -> bool: return e != null).size(), "rien d'oublié sur le terrain")
+
+
+## Un terrain vide, le héros au repos, à l'étape s avec les reliques du record p.
+func _calme(b: Battle, s: int, p: int) -> void:
+	Game.peak = p
+	Game.best = maxi(s, p)
+	Game.travel(s)
+	for e in b.alive():
+		b._kill(e, false)
+	b.elite_t = 9999.0
+	b.chest_t = 9999.0
+	b.pause = 9999.0                      # personne n'arrive
+	b.hero.cool = 9999.0
+	b.hero.hp = b.hero.hp_max
+	b.hero.dead = false                  # un seul coup de si loin tue : il se relève tout de suite
+	b.respawn = 0.0
+	b.mondes.manteau_t = 0.0
+	b.mondes.foudre_t = 9999.0
+	await _frames(3)
+
+
+func _mannequin(b: Battle, d: Vector2, hp := 1e9) -> Actor:
+	var e := b._place("loup", b.hero.position + d, 1.0, hp)
+	e.speed = 0.0
+	e.cool = 9999.0
+	e.acte_t = 9999.0
+	return e
+
+
+func _mondes() -> void:
+	# --- tables et calculs
+	var n := Data.MONDES.size()
+	check(Data.monde(1).id == "vivants" and Data.monde(100).id == "vivants" and Data.monde(101).id == "automne" and Data.monde(600).id == "encre" and Data.monde(601).id == "vivants" and Data.monde_name(6) == "Monde des vivants 2", "un monde toutes les %d étapes, puis on recommence" % Data.WORLD)
+	for p: Array in [[1, 0, 0], [100, 0, 0], [101, 1, 0], [600, 1, 0], [601, 1, 1], [701, 2, 1]]:
+		Game.peak = p[0]
+		check(Game.relic_level(0) == p[1] and Game.relic_level(n - 1) == p[2], "record %d : reliques %s" % [p[0], range(n).map(func(i: int) -> int: return Game.relic_level(i))])
+	Game.stage = 150
+	check(Game.regle("automne") and not Game.regle("hiver"), "premier tour : une règle")
+	Game.stage = 750
+	check(Game.regle("automne") and Game.regle("hiver") and not Game.regle("orage"), "deuxième tour : deux règles")
+	Game.trial = "tour"
+	check(not Data.MONDES.any(func(d: Dictionary) -> bool: return Game.regle(d.id)), "aucune règle dans la tour")
+	Game.trial = ""
+	for i in n:
+		var d: Dictionary = Data.MONDES[i]
+		check(ResourceLoader.exists("res://assets/ui/relique_%s.png" % d.id) and ResourceLoader.exists("res://assets/ui/relique_%s_g.png" % d.id) and (not d.has("grains") or ResourceLoader.exists("res://assets/decor/grain_%s.png" % d.grains[2])) and not Game.relic_text(i, 50).contains("%s") and (not d.has("borne") or is_equal_approx(Game.relic_value(i, 50), d.borne)), "%s : images, et %s" % [d.name, Game.relic_text(i, 50)])
+	# --- en combat
+	Game.auto = false
+	Game.levels.hp = 400
+	Game.levels.atk = 1500
+	Game.peak = 1
+	add_child(load("res://scenes/main.tscn").instantiate())
+	var m: Control = get_child(0)
+	var b: Battle = m.battle
+	await _calme(b, 50, 50)
+	check(Game.kills_need() == 25, "sans bottes, 25 ennemis")
+	await _calme(b, 50, 101)
+	check(Game.kills_need() == 15, "bottes du pèlerin : 15 sur une étape connue")
+	await _calme(b, 101, 101)
+	check(Game.kills_need() == 25, "et 25 sur la dernière")
+	check(b.under.material == b.paysage.sol_mat and b.paysage.sol_mat.get_shader_parameter("feuillage") == 1.0, "le décor prend les couleurs de l'automne")
+	b._kill(_mannequin(b, Vector2(30, 0)), true)
+	var moins: bool = await _until(func() -> bool: return b.hero.hp < b.hero.hp_max, 60)
+	check(moins and b.hero.hp > b.hero.hp_max * 0.95, "automne : l'explosion blesse un peu (vie %.3f)" % (b.hero.hp / b.hero.hp_max))
+	b.hero.hp = 0.01 * b.hero.hp_max
+	b.mondes.entame(b.hero.position, 50.0, 0.5)
+	check(b.hero.hp > 0.0, "une règle n'achève jamais le héros")
+	await _calme(b, 150, 201)
+	var e := _mannequin(b, Vector2(200, 0))
+	b._kill(_mannequin(b, Vector2(230, 0)), true)
+	var touche: bool = await _until(func() -> bool: return e.hp < e.hp_max, 30)
+	check(touche, "graine de braise : l'ennemi vaincu blesse son voisin")
+	await _calme(b, 201, 201)
+	e = _mannequin(b, Vector2(200, 0))
+	b.pending.clear()
+	Game.levels.atk = 2000
+	b.hurt(e, 1.0, Color.WHITE, Vector2.ZERO)
+	var intact := e.hp == e.hp_max and not e.coque
+	b.hurt(e, 1.0, Color.WHITE, Vector2.ZERO)
+	check(intact and e.hp < e.hp_max, "hiver : la coque avale le premier coup, pas le deuxième")
+	await _calme(b, 50, 301)
+	e = _mannequin(b, Vector2(40, 0))
+	check(not e.coque and b.under.material == null, "retour au premier monde : ni coque ni couleurs")
+	b.blesse(e, 1.0)
+	intact = b.hero.hp == b.hero.hp_max
+	b.blesse(e, 1.0)
+	check(intact and b.hero.hp < b.hero.hp_max, "manteau de givre : un coup annulé, pas le suivant")
+	await _calme(b, 301, 301)
+	b.mondes.foudre_t = 0.01
+	var vu: bool = await _until(func() -> bool: return not b.mondes.impacts.is_empty(), 30)
+	var fini: bool = await _until(func() -> bool: return b.mondes.impacts.is_empty() and b.mondes.foudre_t > 0.0, 60)
+	check(vu and fini, "orage : la foudre prévient, puis tombe")
+	await _calme(b, 350, 401)
+	b.mondes.foudre_t = 9999.0
+	e = _mannequin(b, Vector2(200, 0))
+	var pv := e.hp
+	b.mondes.critique(e.position)
+	var libre: bool = await _until(func() -> bool: return e.hp < pv, 20)
+	pv = e.hp
+	b.mondes.critique(e.position)
+	await _frames(12)
+	check(libre and e.hp == pv, "tambour : un critique appelle la foudre, puis se repose")
+	await _calme(b, 401, 401)
+	e = _mannequin(b, Vector2(40, 0))
+	e.hp = 0.5 * e.hp_max
+	pv = e.hp
+	b.mondes.manteau_t = 99.0
+	b.blesse(e, 1.0)
+	check(e.hp > pv, "lune de sang : le monstre se soigne")
+	await _calme(b, 50, 501)
+	b.hero.hp = 0.5 * b.hero.hp_max
+	pv = b.hero.hp
+	b._kill(_mannequin(b, Vector2(300, 0)), true)
+	check(is_equal_approx(b.hero.hp, pv + 0.02 * b.hero.hp_max), "coupe écarlate : 2 % de vie par ennemi")
+	await _calme(b, 501, 501)
+	for i in 30:
+		b._kill(_mannequin(b, Vector2(300 + i, 0)), true)
+	await _frames(25)
+	var ombres := b.alive().filter(func(o: Actor) -> bool: return o.copie).size()
+	var gagne: int = Game.stats.kill
+	for o in b.alive():
+		b._kill(o, true)
+	await _frames(25)
+	check(ombres > 3 and ombres < 18 and int(Game.stats.kill) == gagne and b.alive().is_empty(), "encre : %d sur 30 se relèvent, une fois, sans rien rapporter" % ombres)
+	await _calme(b, 50, 601)
+	e = _mannequin(b, Vector2(300, 0))
+	var lames := b.over.get_child_count()
+	for i in 6:
+		b.mondes.coup(Vector2.RIGHT)
+	await _frames(8)
+	check(b.mondes.coups == 0 and b.over.get_child_count() > lames, "pinceau : une ombre au sixième coup")
+	# --- passer de monde en monde
+	for w in n:
+		await _calme(b, (w + 1) * Data.WORLD, (w + 1) * Data.WORLD)
+		var j: float = Game.jade
+		Game.next_stage()
+		b._load_ground()
+		b.boss_ended.emit(true)
+		await _frames(3)
+		check(is_equal_approx(Game.jade - j, Data.RECORD_JADE + Data.MONDE_JADE) and is_instance_valid(m.ui.popup) and m.ui.popup.get_meta("image") != null and Game.relic_level(w) == 1, "%s fini : relique montrée, jade reçu" % Data.MONDES[w].name)
+	# --- un vrai combat dans chaque monde du deuxième tour
+	if is_instance_valid(m.ui.popup):
+		m.ui.popup.queue_free()
+	Game.auto = true
+	for w in range(n, n * 2):
+		await _calme(b, w * Data.WORLD + 5, w * Data.WORLD + 9)
+		while Game.attack_l() < Game.foe_hp_l():      # juste à la hauteur
+			Game.levels.atk += 20
+		while Game.hp_l() < Game.foe_atk_l() + 1.3:
+			Game.levels.hp += 20
+		b.hero.cool = 0.0
+		b.pause = 0.0
+		b.mondes.foudre_t = 1.0
+		var k: int = Game.stats.kill
+		await _frames(300)
+		check(int(Game.stats.kill) > k + 4, "%s : %d vaincus en 10 s (force %.1f contre %.1f)" % [Data.monde_name(w), int(Game.stats.kill) - k, Game.attack_l(), Game.foe_hp_l()])

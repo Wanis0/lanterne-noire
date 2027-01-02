@@ -59,6 +59,7 @@ var pet := Sprite2D.new()            ## la petite lanterne qui accompagne le hé
 var compagnon := Ami.new(self)       ## celui qu'on a choisi, s'il y en a un
 var pouvoirs := Pouvoirs.new(self)
 var betes := Betes.new(self)
+var mondes := Mondes.new(self)
 var paysage := Paysage.new(self)
 var sign_cd := 9.0                   ## recharge du pouvoir propre
 var busy := 0.0                      ## le héros est tout à son pouvoir
@@ -71,7 +72,7 @@ var elite_t := 15.0                  ## avant la prochaine élite
 var chest_t := 45.0                  ## avant le prochain coffre
 var chest: Fx.Chest
 var strikes := 0                     ## coups portés, pour la rune du météore
-var rune_t := {"sang": 0.0, "phenix": 0.0, "orage": 0.0}     ## repos des runes
+var rune_t := {"sang": 0.0, "phenix": 0.0, "orage": 0.0, "tambour": 0.0}     ## repos des runes
 var land := {}                       ## chapitre dont on voit le paysage
 
 
@@ -132,7 +133,8 @@ func _load_ground() -> void:
 	for c: Dictionary in Data.CHAPTERS:
 		if c.ground == g:
 			land = c
-	paysage.change(g)
+	mondes.impacts.clear()
+	paysage.change(g, 0 if Game.trial != "" else Data.monde_of(Game.stage))
 
 
 func _travel() -> void:
@@ -170,6 +172,7 @@ func _process(dt: float) -> void:
 	_update_enemies(dt)
 	pouvoirs.suit(dt)
 	betes.suit(dt)
+	mondes.suit(dt)
 	_update_seals(dt)
 	_update_coins(dt)
 	_update_camera(dt)
@@ -200,7 +203,7 @@ func _update_spawns(dt: float) -> void:
 	if pause > 0.0:
 		pause -= dt
 		return
-	if Game.trial != "" or (not Game.farming and Game.kills >= Data.KILLS_PER_STAGE):
+	if Game.trial != "" or (not Game.farming and Game.kills >= Game.kills_need()):
 		_start_boss()
 		return
 	spawn_t -= dt
@@ -336,6 +339,7 @@ func _place(k: String, p: Vector2, size: float, hp: float) -> Actor:
 	e.create_tween().tween_property(e, "modulate:a", 1.0, 0.35)
 	actors.add_child(e)
 	enemies.append(e)
+	mondes.arrive(e)
 	return e
 
 
@@ -466,7 +470,7 @@ func retry_boss() -> void:
 	if boss or respawn > 0.0:
 		return
 	Game.farming = false
-	Game.kills = Data.KILLS_PER_STAGE
+	Game.kills = Game.kills_need()
 	Game.changed.emit()
 
 
@@ -608,6 +612,7 @@ func _strike(target: Actor) -> void:
 			hurt(e, w.power * (1.6 if combo == 0 else 1.0), Color.WHITE, recul)
 	_tuft(hero.position + dir * 16.0, 3)
 	strikes += 1
+	mondes.coup(dir)
 	if Game.rune("meteore") > 0.0 and strikes % 12 == 0:
 		_meteor(_targets(1)[0], {"power": Game.rune("meteore")})
 	if combo == 0:
@@ -891,7 +896,7 @@ func _update_seals(dt: float) -> void:
 # ---------------------------------------------------------------- monstres
 ## art : le coup vient d'un pouvoir, les effets de classe s'y ajoutent.
 func hurt(e: Actor, power: float, c: Color, push: Vector2, art := false) -> void:
-	if e.dead:
+	if e.dead or mondes.encaisse(e):
 		return
 	var crit := randf() < Game.crit_chance()
 	power *= randf_range(0.9, 1.1) * (Game.crit_power() if crit else 1.0) * (1.5 if buff.atk > 0.0 else 1.0)
@@ -915,6 +920,8 @@ func hurt(e: Actor, power: float, c: Color, push: Vector2, art := false) -> void
 	if classes.ombre > 2 and not e.boss and e.hp > 0.0 and e.hp < e.hp_max * 0.2:
 		e.hp = 0.0
 		_pop("glow", e.position + Vector2(0, -e.h * 0.5), Color(0.7, 0.2, 1.0), 0.3, 1.2, 0.3)
+	if crit:
+		mondes.critique(e.position)
 	if crit and classes.foudre > 2 and arc_t <= 0.0:
 		_chain(e)
 	if not e.boss:
@@ -983,6 +990,7 @@ func _kill(e: Actor, reward: bool) -> void:
 	if e.copie:                          # un soldat relevé, une moitié de poupée
 		return
 	betes.tombe(e)
+	mondes.tombe(e)
 	if Game.rune("hate") > 0.0:
 		for id: String in cooldowns:
 			cooldowns[id] = maxf(0.0, cooldowns[id] - Game.rune("hate"))
@@ -1142,12 +1150,15 @@ func blesse(e: Actor, force: float) -> void:
 	if randf() < Game.rune("miroir"):
 		_pop("circle_p", hero.position + Vector2(0, -30), Data.RUNES.miroir.color, 0.8, 1.3, 0.3)
 		return
+	if mondes.manteau():
+		return
 	if Game.rune("epine") > 0.0:
 		_spark(e.position + Vector2(0, -e.h * 0.4), Data.RUNES.epine.color)
 		hurt(e, Game.rune("epine"), Data.RUNES.epine.color, Vector2.ZERO)
 	var dmg := Game.foe_atk_l() + Big.of(force * (3.0 if e.boss else 1.5 if e.trait_ != "" else 1.0) * (0.3 if buff.bouclier > 0.0 else 1.0) * randf_range(0.9, 1.1))
 	hero.hp -= Big.val(minf(dmg - hero.unit, 3.0))
 	betes.touche(e)
+	mondes.mord(e)
 	if e.colosse:                        # une minute pleine : le colosse blesse, il n'achève pas
 		hero.hp = maxf(hero.hp, 0.1 * hero.hp_max)
 	hero.hit_flash()
@@ -1273,6 +1284,7 @@ func _draw_ground() -> void:
 	var r := Rect2(-world.position - Vector2(8, 8), full + Vector2(16, 16))
 	under.draw_texture_rect_region(tex.ground, r, r)
 	paysage.dessine(r)
+	mondes.dessine(under)
 	# horizon : une bande qui se répète, prolongée vers le haut par sa première ligne
 	var hh: float = tex.horizon.get_height()
 	var y0 := NORTH + 14.0 - hh
