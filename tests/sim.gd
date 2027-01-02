@@ -1,6 +1,6 @@
 extends Node
 ## Partie automatique accélérée : mesure le rythme et contrôle les règles.
-## godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- regles | ecran | surprises | betes | absence [ÉTAPE] | infini 1000 | jian 240 | jian 90 30
+## godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- regles | ecran | surprises | betes | paysages | absence [ÉTAPE] | infini 1000 | jian 240 | jian 90 30
 
 func check(ok: bool, what: String) -> void:
 	print("%s %s" % ["ok   " if ok else "ÉCHEC", what])
@@ -52,6 +52,10 @@ func _ready() -> void:
 		await _betes()
 		get_tree().quit()
 		return
+	if a[0] == "paysages":
+		await _paysages()
+		get_tree().quit()
+		return
 	if a[0] == "ecran":
 		await _screen()
 		get_tree().quit()
@@ -89,7 +93,7 @@ func _ready() -> void:
 			last = Game.stage
 			if last <= 6 or last % 5 == 1:
 				out += " é%d=%ds" % [last, t]
-	print("%s :%s | étape %d à %ds, niveau %d, rang %d, tenue %s, coup %s, quête %d, boss manqués %d, épreuves gagnées %d, %s" % [a[0], out, Game.stage, t, Game.level, Game.rank, Game.skin, Big.text(Game.best_hit), Game.quest, fails[0], trials[0], Game.levels])
+	print("%s :%s | étape %d à %ds, niveau %d, rang %d, tenue %s, coup %s, arme %d, quête %d, boss manqués %d, épreuves gagnées %d, %s" % [a[0], out, Game.stage, t, Game.level, Game.rank, Game.skin, Big.text(Game.best_hit), Game.lame_level(Game.weapon), Game.quest, fails[0], trials[0], Game.levels])
 	if lose:
 		check(falls > 1 and fails[0] > 0 and Game.stage == int(a[2]), "défaite : %d chutes, %d boss manqués, retour en répétition" % [falls, fails[0]])
 	get_tree().quit()
@@ -106,6 +110,8 @@ func _play(b: Battle, t: float) -> void:
 			break
 	Game.claim_quest()
 	Game.rank_up()
+	while Game.can_hone(Game.weapon):
+		Game.hone(Game.weapon)
 	for id: String in Data.SKINS:
 		if Game.skin_ready(id):
 			Game.take_skin(id)
@@ -596,12 +602,19 @@ func _rules_new() -> void:
 	for w: String in Data.WEAPONS:
 		for id: String in Data.SKINS:
 			for a_: String in Battle.HERO_ANIMS:
-				if not ResourceLoader.exists("res://assets/sprites/hero_%s%s_%s.png" % [w, "" if id == "voyage" else "_" + id, a_]):
-					manque.append([w, id, a_])
-		if not (Planches.T.has(Data.WEAPONS[w].get("fx", "coup_" + w)) and Son.BRUITS.has("coup_" + w) and ResourceLoader.exists("res://assets/ui/arme_%s.png" % w)):
+				if not ResourceLoader.exists("res://assets/sprites/corps_%s_%s.png" % [id, a_]) or Poses.MAINS[id][a_].size() != Battle.HERO_ANIMS[a_]:
+					manque.append([id, a_])
+		for f_ in range(1, 6):
+			for a_: String in Battle.HERO_ANIMS:
+				if not ResourceLoader.exists("res://assets/sprites/lame_%s%d_%s.png" % [w, f_, a_]):
+					manque.append([w, f_, a_])
+			if not ResourceLoader.exists("res://assets/ui/arme_%s%d.png" % [w, f_]):
+				manque.append([w, f_])
+		if not (Planches.T.has(Data.WEAPONS[w].get("fx", "coup_" + w)) and Son.BRUITS.has("coup_" + w)):
 			manque.append(w)
 	check(manque.is_empty() and Data.WEAPONS.size() == 8 and Data.SKINS.size() == 27, "chaque personnage a ses gestes avec chaque arme %s" % [manque.slice(0, 5)])
 	check(Data.SIGNATURES.keys() == Data.SKINS.keys(), "un pouvoir propre par personnage")
+	_forge()
 	check(not Game.equip_spell("soleil", 0) and Game.loadout[0] == "feu", "pouvoir verrouillé refusé")
 	Game.peak = 100
 	var a := Game.attack_l()
@@ -1194,3 +1207,81 @@ func _press(p: Vector2) -> void:
 		get_window().push_input(e)
 		await _frames(1)
 	await _frames(3)
+
+
+## La forge : prix, formes, dons, et l'assemblage du corps et de l'arme.
+func _forge() -> void:
+	_fresh()
+	var base := Game.attack_l()
+	check(Game.forme("jian") == 1 and not Game.hone("jian") and Game.attack_l() == base, "sans fer, pas d'amélioration")
+	Game.fer = 5
+	check(not Game.hone("jian") and Game.fer == 0 and Game.lame_level("jian") == 2 and Game.attack_l() > base, "premier niveau : 5 fers")
+	var total := 0
+	for l in range(1, Data.LAME_MAX):
+		total += Game.lame_cost(l)
+	check(total > 3000 and total < 5000, "prix d'une arme complète : %d" % total)
+	Game.lames.jian = 9
+	Game.fer = 9999
+	var v := Game.attack_speed()
+	check(Game.hone("jian") and Game.forme("jian") == 2 and Game.attack_speed() > v, "niveau 10 : deuxième forme et son don")
+	Game.lames.jian = 50
+	check(not Game.hone("jian") and Game.forme("jian") == 5, "le niveau 50 est le dernier")
+	var tenue := Game.attack_l()
+	Game.weapon = "baton"
+	check(Game.attack_l() < tenue and Game.attack_l() > base and Game.forme("baton") == 1, "l'arme laissée de côté aide encore un peu")
+	check(Game.gift("fer", 3.0) == "Fer stellaire +3", "le fer se gagne comme le reste")
+	Game.lames = {"jian": 50, "baton": 20}
+	var d: Dictionary = Game._state()
+	d.lames = {"jian": 999, "baton": 20, "cuillere": 4}
+	d.fer = -5
+	_fresh()
+	Game._restart(d)
+	check(Game.lames == {"jian": 50, "baton": 20} and Game.fer == 0, "forge relue et bornée")
+	var faux := []
+	for id: String in ["voyage", "moine", "opera"]:
+		for f in range(1, 6):
+			var i := Allure.planche("lance", f, id, "attack").get_image()
+			if i.get_size() != Vector2i(6 * 270, 214) or i.get_used_rect().size.y < 90:
+				faux.append([id, f])
+	check(faux.is_empty(), "corps et armes assemblés")
+	_fresh()
+
+
+## Une longue marche dans chaque paysage : éléments présents, au même endroit au retour, jamais dans la lave, jamais trop nombreux.
+func _paysages() -> void:
+	Game.peak = 100
+	Game.best = 100
+	Game.auto = false
+	Game.levels.hp = 400
+	add_child(load("res://scenes/main.tscn").instantiate())
+	var b: Battle = get_child(0).battle
+	await _frames(3)
+	for i in Data.CHAPTERS.size():
+		var g: String = Data.CHAPTERS[i].ground
+		Game.travel(1 + 5 * i)
+		var l: Dictionary = Paysage.ELEMENTS[g]
+		check(Paysage.TEMPS.has(g) and l.keys().all(func(n: String) -> bool: return ResourceLoader.exists("res://assets/decor/p_%s.png" % n)) and l.values().any(func(d: Dictionary) -> bool: return d.has("bord")), "%s : images présentes" % g)
+		var vus := {}
+		var trop := 0
+		var chaud := 0
+		var places := []
+		for p: Vector2 in [Vector2(0, 560), Vector2(900, 300), Vector2(1900, 900), Vector2(0, 560)]:
+			b.hero.position = p
+			b.cam = p
+			for k in 3:
+				b.spawn_t = 9.0
+				await get_tree().process_frame
+			var ici := {}
+			for k: Vector2i in b.paysage.poses:
+				var e: Paysage.Element = b.paysage.poses[k]
+				if e == null:
+					continue
+				vus[e.image.texture.resource_path] = 1
+				chaud += int(not e.loin and b.paysage._chaud(e.position))
+				ici[k] = [e.position, e.image.texture, e.image.flip_h]
+			trop = maxi(trop, ici.size())
+			places.append(ici)
+		check(vus.size() == l.size() and trop > 5 and trop < 40 and chaud == 0, "%s : %d éléments différents, %d à la fois au plus" % [g, vus.size(), trop])
+		var communs: Array = places[0].keys().filter(func(k: Vector2i) -> bool: return places[3].has(k))
+		check(communs.size() > 5 and communs.all(func(k: Vector2i) -> bool: return places[0][k] == places[3][k]), "%s : le même endroit au retour" % g)
+	check(b.actors.get_children().filter(func(n: Node) -> bool: return n is Paysage.Element and not n.is_queued_for_deletion()).size() == b.paysage.poses.values().filter(func(e: Variant) -> bool: return e != null).size(), "rien d'oublié sur le terrain")

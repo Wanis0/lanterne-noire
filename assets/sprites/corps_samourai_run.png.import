@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://dsn1mt0bp5lar"
+path="res://.godot/imported/corps_samourai_run.png-f5fe9723d27df554ce0cc5fb789f9f6f.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_samourai_run.png"
+dest_files=["res://.godot/imported/corps_samourai_run.png-f5fe9723d27df554ce0cc5fb789f9f6f.image"]
+
+[params]
+

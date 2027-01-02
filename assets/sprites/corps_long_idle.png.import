@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cgge7ocdmpm2m"
+path="res://.godot/imported/corps_long_idle.png-bc140c41aac6b823889e7319d0300030.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_long_idle.png"
+dest_files=["res://.godot/imported/corps_long_idle.png-bc140c41aac6b823889e7319d0300030.image"]
+
+[params]
+

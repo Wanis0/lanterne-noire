@@ -26,7 +26,10 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 | Captures d'écran | `godot --path . --fixed-fps 60 --resolution 1170x2532 res://tests/capture.tscn -- DOSSIER ÉTAPE SECONDES` |
 | Photographier chaque pouvoir | la même, suivie de `pouvoirs` ou `propres` et, au besoin, des noms voulus |
 | Ramener une image générée à ses vrais pixels | `python3 tools/generation.py image.png art/generes/nom.png` |
-| Refaire les personnages | `python3 tools/heros.py [nom...]` |
+| Refaire les personnages et les armes | `python3 tools/heros.py` |
+| Refaire sols, horizons, arbres, statues et nuages | `python3 tools/paysages.py` |
+| Ajouter un élément de décor depuis une image 1024 | `python3 tools/paysages.py --element nom image.png` |
+| Contrôler le terrain des cinq paysages | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- paysages` |
 | Ajouter un personnage depuis une image 1024 | `python3 tools/heros.py --image nom image.png` |
 | Refaire les compagnons | `python3 tools/compagnons.py [nom...]` |
 | Refaire les monstres chibi | `python3 tools/chibi.py [nom...]` |
@@ -38,7 +41,7 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 | Refaire les polices | `python3 tools/police.py` |
 | Refaire l'interface (cadres, boutons, rubans, icônes) | `node tools/icones.js && python3 tools/interface.py` |
 | Refaire les icônes des pouvoirs, classes, tour, braises | `python3 tools/icones.py` |
-| Refaire effets et paysages en pixels | `PIXELFX=/chemin/pixelfx python3 tools/effets.py` |
+| Refaire les effets en pixels | `PIXELFX=/chemin/pixelfx python3 tools/effets.py` |
 | Repeindre les modèles lisses dans `art/lisse/` | `python3 tools/decor.py`, `tools/coups.py`, `tools/peinture.py` |
 | Voir tous les personnages sur une planche | `python3 tools/planche.py planche.png` |
 | Refaire idéogrammes, cercle, icône de l'application | `BRUSH_FONT=MaShanZheng-Regular.ttf python3 tools/fx.py` |
@@ -59,13 +62,16 @@ L'interface est dessinée dans une petite image (390 unités de large en portrai
 
 - `art/generes/` : dessins créés avec le modèle Anima et un LoRA pixel art, ramenés à leurs vrais pixels par `tools/generation.py` : héros, armes tenues, monstres, boss, premiers pouvoirs, menus, et l'ancien équipement (`arme_`, `habit_`, `pendentif_`).
 - `tools/chibi.py` réduit chaque dessin à une trentaine de pixels (grosse tête, corps court), l'anime à cette taille, puis ajoute un contour. Les gardiens géants ont leurs planches (`_g`). Après un changement, reporter `origin` et `geant`, affichés par l'outil, dans `scripts/data.gd`.
-- `tools/heros.py` anime les personnages jouables en pixels fins, avec les huit armes, à partir d'un dessin complet `art/generes/perso_<nom>.png` (128x128, profil droit, bras avant tendu). Une pose différente de celle du voyageur se décrit dans la table `R` : pieds, cou, contour du bras avant, épaule, main, parties qui flottent.
+- `tools/heros.py` anime les personnages jouables en pixels fins, à partir d'un dessin complet `art/generes/perso_<nom>.png` (128x128, profil droit, bras avant tendu). Une pose différente de celle du voyageur se décrit dans la table `R` : pieds, cou, contour du bras avant, épaule, main, parties qui flottent.
+- Le corps et l'arme ont chacun leurs planches (`corps_<nom>_<geste>.png`, `lame_<arme><forme>_<geste>.png`, deux rangées : derrière, devant) ; `scripts/allure.gd` les assemble dans le jeu avec les points écrits dans `scripts/poses.gd`.
+- Formes d'une arme : 1, 3 et 5 sont des dessins (`tenue_<arme>.png`, `tenue_<arme>3.png`, `tenue_<arme>5.png`) ; 2 est la première dorée, 4 la troisième embrasée. Niveaux, dons et couleurs dans `FORMES` (`scripts/data.gd`).
 - Ajouter une arme : un dessin `art/generes/tenue_<arme>.png` (128x128), une ligne dans `ARMES` (`tools/chibi.py` : poignée, angle, échelles), une dans `WEAPONS` (`scripts/data.gd`), une planche `coup_<arme>` et un bruit du même nom, puis `python3 tools/heros.py`.
 - Une nouvelle planche d'effet se rend seule, sans refaire les autres : `effets.pixelfx(["nom"])`.
-- Ajouter un personnage : `--image nom image.png`, une ligne dans `R`, une dans `SKINS` (`scripts/data.gd`), puis `python3 tools/heros.py nom`.
+- Ajouter un personnage : `--image nom image.png`, une ligne dans `R`, une dans `SKINS` (`scripts/data.gd`), puis `python3 tools/heros.py`.
 - Le héros est posé par `scripts/main.gd` au-dessus du combat : un pixel de son dessin vaut une unité.
-- Décor, effets et monstres chibi : un pixel dessiné vaut deux unités (`Actor.PX`). Héros et monstres d'origine : une unité ; les gardiens et les rois sont doublés.
+- Effets et monstres chibi : un pixel dessiné vaut deux unités (`Actor.PX`). Décor, héros et monstres d'origine : une unité ; les gardiens et les rois sont doublés.
 - Monstres : planches `fin_*`, les dessins d'origine sans réduction ; le combat est dessiné à un pixel par unité. Le réglage « Monstres chibi » (`options.chibi`) remet les gros pixels. Pieds et hauteurs dans `scripts/fins.gd`.
+- Paysages : `tools/paysages.py` réduit les sols de `art/lisse/decor`, prépare les horizons (`art/generes/vue_<paysage>.png`) et les éléments (`art/generes/decor_<nom>.png`). `scripts/paysage.gd` les place selon la case du terrain, règle le vent, les nuages et la météo ; ajouter un élément demande une image et une ligne dans `ELEMENTS`.
 - Icônes : dessins natifs 32x32 `art/generes/obj_*.png` (équipement), `rune_*.png`, `pouvoir_*.png` et `mn_*.png` (menus, monnaies), faits avec Solstice 62M et posés tels quels par `tools/icones.py`.
 - Compagnons : dessins natifs 32x32 `art/generes/ami_<nom>.png`, faits avec Solstice 62M. `tools/compagnons.py` en déplace les pattes, les ailes et les queues pour obtenir les planches ; `scripts/ami.gd` les fait suivre et attaquer. Pour en ajouter un : le dessin (fond transparent, profil droit), une ligne dans `R`, une dans `COMPAGNONS` (`scripts/data.gd`) et son attaque dans `scripts/ami.gd`.
 - `tools/interface.py` tire les cadres, les boutons et les portraits des mêmes dessins ; `tools/icones.py` passe après lui et pose les icônes.

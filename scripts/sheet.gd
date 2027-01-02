@@ -21,6 +21,7 @@ var slot := "arme"
 var pick := 0
 var look := ""                       ## tenue regardée
 var blade := ""                      ## arme regardée
+var mue := 0                         ## forme qu'on essaie des yeux ; 0 : celle du moment
 var friend := ""                     ## compagnon regardé
 var won: Control
 var place := 0                       ## case de pouvoir choisie
@@ -619,7 +620,7 @@ func _expeditions() -> void:
 		var e: Dictionary = Game.expe[i]
 		var d: Dictionary = Data.EXPEDITIONS[e.d]
 		var r := Style.row(8)
-		r.add_child(Style.tile("portrait_" + _worn_look(e.s), 44))
+		r.add_child(Style.tile("portrait_" + e.s, 44))
 		var c := Style.column(4)
 		c.add_child(Style.label(d.name, "gras", Style.BRUN))
 		var b := Control.new()
@@ -682,7 +683,7 @@ func _expeditions() -> void:
 		var b := Style.touch(Vector2(48, 48), func() -> void:
 			envoy = id
 			rebuild())
-		b.add_child(Style.tile("portrait_" + _worn_look(id), 44))
+		b.add_child(Style.tile("portrait_" + id, 44))
 		b.get_child(0).position = Vector2(2, 2)
 		var liked := Game.expe_likes(trip, id)
 		var mark := Control.new()
@@ -973,7 +974,7 @@ func _shown(c: Control, s: float, panel: String) -> Button:
 
 func _profil() -> void:
 	var r := Style.row(10)
-	r.add_child(Style.tile("portrait_" + _worn_look(Game.skin), 56))
+	r.add_child(Style.tile("portrait_" + Game.skin, 56))
 	var c := Style.column(5)
 	c.add_child(Style.label(Game.pseudo if Game.pseudo != "" else "Sans nom", "moyen_or"))
 	c.add_child(_text("Niveau %d, %s" % [Game.level, Game.rank_name(Game.rank)], Style.PALE))
@@ -1184,8 +1185,9 @@ func _heros() -> void:
 	for id: String in Data.WEAPONS:
 		var b := Style.touch(Vector2(46 if ui.landscape else 64, 64), func() -> void:
 			blade = id
+			mue = 0
 			rebuild())
-		var t := Style.tile("arme_" + id, 46)
+		var t := Style.tile("arme_%s%d" % [id, Game.forme(id)], 46)
 		t.position.x = roundf((b.size.x - 46.0) / 2.0)
 		b.add_child(t)
 		b.draw.connect(func() -> void:
@@ -1202,8 +1204,9 @@ func _heros() -> void:
 	show_.custom_minimum_size = Vector2(150, 138)
 	show_.mouse_filter = MOUSE_FILTER_IGNORE
 	show_.clip_contents = true
-	var skin: String = "" if Game.skin == "voyage" else "_" + Game.skin
-	var gestes: Array[Texture2D] = [load("res://assets/sprites/hero_%s%s_idle.png" % [blade, skin]), load("res://assets/sprites/hero_%s%s_attack.png" % [blade, skin])]
+	var forme := Game.forme(blade)
+	var vue := mue if mue > 0 else forme          # la forme qu'on essaie des yeux
+	var gestes: Array[Texture2D] = [Allure.planche(blade, vue, Game.skin, "idle"), Allure.planche(blade, vue, Game.skin, "attack")]
 	show_.draw.connect(func() -> void:       # une pause, puis un coup
 		var t := fmod(ui.battle.clock * (1.0 + w.speed) * 0.5, 1.5)
 		var coup := t > 1.0
@@ -1214,6 +1217,7 @@ func _heros() -> void:
 	var c := Style.column(3)
 	c.size_flags_horizontal = SIZE_EXPAND_FILL
 	c.add_child(Style.label(w.name, "gras", Style.BRUN))
+	c.add_child(_text("%s, niveau %d" % [Data.FORMES[forme - 1].name, Game.lame_level(blade)], Style.OCRE))
 	c.add_child(_text(w.desc))
 	for k: Array in [["Force", w.power / 2.2], ["Vitesse", w.speed / 1.65], ["Portée", w.get("ligne", w.reach) / 150.0]]:
 		var l := Style.row(5)
@@ -1240,6 +1244,56 @@ func _heros() -> void:
 	c.add_child(a)
 	row.add_child(c)
 	_add(Style.card(row))
+	_forge(forme, vue)
+
+
+## Les cinq formes de l'arme regardée, puis le prix du niveau suivant.
+func _forge(forme: int, vue: int) -> void:
+	var l := Game.lame_level(blade)
+	var col := Style.column(4)
+	var full := l >= Data.LAME_MAX
+	var k := Style.row(6)
+	var bonus := _text("Attaque +%d %%%s\nUn cinquième si tu en tiens une autre" % [roundi(Data.LAME_ATK * (l - 1) * 100.0), "" if full else ", puis +%d %%" % roundi(Data.LAME_ATK * l * 100.0)], Style.BRUN)
+	bonus.size_flags_horizontal = SIZE_EXPAND_FILL
+	k.add_child(bonus)
+	k.add_child(Style.image("fer", 22))
+	var have := Style.label("", "gras", Style.BRUN)
+	k.add_child(have)
+	var u := Style.button("Maximum" if full else "Améliorer", func() -> void:
+		if Game.hone(blade):
+			var n := Game.forme(blade)
+			mue = 0
+			ui.reward(Data.WEAPONS[blade].name, "arme_%s%d" % [blade, n], "Forme %s : %s" % [(Data.FORMES[n - 1].name as String).to_lower(), Data.FORMES[n - 1].desc])
+		Son.joue("porter")
+		rebuild())
+	u.custom_minimum_size = Vector2(92, 36)
+	k.add_child(u)
+	live.append(func() -> void:
+		have.text = str(Game.fer) if full else "%d / %d" % [Game.fer, Game.lame_cost(l)]
+		u.disabled = not Game.can_hone(blade))
+	col.add_child(k)
+	var g := Style.row(2)
+	g.alignment = BoxContainer.ALIGNMENT_CENTER
+	for i in Data.FORMES.size():
+		var f: Dictionary = Data.FORMES[i]
+		var b := Style.touch(Vector2(58, 64), func() -> void:
+			mue = i + 1
+			rebuild())
+		var t := Style.tile("arme_%s%d" % [blade, i + 1], 46)
+		t.position.x = 6.0
+		if i >= forme:
+			t.modulate = Color(0.5, 0.48, 0.58)
+		b.add_child(t)
+		b.draw.connect(func() -> void:
+			if vue == i + 1:
+				b.draw_rect(Rect2(t.position - Vector2(1.5, 1.5), Vector2(49, 49)), Color("f5b92c"), false, 1.0)
+			Style.write(b, Vector2(0, 60), f.name if i < forme else "Niv. %d" % f.l, "texte", Style.OCRE if i == forme - 1 else Style.GRIS, HORIZONTAL_ALIGNMENT_CENTER, b.size.x))
+		g.add_child(b)
+	col.add_child(g)
+	var d: Dictionary = Data.FORMES[vue - 1]
+	col.add_child(_text("%s%s" % [d.name, " : " + d.desc if d.desc != "" else " : la forme de départ"], Style.OCRE if vue <= forme else Style.DIM))
+	col.add_child(_text("Le fer stellaire tombe des élites, des gardiens, des coffres et des étages de la tour.", Style.DIM))
+	_add(Style.card(col))
 
 
 ## Le personnage qu'on regarde : animé, son effet, sa condition ; puis tous les personnages en grille.
@@ -1256,7 +1310,7 @@ func _tenues() -> void:
 		var b := Style.touch(Vector2(48 if not ui.landscape else 44, 60), func() -> void:
 			look = id
 			rebuild())
-		var t := Style.tile("portrait_" + _worn_look(id), 44)
+		var t := Style.tile("portrait_" + id, 44)
 		t.position.x = roundf((b.size.x - 44.0) / 2.0)
 		if not own:
 			t.modulate = Color(0.45, 0.42, 0.5)
@@ -1274,7 +1328,7 @@ func _tenues() -> void:
 	show_.add_theme_stylebox_override("panel", Style.box("case"))
 	show_.custom_minimum_size = Vector2(132, 128)
 	show_.mouse_filter = MOUSE_FILTER_IGNORE
-	var sheet_: Texture2D = load("res://assets/sprites/hero_%s_idle.png" % _worn_look(look))
+	var sheet_: Texture2D = Allure.planche(Game.weapon, Game.forme(Game.weapon), look, "idle")
 	show_.draw.connect(func() -> void:
 		var i := int(ui.battle.clock * 8.0) % 8
 		show_.draw_texture_rect_region(sheet_, Rect2(4, 4, 124, 120), Rect2(i * 270 + 32, 77, 124, 120), Color.WHITE if own else Color(0.5, 0.48, 0.58)))
@@ -1432,10 +1486,6 @@ func _bond() -> Control:
 	return c
 
 
-## Planches et portrait d'une tenue avec l'arme du moment.
-func _worn_look(id: String) -> String: return Game.weapon + ("" if id == "voyage" else "_" + id)
-
-
 func _process(_dt: float) -> void:
 	if current == "expeditions" and int(ui.battle.clock * 2.0) != int((ui.battle.clock - _dt) * 2.0):
 		refresh()
@@ -1588,7 +1638,7 @@ func _absence() -> void:
 		r.add_child(Style.label("+%s" % Big.text(o.gold), "grand_or"))
 	_add(Style.card(r, "carte_or"))
 	_facts(func() -> Array: return [
-		["Or trouvé", "+" + Big.text(o.gold)], ["Jade", "+" + Game.fmt(o.jade)],
+		["Or trouvé", "+" + Big.text(o.gold)], ["Jade", "+" + Game.fmt(o.jade)], ["Fer stellaire", "+%d" % o.get("fer", 0)],
 		["Ennemis vaincus", Game.fmt(o.kill)], ["Gardiens vaincus", str(o.boss)],
 		["Ton niveau", "%d  (+%d)" % [o.level[1], o.level[1] - o.level[0]]], ["Percées", "+%d" % (o.rank[1] - o.rank[0])],
 		["Attaque entraînée", "+%d" % o.atk], ["Vie entraînée", "+%d" % o.hp]])

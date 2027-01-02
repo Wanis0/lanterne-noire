@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://c8x48ntufty70"
+path="res://.godot/imported/corps_nuit_attack.png-a06a6a25c28d95df1a2ba84debb8caeb.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_nuit_attack.png"
+dest_files=["res://.godot/imported/corps_nuit_attack.png-a06a6a25c28d95df1a2ba84debb8caeb.image"]
+
+[params]
+

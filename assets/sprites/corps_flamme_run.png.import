@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://c4qdoufou6fha"
+path="res://.godot/imported/corps_flamme_run.png-1ad10400bb4d1fe2ab3cee5ba83240d2.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_flamme_run.png"
+dest_files=["res://.godot/imported/corps_flamme_run.png-1ad10400bb4d1fe2ab3cee5ba83240d2.image"]
+
+[params]
+

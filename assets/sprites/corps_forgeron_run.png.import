@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://gak2p75gm4uk"
+path="res://.godot/imported/corps_forgeron_run.png-e4d89794faa2b09bab2c0cc24aecff72.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_forgeron_run.png"
+dest_files=["res://.godot/imported/corps_forgeron_run.png-e4d89794faa2b09bab2c0cc24aecff72.image"]
+
+[params]
+

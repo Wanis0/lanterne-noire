@@ -165,6 +165,18 @@ const WEAPONS := {
 	"sabre": {"name": "Sabreur", "desc": "Sabre à garde de lune : le 3e coup lance un croissant.", "power": 0.85, "speed": 1.08, "reach": 42.0, "size": 1.0, "spin": false, "onde": 1.1},
 }
 
+## Amélioration d'une arme au fer stellaire. Le dessin de l'arme change à chaque forme ; ses dons s'ajoutent, pour l'arme tenue.
+const LAME_MAX := 50
+const LAME_ATK := 0.05               ## attaque par niveau ; un cinquième pour les armes laissées de côté
+const FER := {"elite": 1, "boss": 3, "coffre": 4, "etage": 10}
+const FORMES := [
+	{"l": 1, "name": "Simple", "desc": "", "color": Color.WHITE, "boost": {}},
+	{"l": 10, "name": "Dorée", "desc": "Vitesse +10 %", "color": Color("ffd76a"), "boost": {"spd": 0.10}},
+	{"l": 20, "name": "Runique", "desc": "Chances de critique +10 %", "color": Color("7ae8ff"), "boost": {"crit": 0.10}},
+	{"l": 35, "name": "Ardente", "desc": "Le 3e coup explose", "color": Color("ff9a4a"), "boost": {}},
+	{"l": 50, "name": "Céleste", "desc": "Le 3e coup lance un croissant d'or", "color": Color("ffe88a"), "boost": {"critp": 0.50}},
+]
+
 ## origin : position des pieds dans l'image ; h : hauteur ; reach : distance d'attaque ; geant : pieds dans la grande planche.
 const ENEMIES := {
 	"loup": {"name": "Loup des crêtes", "origin": Vector2(29, 45), "geant": Vector2(60, 90), "speed": 62.0, "hp": 1.0, "reach": 31.0, "h": 40.0, "shadow": 27.0},
@@ -422,6 +434,7 @@ const FEATS := {
 	"elite": {"text": "Vaincre %s élites", "goals": [10, 50, 200, 1000], "icon": "ic_colosse"},
 	"coffre": {"text": "Ouvrir %s coffres", "goals": [5, 25, 100, 400], "icon": "coffre"},
 	"expe": {"text": "Envoyer %s expéditions", "goals": [3, 15, 50, 150], "icon": "ic_expeditions"},
+	"hone": {"text": "Améliorer tes armes %s fois", "goals": [5, 25, 49, 150, 392], "icon": "ic_heros"},
 	"rune": {"text": "Trouver %s runes différentes", "goals": [3, 6, 9, 12], "icon": "ic_runes", "fin": true},
 	"colosse": {"text": "Briser %s barres du colosse en un combat", "goals": [3, 6, 10, 20, 40], "icon": "ic_colosse"},
 	"defi": {"text": "Réussir %s défis", "goals": [1, 3, 5, 10, 25], "icon": "ic_defis"},

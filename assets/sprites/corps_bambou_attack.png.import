@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://tec7wnmfeapd"
+path="res://.godot/imported/corps_bambou_attack.png-9d47e293f7b5c6f8933b130c3fa69f5d.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_bambou_attack.png"
+dest_files=["res://.godot/imported/corps_bambou_attack.png-9d47e293f7b5c6f8933b130c3fa69f5d.image"]
+
+[params]
+

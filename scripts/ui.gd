@@ -47,7 +47,7 @@ var tex := {}
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	for n: String in ["or", "jade", "tome", "or_p", "jade_p", "tome_p", "pt_crane", "filet", "fleche", "horloge", "fermer", "auto", "anneau", "voile", "onde", "point", "sceau", "queue", "ruban_rouge", "pt_deplacer", "pt_repeter", "pt_avancer", "pt_menu", "case", "braise_p", "rune_p", "objet_p", "ami_p"]:
+	for n: String in ["or", "jade", "tome", "or_p", "jade_p", "tome_p", "pt_crane", "filet", "fleche", "horloge", "fermer", "auto", "anneau", "voile", "onde", "point", "sceau", "queue", "ruban_rouge", "pt_deplacer", "pt_repeter", "pt_avancer", "pt_menu", "case", "braise_p", "fer_p", "rune_p", "objet_p", "ami_p"]:
 		tex[n] = load("res://assets/ui/%s.png" % n)
 	for id: String in Data.SPELLS:
 		tex["spell_" + id] = load("res://assets/ui/spell_%s.png" % id)
@@ -165,7 +165,7 @@ func _build_top() -> void:
 	# l'expérience remplit l'anneau
 	portrait.draw.connect(func() -> void: Style.frame(portrait, tex.anneau, 33, int(32.0 * Game.xp / Game.xp_need()), Vector2.ZERO))
 	top.add_child(portrait)
-	face = Style.image("portrait_jian", 42)
+	face = Style.image("portrait_voyage", 42)
 	face.position = Vector2(6, 6)
 	face.material = ShaderMaterial.new()
 	(face.material as ShaderMaterial).shader = load("res://shaders/round.gdshader")
@@ -437,7 +437,7 @@ func _process(dt: float) -> void:
 	dirty = false
 	top.queue_redraw()
 	(portrait.get_child(1) as Control).queue_redraw()
-	face.texture = load("res://assets/ui/portrait_%s.png" % sheet._worn_look(Game.skin))
+	face.texture = load("res://assets/ui/portrait_%s.png" % Game.skin)
 	sheet.refresh()
 	var m := Game.might_l()
 	if m > gain.b + 0.0002:
@@ -455,10 +455,10 @@ func _process(dt: float) -> void:
 	dots = {"entrainement": Game.can_pay(Game.cost_l("atk")), "techniques": skill, "equipement": forge, "percee": Game.can_rank(), "royaume": Game.tries["or"] + Game.tries.jade > 0,
 		"quetes": Game.quest_done() or Game.gifts(), "invocation": Game.jade >= Data.DRAW_COST * 10, "presence": not Game.day_taken, "missions": Game.gifts(),
 		"talents": Game.talent_points() > 0, "renaissance": Data.PERKS.keys().any(func(k: String) -> bool: return Game.braises >= Game.perk_cost(k)),
-		"tenues": Data.SKINS.keys().any(Game.skin_ready), "compagnons": Data.COMPAGNONS.keys().any(Game.ami_ready), "runes": Game.runes_ready(),
+		"tenues": Data.SKINS.keys().any(Game.skin_ready), "compagnons": Data.COMPAGNONS.keys().any(Game.ami_ready), "runes": Game.runes_ready(), "heros": Game.can_hone(Game.weapon),
 		"expeditions": range(Game.expe.size()).any(func(i: int) -> bool: return Game.expe_left(i) <= 0.0) or (Game.expe.size() < Game.expe_slots() and not Game.expe_free().is_empty()), "colosse": int(Game.colosse.bars) == 0 and Game.peak > 10}
 	dots.royaume = dots.royaume or dots.expeditions or dots.colosse
-	dots.equipement = dots.equipement or dots.runes or dots.compagnons
+	dots.equipement = dots.equipement or dots.runes or dots.compagnons or dots.heros
 	for b in nav.get_children() + side.get_children():
 		b.queue_redraw()
 

@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://huv7ega3vaa5"
+path="res://.godot/imported/corps_boxeur_idle.png-850c5404225453756e3917d14027b915.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_boxeur_idle.png"
+dest_files=["res://.godot/imported/corps_boxeur_idle.png-850c5404225453756e3917d14027b915.image"]
+
+[params]
+

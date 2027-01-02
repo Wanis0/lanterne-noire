@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bgg7diwgoedc2"
+path="res://.godot/imported/corps_braise_idle.png-84166e976aaacfcda7127d49554cd31d.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_braise_idle.png"
+dest_files=["res://.godot/imported/corps_braise_idle.png-84166e976aaacfcda7127d49554cd31d.image"]
+
+[params]
+

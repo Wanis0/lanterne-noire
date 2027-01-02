@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bamo4s28dbnbv"
+path="res://.godot/imported/corps_dragon_idle.png-41d54ddfae4017a2a514ff9704f0daf2.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_dragon_idle.png"
+dest_files=["res://.godot/imported/corps_dragon_idle.png-41d54ddfae4017a2a514ff9704f0daf2.image"]
+
+[params]
+

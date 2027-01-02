@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://2qj128cdaxsb"
+path="res://.godot/imported/corps_renard_attack.png-0da37dc40a5cff339997909d927c0fe1.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_renard_attack.png"
+dest_files=["res://.godot/imported/corps_renard_attack.png-0da37dc40a5cff339997909d927c0fe1.image"]
+
+[params]
+

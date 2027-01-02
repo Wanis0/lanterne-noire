@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://ckp1qf1iqoghe"
+path="res://.godot/imported/corps_general_idle.png-c92ada3a9921882cc486ab9881d28def.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_general_idle.png"
+dest_files=["res://.godot/imported/corps_general_idle.png-c92ada3a9921882cc486ab9881d28def.image"]
+
+[params]
+

@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://dce1nnyak36vi"
+path="res://.godot/imported/corps_boxeur_run.png-7deae03a2a67de7557a8a35fd65f090f.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_boxeur_run.png"
+dest_files=["res://.godot/imported/corps_boxeur_run.png-7deae03a2a67de7557a8a35fd65f090f.image"]
+
+[params]
+

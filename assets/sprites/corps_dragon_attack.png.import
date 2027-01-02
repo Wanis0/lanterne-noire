@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://d3pg10yn7pix2"
+path="res://.godot/imported/corps_dragon_attack.png-0b24ab29e3f7aaacaa704567c82c5f07.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_dragon_attack.png"
+dest_files=["res://.godot/imported/corps_dragon_attack.png-0b24ab29e3f7aaacaa704567c82c5f07.image"]
+
+[params]
+

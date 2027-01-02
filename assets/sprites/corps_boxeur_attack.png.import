@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://c8u3s0wps3hbw"
+path="res://.godot/imported/corps_boxeur_attack.png-c2aa1ae3171f24e9355c0cfb6492fc04.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_boxeur_attack.png"
+dest_files=["res://.godot/imported/corps_boxeur_attack.png-c2aa1ae3171f24e9355c0cfb6492fc04.image"]
+
+[params]
+

@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://dcn8poo3yhwpy"
+path="res://.godot/imported/lame_baton1_idle.png-9f685dd9b641041f51e4e1ea582314c8.image"
+
+[deps]
+
+source_file="res://assets/sprites/lame_baton1_idle.png"
+dest_files=["res://.godot/imported/lame_baton1_idle.png-9f685dd9b641041f51e4e1ea582314c8.image"]
+
+[params]
+

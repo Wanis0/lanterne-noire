@@ -31,6 +31,10 @@ COFFRE_O = "...kkkkkkkkkkkkkkkk...|..knnnyynnnnnnyynnnk..|.knddnyynddddnyynddnk.
 PIERRE = "....kkkkkkkk....|..kkllllllllkk..|.klllggggggggsk.|.kllgggggggggsk.|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|klggggggggggggsk|.kgggggggggggsk.|.kssggggggggssk.|..kkssssssssdk..|....kkkkkkkk...."
 
 
+FER = "......kkkk......|....kkhhmmkk....|...khhwwcmmdk...|..khhmmwwcmmdk..|..khmmmcwwcmdk..|.khmmccwwwccddk.|.khmcwwwwwwwcdk.|khmmmccwwwccmddk|khmmmdcwwcdmmddk|kmmmddcwcddmmddk|kmmdddcwcdddmdnk|kmmddddcddddddnk|.kmdddnncnnddnk.|..kkdnnnnnnnkk..|....kkkkkkkk...."
+FER_P = "..kkk..|.khcdk.|khcwcdk|kcwwwck|kmcwcdk|.kmcdk.|..kkk.."
+
+
 def natif(f, c):
     """Dessin natif 32x32 (Solstice), un pixel par unité, centré dans un carré de c."""
     a = np.array(Image.open(f).convert("RGBA")); a[a[..., 3] < 128] = 0; ys, xs = np.nonzero(a[..., 3]); a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]; return pose(a, c, False)
@@ -76,6 +80,7 @@ def tout():
     for c, q in ((20, ""), (14, "_p")): I.save(piece(c), "or" + q); I.save(anneau(c), "jade" + q)
     # petites monnaies du texte, trop petites pour un dessin natif
     b = dict(r="a3241a", o="ff6a1c", y="ffc23d", w="fff0a0"); I.save(pose(grille(BRAISE, b), 10), "braise"); I.save(pose(grille(BRAISE_P, b), 7), "braise_p")
+    s = dict(h="8ea4d8", m="4a5e9c", d="2e3a6c", n="1e2448", c="5ad8ff", w="e8fbff"); I.save(pose(grille(FER, s), 20), "fer_g"); I.save(pose(grille(FER, s)[:, :], 20, False), "fer"); I.save(pose(grille(FER_P, s), 7), "fer_p")
     # coffre posé sur le terrain
     c = dict(b="9a5a2c", l="b87a40", n="6a3a1c", y="f5b92c", w="fff4bc", o="5a2f18", d="3a1e12"); f, o = grille(COFFRE, c), grille(COFFRE_O, c); h = o.shape[0]; w = f.shape[1]
     a = np.zeros((h, w * 2, 4), np.uint8); a[h - f.shape[0]:, :w] = f; a[:, w:] = o; Image.fromarray(a).save("assets/fx/coffre.png")

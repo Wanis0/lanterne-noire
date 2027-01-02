@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cl1fd6ywoq4kj"
+path="res://.godot/imported/lame_eventail4_idle.png-bf1b4bcda56c9abffb2cc7f4eb5ff4fd.image"
+
+[deps]
+
+source_file="res://assets/sprites/lame_eventail4_idle.png"
+dest_files=["res://.godot/imported/lame_eventail4_idle.png-bf1b4bcda56c9abffb2cc7f4eb5ff4fd.image"]
+
+[params]
+

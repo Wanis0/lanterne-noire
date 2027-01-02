@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://dx7xyb6kti3sp"
+path="res://.godot/imported/corps_archere_idle.png-47bd4e0f26a7babef0bb0b6694ac5106.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_archere_idle.png"
+dest_files=["res://.godot/imported/corps_archere_idle.png-47bd4e0f26a7babef0bb0b6694ac5106.image"]
+
+[params]
+

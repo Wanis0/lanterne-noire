@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bs2127xcwhfnq"
+path="res://.godot/imported/lame_sabre2_idle.png-a9dd9a6998e3fd9d865e458960a67c44.image"
+
+[deps]
+
+source_file="res://assets/sprites/lame_sabre2_idle.png"
+dest_files=["res://.godot/imported/lame_sabre2_idle.png-a9dd9a6998e3fd9d865e458960a67c44.image"]
+
+[params]
+

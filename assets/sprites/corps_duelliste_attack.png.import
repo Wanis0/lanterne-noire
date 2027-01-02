@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://brgnnsiqefdeu"
+path="res://.godot/imported/corps_duelliste_attack.png-b44b4cb2242702ace06bff2f7b525faf.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_duelliste_attack.png"
+dest_files=["res://.godot/imported/corps_duelliste_attack.png-b44b4cb2242702ace06bff2f7b525faf.image"]
+
+[params]
+

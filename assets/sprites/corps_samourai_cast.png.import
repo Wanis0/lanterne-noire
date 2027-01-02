@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://d3n4eufkdqgm0"
+path="res://.godot/imported/corps_samourai_cast.png-c87bdfe0f5bd33f109d2ddccb1343b03.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_samourai_cast.png"
+dest_files=["res://.godot/imported/corps_samourai_cast.png-c87bdfe0f5bd33f109d2ddccb1343b03.image"]
+
+[params]
+

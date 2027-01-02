@@ -166,11 +166,5 @@ def cercles():
         a = np.asarray(im); Image.fromarray(np.dstack([np.full((d, d, 3), 255), (a > 0) * 255]).astype(np.uint8)).save(f"{OUT}fx/{nom}.png")
 
 
-def paysages():
-    for f in sorted(glob.glob(SRC + "decor/*.png")):
-        n = os.path.basename(f); im = Image.open(f); sol = n.startswith("sol"); w, h = (320, 320) if sol else (320, 131)
-        o = grain(im, w, h, 16 if sol else 24, bas=.45, haut=.55, sat=1.05); Image.fromarray(o[..., :3] if sol else o).save(OUT + "decor/" + n)
-
-
 if __name__ == "__main__":
-    for f in sys.argv[1:] or ("pixelfx", "dessins", "neutres", "cercles", "paysages"): globals()[f]()
+    for f in sys.argv[1:] or ("pixelfx", "dessins", "neutres", "cercles"): globals()[f]()

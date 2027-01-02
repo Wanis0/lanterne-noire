@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://db85jqg2nf8oi"
+path="res://.godot/imported/corps_jade_idle.png-a5afe5cc5bc99a1569593a8f8cdd8a41.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_jade_idle.png"
+dest_files=["res://.godot/imported/corps_jade_idle.png-a5afe5cc5bc99a1569593a8f8cdd8a41.image"]
+
+[params]
+

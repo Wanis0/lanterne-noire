@@ -3,6 +3,7 @@ extends Node
 ## godot --path . --resolution 1170x2532 res://tests/capture.tscn -- dossier étape secondes... [boss] [héros] [panneau]
 ## [rang] : un monstre derrière le héros et un devant ; [ruban] [gardien] [nouveau] [cadeau] [niveau] [bulle] [absence] : montre cette annonce dès le départ
 ## [a_chat] : ce compagnon ; [amis] : l'attaque de chaque compagnon, photographiée comme un pouvoir
+## [f4] : l'arme à sa quatrième forme
 ## [betes] : les cinq monstres du paysage ; [g_ours] : l'attaque de ce gardien, une seconde après le départ
 ## [pouvoirs] ou [propres] : chaque pouvoir lancé au milieu d'une foule, photographié aux secondes données après le lancer
 
@@ -33,6 +34,8 @@ func _ready() -> void:
 		Game.runes = {"echo": {"l": 4, "n": 3}, "sang": {"l": 3, "n": 9}, "orage": {"l": 2, "n": 1}, "geant": {"l": 1, "n": 0}, "meteore": {"l": 5, "n": 2}, "miroir": {"l": 1, "n": 1}}
 		Game.socket = ["echo", "sang", "orage", "geant", "meteore", "miroir"]
 		Game.expe = [{"d": "ruines", "s": "renard", "t": Game.now() + 4100.0}, {"d": "source", "s": "jade", "t": Game.now() - 5.0}]
+		Game.fer = 84
+		Game.lames = {"jian": 19}
 		Game.colosse = {"week": Game.week(), "bars": 7, "record": 12}
 		Game.defis.muet = 2
 	Game.farming = false
@@ -46,6 +49,10 @@ func _ready() -> void:
 		if a.has(w):
 			Game.weapon = w
 			name_ = w
+	for f in range(2, 6):
+		if a.has("f%d" % f):
+			Game.lames[Game.weapon] = Data.FORMES[f - 1].l
+			name_ += "_f%d" % f
 	for id: String in Data.SKINS:
 		if a.has("t_" + id):                 # t_renard : porte cette tenue
 			Game.skins[id] = 1

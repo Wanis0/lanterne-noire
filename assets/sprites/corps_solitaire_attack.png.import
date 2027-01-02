@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://b5c2e5faq5hbw"
+path="res://.godot/imported/corps_solitaire_attack.png-785d7f4fa827d5829be437005933bd81.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_solitaire_attack.png"
+dest_files=["res://.godot/imported/corps_solitaire_attack.png-785d7f4fa827d5829be437005933bd81.image"]
+
+[params]
+

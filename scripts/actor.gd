@@ -68,7 +68,8 @@ func setup(k: String, o: Vector2, defs: Dictionary, sh: float) -> void:
 func skin(k: String, defs: Dictionary) -> void:
 	kind = k
 	for a: String in defs:
-		anims[a] = {"tex": load("res://assets/sprites/%s_%s.png" % [k, a]), "n": defs[a]}
+		var p := k.split("/")                 # hero/arme/forme/personnage : assemblé à la demande
+		anims[a] = {"tex": Allure.planche(p[1], int(p[2]), p[3], a) if p.size() == 4 else load("res://assets/sprites/%s_%s.png" % [k, a]), "n": defs[a]}
 	if anim != "":
 		sprite.texture = anims[anim].tex
 

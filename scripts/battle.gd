@@ -59,6 +59,7 @@ var pet := Sprite2D.new()            ## la petite lanterne qui accompagne le hé
 var compagnon := Ami.new(self)       ## celui qu'on a choisi, s'il y en a un
 var pouvoirs := Pouvoirs.new(self)
 var betes := Betes.new(self)
+var paysage := Paysage.new(self)
 var sign_cd := 9.0                   ## recharge du pouvoir propre
 var busy := 0.0                      ## le héros est tout à son pouvoir
 var pause := 0.0                     ## répit entre deux étages de la tour
@@ -79,7 +80,6 @@ func _ready() -> void:
 		tex[f] = load("res://assets/fx/%s.png" % f)
 	for f: String in Planches.T:
 		tex[f] = load("res://assets/fx/%s.png" % f)
-	_load_ground()
 	Game.travelled.connect(_travel)
 	glow_mat.shader = load("res://shaders/lueur.gdshader")
 	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -116,11 +116,11 @@ func _ready() -> void:
 	hero.unit = Game.hp_l()
 	for id: String in Data.SPELLS:
 		cooldowns[id] = 1.2 + 0.7 * cooldowns.size()
-	_make_leaves()
+	_load_ground()
 
 
 ## Planches du héros selon son arme et sa tenue.
-func _look() -> String: return "hero_" + Game.weapon + ("" if Game.skin == "voyage" else "_" + Game.skin)
+func _look() -> String: return "hero/%s/%d/%s" % [Game.weapon, Game.forme(Game.weapon), Game.skin]
 
 
 func _load_ground() -> void:
@@ -132,6 +132,7 @@ func _load_ground() -> void:
 	for c: Dictionary in Data.CHAPTERS:
 		if c.ground == g:
 			land = c
+	paysage.change(g)
 
 
 func _travel() -> void:
@@ -144,32 +145,6 @@ func _travel() -> void:
 	Game.guard = false
 	_load_ground()
 	_wash(Color("202030"), 0.8)
-
-
-func _make_leaves() -> void:
-	var p := CPUParticles2D.new()
-	p.name = "Lucioles"
-	p.amount = 20
-	p.lifetime = 6.0
-	p.preprocess = 6.0
-	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	p.emission_rect_extents = Vector2(300, 480)
-	p.gravity = Vector2(0, -3)
-	p.initial_velocity_min = 4.0
-	p.initial_velocity_max = 14.0
-	p.spread = 180.0
-	p.scale_amount_min = 2.0
-	p.scale_amount_max = 2.0
-	p.color = Color(1.0, 0.85, 0.55, 0.7)
-	var g := Gradient.new()
-	g.set_color(0, Color(1, 1, 1, 0))
-	g.set_color(1, Color(1, 1, 1, 0))
-	g.add_point(0.3, Color(1, 1, 1, 1))
-	g.add_point(0.6, Color(1, 1, 1, 0.3))
-	g.add_point(0.8, Color(1, 1, 1, 1))
-	p.color_ramp = g
-	p.local_coords = false
-	world.add_child(p)
 
 
 # ---------------------------------------------------------------- boucle
@@ -613,6 +588,8 @@ func _strike(target: Actor) -> void:
 	var side := hero.facing * (-1.0 if spin and combo == 1 else 1.0)
 	var c := _sheet("tour" if spin and Game.weapon == "jian" else w.get("fx", "coup_" + Game.weapon), hero.position + (Vector2.ZERO if spin else Vector2(0, dir.y * 14.0)), 30.0)
 	c.flip_h = side < 0.0
+	var f := Game.forme(Game.weapon)
+	c.modulate = Color.WHITE.lerp(Data.FORMES[f - 1].color, 0.75)      # le coup prend la couleur de l'arme
 	if w.has("ligne"):                       # la lance pointe vers sa cible
 		c.flip_h = dir.x < 0.0
 		c.pivot.y = 19.0                      # tourne autour de la main, pas des pieds
@@ -640,6 +617,12 @@ func _strike(target: Actor) -> void:
 			_area(hero.position + dir * 30.0, 84.0, w.choc, Color("7af0f0"), 40.0)
 		if w.has("onde"):
 			_moon(dir, w.onde, 0.34, "arc_b", Color("c8d4ff"), false)
+		if f >= 4:
+			var p := (target.position if target and not target.dead else hero.position + dir * 50.0)
+			_sheet("burst_feu", p + Vector2(0, 24), 26.0)
+			_area(p, 70.0, 0.7 * w.power, Color("ff9a3a"), 30.0)
+		if f >= 5:
+			_moon(dir, 0.9 * w.power, 0.34, "arc_b", Color("ffe07a"), false)
 		if Game.rune("fracas") > 0.0:
 			_sheet("seisme", hero.position, 26.0, 0.5)
 			_area(hero.position, 96.0, Game.rune("fracas"), Color("e0b080"), 50.0)
@@ -1040,6 +1023,7 @@ func _kill(e: Actor, reward: bool) -> void:
 			_load_ground()
 			trial_ended.emit(true, r)
 			return
+		loot.emit("fer", Game.gift("fer", Data.FER.boss))
 		Game.next_stage()
 		_load_ground()
 		boss_ended.emit(true)
@@ -1061,6 +1045,7 @@ func _elite_falls(e: Actor) -> void:
 	Game.count("elite")
 	Game.jade += Data.ELITE_JADE
 	loot.emit("jade", "Élite : jade +%d" % Data.ELITE_JADE)
+	loot.emit("fer", Game.gift("fer", Data.FER.elite))
 	if Game.rune_open(0) and (randf() < Data.ELITE_RUNE or Game.runes.is_empty()):
 		loot.emit("rune", Game.gift("rune", 1.0))
 		_pop("circle_p", e.position + Vector2(0, -30), Color("c86aff"), 0.3, 1.8, 0.7, 4.0)
@@ -1271,7 +1256,7 @@ func _update_camera(dt: float) -> void:
 	halo.modulate = Color(1.0, 0.62, 0.22, (0.3 + 0.04 * sin(clock * 9.0) + 0.03 * sin(clock * 23.0)) * land.nuit)
 	halo.scale = Vector2.ONE * 1.5 * PX
 	halo.visible = respawn <= 0.0
-	(world.get_node("Lucioles") as Node2D).position = cam
+	paysage.suit()
 	night.position = -world.position
 	night.size = full
 	night_mat.set_shader_parameter("extent", night.size)
@@ -1286,14 +1271,15 @@ func _update_camera(dt: float) -> void:
 func _draw_ground() -> void:
 	under.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	var r := Rect2(-world.position - Vector2(8, 8), full + Vector2(16, 16))
-	under.draw_texture_rect_region(tex.ground, r, Rect2(r.position / PX, r.size / PX))
+	under.draw_texture_rect_region(tex.ground, r, r)
+	paysage.dessine(r)
 	# horizon : une bande qui se répète, prolongée vers le haut par sa première ligne
-	var hh: float = tex.horizon.get_height() * PX
-	var y0 := NORTH + 8.0 - hh
+	var hh: float = tex.horizon.get_height()
+	var y0 := NORTH + 14.0 - hh
 	if r.position.y < y0 + hh:
-		under.draw_texture_rect_region(tex.horizon, Rect2(r.position.x, y0, r.size.x, hh), Rect2(r.position.x / PX, 0, r.size.x / PX, hh / PX))
+		under.draw_texture_rect_region(tex.horizon, Rect2(r.position.x, y0, r.size.x, hh), Rect2(r.position.x, 0, r.size.x, hh))
 		if r.position.y < y0:
-			under.draw_texture_rect_region(tex.horizon, Rect2(r.position.x, r.position.y - 1.0, r.size.x, y0 - r.position.y + 1.0), Rect2(r.position.x / PX, 0, r.size.x / PX, 1))
+			under.draw_texture_rect_region(tex.horizon, Rect2(r.position.x, r.position.y - 1.0, r.size.x, y0 - r.position.y + 1.0), Rect2(r.position.x, 0, r.size.x, 1))
 
 
 func _wash(c: Color, a: float) -> void:

@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://gdb1rull6kvh"
+path="res://.godot/imported/corps_duelliste_run.png-b42edae8bebf5416906d4ac551ef144d.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_duelliste_run.png"
+dest_files=["res://.godot/imported/corps_duelliste_run.png-b42edae8bebf5416906d4ac551ef144d.image"]
+
+[params]
+

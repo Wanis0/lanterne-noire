@@ -1,7 +1,9 @@
-"""Héros en pixels fins : anime chaque personnage (repos, course, coup, technique) avec chaque arme.
+"""Héros en pixels fins : anime chaque personnage (repos, course, coup, technique), et chaque arme à part, dans chacune de ses formes.
+Le jeu les assemble (scripts/allure.gd) : corps_<nom>_<geste>.png a deux rangées, le corps puis ce qui repasse devant l'arme ;
+lame_<arme><forme>_<geste>.png aussi, l'arme puis son contour. Places des mains et des poignées : scripts/poses.gd, écrit ici.
 Un pixel du dessin vaut une unité de jeu. Un personnage = un dessin complet de 128 pixels, art/generes/perso_<nom>.png,
 découpé puis bougé, jamais redessiné, sauf la main avant qui devient un poing. Une autre pose que celle du voyageur se règle dans R.
-Usage : python3 tools/heros.py [nom...]          python3 tools/heros.py --image nom IMAGE_1024.png (convertit un dessin)"""
+Usage : python3 tools/heros.py          python3 tools/heros.py --image nom IMAGE_1024.png (convertit un dessin)"""
 import glob, math, os, sys
 from multiprocessing import Pool
 import numpy as np
@@ -74,16 +76,16 @@ def calques(nom):
     return c.coupe(corps, ~(zb & (xx >= 79))), c.coupe(q, haut), bras, q
 
 
-def anime(nom, genre):
+def anime(nom):
     r = R.get(nom); px, py = r["pied"] if r else (63, 112); ox, oy = OX - px, SOL - py
     def cadre(p): o = np.zeros((CH, CW, 4), np.uint8); o[oy:oy + 128, ox:ox + 128] = p[:CH - oy]; return o
     X, Y = (lambda u: u + OX - 63), (lambda w: w + SOL - 112)              # repères du voyageur, pieds confondus
     if r: buste, bras, doigts = regle(nom); tete = np.zeros_like(buste); entier = c.lit(f"{c.GEN}perso_{nom}.png"); ep, mn0 = ((a[0] + ox, a[1] + oy) for a in (r["ep"], r["main"])); cou = r["cou"] + oy
     else: buste, tete, bras, entier = calques(nom); doigts = None; ep, mn0, cou = (X(74), Y(66)), (X(101), Y(71)), 0
-    buste, tete, bras = map(cadre, (buste, tete, bras)); r = r or {}; ondes = r.get("onde", [] if r else [(54, -99, 999, 1.1)]); serre = r.get("serre", 1.); gb = c.agrandi(c.agrandi(bras)); y, x = np.mgrid[0:CH, 0:CW]; src = c.tenue(genre)
+    buste, tete, bras = map(cadre, (buste, tete, bras)); r = r or {}; ondes = r.get("onde", [] if r else [(54, -99, 999, 1.1)]); serre = r.get("serre", 1.); gb = c.agrandi(c.agrandi(bras)); y, x = np.mgrid[0:CH, 0:CW]
     ecart = math.degrees(math.atan2(5, 27) - math.atan2(mn0[1] - ep[1], mn0[0] - ep[0]))   # l'épaule de chaque dessin a son angle de repos
-    def pose(p=0., br=0., lame=-50., k=1., bob=0., pen=0., dx=0., leve=(0, 0), bas=0., repos=False):
-        """k : écart des jambes ; pen : buste penché ; dx : tout le haut avance ; bas : flexion."""
+    def pose(p=0., br=0., k=1., bob=0., pen=0., dx=0., leve=(0, 0), bas=0., repos=False):
+        """Corps, ce qui repasse devant l'arme, centre de la main. k : écart des jambes ; pen : buste penché ; dx : tout le haut avance ; bas : flexion."""
         k = 1 - (1 - k) * serre; br = br if repos else br + ecart; kk = 1 - (1 - k) * ramp(y, Y(78), Y(104)); up = np.where(x < OX, leve[0], leve[1]) * serre * .6 * E * ramp(y, Y(88), Y(100)); bd = np.rint((bob + bas) * .5 * E * (1 - ramp(y, Y(84), Y(108))))
         av = lambda w: pen * .5 * E * ramp(Y(100) - np.maximum(w, cou), 0, 66) + dx * .5 * E * ramp(Y(106) - np.maximum(w, cou), 0, 21); on = 0. * x
         for x0, y0, y1, n in ondes: x0 += ox; on = on + np.rint(n * E * ramp(x0 - x, 0, 30) * (np.sin(p + (x0 - x) * .11) - np.sin((x0 - x) * .11)) * ramp(y - y0 - oy, 0, 8) * ramp(y1 + oy - y, 0, 8)) * (1 if r else y < Y(92))
@@ -91,27 +93,75 @@ def anime(nom, genre):
         o = bouge(buste, OX + (x - np.rint(av(y)) - OX) / kk, y - bd + up - on); bb = round((bob + bas) * .5 * E); t = (round(float(av(ep[1]))), bb); av0 = round(float(av(Y(50))))
         h = np.roll(tete, (bb, av0), (0, 1)); b = np.roll(c.tourne(bras, br, ep, gb), (t[1], t[0]), (0, 1)); q = math.radians(br); ux, uy = mn0[0] - ep[0], mn0[1] - ep[1]
         m = (ep[0] + t[0] + ux * math.cos(q) - uy * math.sin(q) + .5, ep[1] + t[1] + ux * math.sin(q) + uy * math.cos(q) + .5)
-        return c.arme(c.pile(h, o, b), m, lame, genre, src, doigts=doigts) if not r or r.get("devant") else c.pile(c.arme(b, m, lame, genre, src, doigts=doigts), o)
-    P, T = pose, c.T; g0 = -38 if genre in ("baton", "guandao", "lance") else -52
-    out = {"idle": [P(p, repos=True, br=2 * math.sin(p), lame=g0 + 2 * math.sin(p), bob=.7 * (1 - math.cos(p))) for p in c.PH],
-           "run": [P(p, br=22, lame=10 if genre in ("baton", "guandao", "lance") else 18, k=(1.1, .72, .36, .7)[i % 4], bob=(1, 0, -2, -1)[i % 4], pen=6, leve=((0, 0), (2, 0), (3, 0), (0, 2), (0, 0), (0, 2), (0, 3), (2, 0))[i]) for i, p in enumerate(c.PH)],
-           "attack": [P(.5, br=-105, lame=-150, pen=-3, dx=-2, k=.85), P(1.4, br=-70, lame=-70, pen=2, dx=3), P(2.4, br=-4, lame=4, pen=7, dx=6, k=1.15, bas=2), P(3.2, br=16, lame=30, pen=7, dx=6, k=1.15, bas=3), P(4.2, br=34, lame=50, pen=4, dx=4, k=1.1, bas=2), P(5.2, br=10, lame=-20, pen=1, dx=1)],
-           "cast": [P(T * i / 6, br=-60 - 6 * min(i, 3), lame=-88, bob=-min(i, 2), pen=-2, k=.8) for i in range(6)]}
-    s = genre + ("" if nom == "voyage" else "_" + nom)
-    for n, L in out.items(): Image.fromarray(np.concatenate(L, 1)).save(f"{c.SPR}hero_{s}_{n}.png")
-    p = Image.new("RGBA", (42, 42), (*FOND.get(nom, (60, 60, 90)), 255)); p.alpha_composite(Image.fromarray(entier).crop((*(v - 21 for v in r.get("face", (71, 43))), *(v + 21 for v in r.get("face", (71, 43)))))); p.save(os.path.join(c.ICI, "assets", "ui", f"portrait_{s}.png"))
+        avant = not r or r.get("devant"); q = c.pile(h, o, b) if avant else b; k3 = q[..., :3].astype(int); main = [math.floor(v) for v in m]   # l'arme se pose au pixel près
+        peau = (k3[..., 0] > 190) & (k3[..., 1] > 110) if doigts is None else np.any([(k3 == d).all(-1) for d in doigts], 0)
+        poing = c.coupe(q, (q[..., 3] > 0) & peau & (np.hypot(x - main[0], y - main[1]) < 2.6)); return (q, poing, main) if avant else (c.pile(b, o), c.pile(poing, o), main)
+    places = {}
+    for n, L in gestes(lambda p=0., lame=0., **k: pose(p, **k)).items():
+        Image.fromarray(np.concatenate([np.concatenate([f[i] for f in L], 1) for i in (0, 1)], 0)).save(f"{c.SPR}corps_{nom}_{n}.png"); importe(f"{c.SPR}corps_{nom}_{n}.png"); places[n] = [f[2] for f in L]
+    p = Image.new("RGBA", (42, 42), (*FOND.get(nom, (60, 60, 90)), 255)); p.alpha_composite(Image.fromarray(entier).crop((*(v - 21 for v in r.get("face", (71, 43))), *(v + 21 for v in r.get("face", (71, 43)))))); p.save(os.path.join(c.ICI, "assets", "ui", f"portrait_{nom}.png"))
+    return nom, places
 
 
-def icone(genre):
-    """Le bout de l'arme en gros plan, pour l'écran des armes."""
-    g = c.arme(np.zeros((400, 400, 4), np.uint8), (200.5, 200.5), -45 if genre != "eventail" else -90, genre, c.tenue(genre)); y, x = np.nonzero(g[..., 3]); w = np.ptp(x) + 1; h = np.ptp(y) + 1
+LONGUES = ("baton", "guandao", "lance")
+
+
+def gestes(P, genre="jian"):
+    """Chaque geste, image par image : br, l'angle du bras ; lame, celui de l'arme."""
+    T = c.T; g0 = -38 if genre in LONGUES else -52
+    return {"idle": [P(p, repos=True, br=2 * math.sin(p), lame=g0 + 2 * math.sin(p), bob=.7 * (1 - math.cos(p))) for p in c.PH],
+            "run": [P(p, br=22, lame=10 if genre in LONGUES else 18, k=(1.1, .72, .36, .7)[i % 4], bob=(1, 0, -2, -1)[i % 4], pen=6, leve=((0, 0), (2, 0), (3, 0), (0, 2), (0, 0), (0, 2), (0, 3), (2, 0))[i]) for i, p in enumerate(c.PH)],
+            "attack": [P(.5, br=-105, lame=-150, pen=-3, dx=-2, k=.85), P(1.4, br=-70, lame=-70, pen=2, dx=3), P(2.4, br=-4, lame=4, pen=7, dx=6, k=1.15, bas=2), P(3.2, br=16, lame=30, pen=7, dx=6, k=1.15, bas=3), P(4.2, br=34, lame=50, pen=4, dx=4, k=1.1, bas=2), P(5.2, br=10, lame=-20, pen=1, dx=1)],
+            "cast": [P(T * i / 6, br=-60 - 6 * min(i, 3), lame=-88, bob=-min(i, 2), pen=-2, k=.8) for i in range(6)]}
+
+
+def importe(f):
+    """Ces planches ne vont pas à la carte graphique telles quelles : Godot les garde comme images, prêtes à être assemblées."""
+    n = f + ".import"
+    if not os.path.exists(n) or 'importer="image"' not in open(n).read(): open(n, "w").write('[remap]\n\nimporter="image"\ntype="Image"\n')
+
+
+# Formes d'une arme améliorée. AURA : contour lumineux des deux dernières
+FORMES = 5
+AURA = {4: (255, 138, 46, 200), 5: (255, 226, 120, 230)}
+
+
+def forme(genre, n):
+    """Dessin de l'arme à cette forme : 1, 3 et 5 sont dessinées ; 2 est la première dorée, 4 la troisième embrasée."""
+    f = f"{c.GEN}tenue_{genre}{n if n in (3, 5) else 3 if n == 4 else ''}.png"
+    a = c.tenue(genre, f) if os.path.exists(f) else c.tenue(genre)
+    if n in (2, 4, 5):
+        m = a[..., 3] > 0; k = a[..., :3].astype(float) / 255; l = k @ (.35, .5, .15); s = k.max(2) - k.min(2)
+        ton = np.array([(.16, .09, .05), (.62, .36, .10), (.98, .78, .30), (1., .97, .78)] if n != 4 else [(.14, .03, .06), (.66, .10, .08), (1., .42, .10), (1., .84, .42)]); g = np.stack([np.interp(l, (0, .33, .68, 1), ton[:, i]) for i in range(3)], -1)
+        q = ((s < .22) * (.6 if n == 2 else .5))[..., None] if n != 4 else (.82 * (l > .12))[..., None]; a[m, :3] = (np.clip(k * (1 - q) + g * q, 0, 1) * 255)[m]
+    return a
+
+
+def lame(genre, n):
+    """Une arme seule dans tous ses gestes, rognée ; rend la poignée dans chaque planche."""
+    src = forme(genre, n); M = 130; res = {}
+    for g, L in gestes(lambda p=0., lame=0., **k: lame, genre).items():
+        im = [c.arme(np.zeros((2 * M, 2 * M, 4), np.uint8), (M + .5, M + .5), a, genre, src) for a in L]; bords = []
+        for a in im: m = a[..., 3] > 0; b = nd.binary_dilation(m) & ~m; o = np.zeros_like(a); o[b] = AURA.get(n, (*c.ENCRE, 255)); bords.append(o)
+        v = np.any([b[..., 3] > 0 for b in bords], 0); ys, xs = np.nonzero(v); y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1; f = f"{c.SPR}lame_{genre}{n}_{g}.png"
+        Image.fromarray(np.concatenate([np.concatenate([a[y0:y1, x0:x1] for a in l], 1) for l in (im, bords)], 0)).save(f); importe(f); res[g] = (int(M - x0), int(M - y0))
+    return f"{genre}{n}", res
+
+
+def icone(genre, n=1):
+    """Le bout de l'arme, ou sa garde, en gros plan, pour l'écran des armes."""
+    g = c.arme(np.zeros((400, 400, 4), np.uint8), (200.5, 200.5), -45 if genre != "eventail" else -90, genre, forme(genre, n)); y, x = np.nonzero(g[..., 3]); w = np.ptp(x) + 1; h = np.ptp(y) + 1
     x0, y0 = (x.min() - (42 - w) // 2 if w <= 42 else x.max() - 39), (y.min() - (42 - h) // 2 if h <= 42 else y.min() - 2)
-    p = Image.new("RGBA", (42, 42), (52, 44, 74, 255)); p.alpha_composite(Image.fromarray(g[y0:y0 + 42, x0:x0 + 42])); p.save(os.path.join(c.ICI, "assets", "ui", f"arme_{genre}.png"))
+    if genre in ("jian", "sabre"): x0, y0 = 194, 163          # une épée se reconnaît à sa garde
+    p = Image.new("RGBA", (42, 42), ((52, 44, 74, 255), (70, 58, 50, 255), (34, 58, 92, 255), (92, 38, 34, 255), (104, 78, 30, 255))[n - 1]); p.alpha_composite(Image.fromarray(g[y0:y0 + 42, x0:x0 + 42])); p.save(os.path.join(c.ICI, "assets", "ui", f"arme_{genre}{n}.png"))
 
 
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["--image"]: convertit(*a[1:3]); a = a[1:2]
-    noms = a or sorted(os.path.basename(f)[6:-4] for f in glob.glob(c.GEN + "perso_*.png"))
-    for w in c.ARMES: icone(w)
-    with Pool() as p: p.starmap(anime, [(n, w) for n in noms for w in c.ARMES])
+    noms = sorted(os.path.basename(f)[6:-4] for f in glob.glob(c.GEN + "perso_*.png")); armes = [(w, n) for w in c.ARMES for n in range(1, FORMES + 1)]
+    with Pool() as p: p.starmap(icone, armes); mains = dict(p.map(anime, noms)); poignees = dict(p.starmap(lame, armes))
+    v = lambda l: "[" + ", ".join(f"Vector2i({x}, {y})" for x, y in l) + "]"
+    open(os.path.join(c.ICI, "scripts", "poses.gd"), "w").write("class_name Poses\n## Écrit par tools/heros.py. MAINS : centre de la main, image par image ; POIGNEES : poignée dans la planche de l'arme.\n\nconst MAINS := {\n"
+        + "".join(f'\t"{k}": {{' + ", ".join(f'"{g}": {v(l)}' for g, l in d.items()) + "},\n" for k, d in sorted(mains.items())) + "}\n\nconst POIGNEES := {\n"
+        + "".join(f'\t"{k}": {{' + ", ".join(f'"{g}": Vector2i({x}, {y})' for g, (x, y) in d.items()) + "},\n" for k, d in sorted(poignees.items())) + "}\n")

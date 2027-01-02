@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bt2mbyrjq4iok"
+path="res://.godot/imported/lame_lance2_idle.png-571e39b74c84d2c43065ceb752f705d9.image"
+
+[deps]
+
+source_file="res://assets/sprites/lame_lance2_idle.png"
+dest_files=["res://.godot/imported/lame_lance2_idle.png-571e39b74c84d2c43065ceb752f705d9.image"]
+
+[params]
+

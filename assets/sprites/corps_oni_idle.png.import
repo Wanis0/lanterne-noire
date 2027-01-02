@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://mje6fsj32h5t"
+path="res://.godot/imported/corps_oni_idle.png-330a573b47b26c55dcf3aa935cbbbcff.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_oni_idle.png"
+dest_files=["res://.godot/imported/corps_oni_idle.png-330a573b47b26c55dcf3aa935cbbbcff.image"]
+
+[params]
+

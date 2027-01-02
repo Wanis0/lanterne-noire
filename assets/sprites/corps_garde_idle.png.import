@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://c3m5o23yv0hrf"
+path="res://.godot/imported/corps_garde_idle.png-b98a0c9e5f562666838dbbf30c6190c8.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_garde_idle.png"
+dest_files=["res://.godot/imported/corps_garde_idle.png-b98a0c9e5f562666838dbbf30c6190c8.image"]
+
+[params]
+

@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cqhkx6njg2gea"
+path="res://.godot/imported/corps_archere_run.png-c8ec0ffd70e2dd21f51f7ff0692216f4.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_archere_run.png"
+dest_files=["res://.godot/imported/corps_archere_run.png-c8ec0ffd70e2dd21f51f7ff0692216f4.image"]
+
+[params]
+

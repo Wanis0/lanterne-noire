@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://c6js0aq2lca62"
+path="res://.godot/imported/corps_samourai_idle.png-eec9fd215752dc5b8c8129b35df6133f.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_samourai_idle.png"
+dest_files=["res://.godot/imported/corps_samourai_idle.png-eec9fd215752dc5b8c8129b35df6133f.image"]
+
+[params]
+

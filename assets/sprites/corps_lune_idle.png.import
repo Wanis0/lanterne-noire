@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://dsrghl1crhuj2"
+path="res://.godot/imported/corps_lune_idle.png-f59291bf62c9c77511ce2fef4f94c93f.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_lune_idle.png"
+dest_files=["res://.godot/imported/corps_lune_idle.png-f59291bf62c9c77511ce2fef4f94c93f.image"]
+
+[params]
+

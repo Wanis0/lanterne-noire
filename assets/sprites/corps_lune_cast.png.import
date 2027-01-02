@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cm2k6bcij6pyn"
+path="res://.godot/imported/corps_lune_cast.png-5bcb1c13831fc68418a44c80898df1b6.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_lune_cast.png"
+dest_files=["res://.godot/imported/corps_lune_cast.png-5bcb1c13831fc68418a44c80898df1b6.image"]
+
+[params]
+

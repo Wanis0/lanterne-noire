@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bey6dlusrcy4l"
+path="res://.godot/imported/corps_renard_run.png-e5d0c8181791d2ea9025ce890f668373.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_renard_run.png"
+dest_files=["res://.godot/imported/corps_renard_run.png-e5d0c8181791d2ea9025ce890f668373.image"]
+
+[params]
+

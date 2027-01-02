@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://b4tiy4xhwwah7"
+path="res://.godot/imported/corps_moine_idle.png-a649a8f4f2ed6173d5755c26d1530655.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_moine_idle.png"
+dest_files=["res://.godot/imported/corps_moine_idle.png-a649a8f4f2ed6173d5755c26d1530655.image"]
+
+[params]
+

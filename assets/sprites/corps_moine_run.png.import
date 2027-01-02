@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://dub5d0vtb1es0"
+path="res://.godot/imported/corps_moine_run.png-2e124d7dd3646423611777de94d3bfc6.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_moine_run.png"
+dest_files=["res://.godot/imported/corps_moine_run.png-2e124d7dd3646423611777de94d3bfc6.image"]
+
+[params]
+

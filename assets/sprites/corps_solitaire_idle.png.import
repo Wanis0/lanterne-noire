@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://dvfs04bbqougv"
+path="res://.godot/imported/corps_solitaire_idle.png-e3ba114d1d33a4424e55b461fc90bca0.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_solitaire_idle.png"
+dest_files=["res://.godot/imported/corps_solitaire_idle.png-e3ba114d1d33a4424e55b461fc90bca0.image"]
+
+[params]
+

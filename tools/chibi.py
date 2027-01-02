@@ -281,8 +281,8 @@ def arme(img, main, ang, genre, src, k=6, doigts=None):
     return pile(img, o)
 
 
-def tenue(genre):
-    a = lit(f"{GEN}tenue_{genre}.png"); y, x = np.mgrid[0:128, 0:128]
+def tenue(genre, f=None):
+    a = lit(f or f"{GEN}tenue_{genre}.png"); y, x = np.mgrid[0:128, 0:128]
     if genre == "guandao": a[(y > 63) & (x < 19) | (y > 66) & (x > 108)] = 0     # sans les pompons
     if genre == "jian": a[(y > 113)] = 0
     if genre == "lance": a[(y > 92) & (x > 30)] = 0

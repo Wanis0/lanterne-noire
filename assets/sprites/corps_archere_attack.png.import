@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cw47id4kexvao"
+path="res://.godot/imported/corps_archere_attack.png-20a91f4608cf1cdb53706f04ab1b62c9.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_archere_attack.png"
+dest_files=["res://.godot/imported/corps_archere_attack.png-20a91f4608cf1cdb53706f04ab1b62c9.image"]
+
+[params]
+

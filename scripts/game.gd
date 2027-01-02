@@ -24,6 +24,8 @@ var kills := 0
 var farming := false                 ## vrai : on répète l'étape sans appeler le boss
 var levels := {"atk": 0, "hp": 0, "spd": 0, "crit": 0, "rec": 0}
 var weapon := "jian"
+var lames := {}                      ## niveau de chaque arme améliorée
+var fer := 0                         ## fer stellaire
 var level := 1
 var xp := 0.0
 var rank := 0
@@ -66,7 +68,7 @@ var today_done := {"kill": false, "boss": false, "cast": false, "sign": false, "
 var feats := {}                      ## succès : palier déjà reçu
 var quest := 0
 var quest_kills := 0
-var stats := {"kill": 0, "boss": 0, "draw_gear": 0, "draw_skill": 0, "trial": 0, "cast": 0, "sign": 0, "buy": 0, "draw": 0, "elite": 0, "coffre": 0, "expe": 0}
+var stats := {"kill": 0, "hone": 0, "boss": 0, "draw_gear": 0, "draw_skill": 0, "trial": 0, "cast": 0, "sign": 0, "buy": 0, "draw": 0, "elite": 0, "coffre": 0, "expe": 0}
 var blessings := {}                  ## id : fin de l'effet (heure Unix)
 var day := ""
 var day_index := 0
@@ -127,7 +129,7 @@ func fight_stage() -> int:
 
 
 func power_l() -> float: return rank * Big.of(Data.RANK_POWER) + Big.of(1.0 + 0.02 * (level - 1))
-func attack_l() -> float: return 1.0 + _trained_l("atk") + power_l() + perk_l("atk") + defi_l("atk") + Big.of((1.0 + gear_bonus("arme")) * (1.0 + boost("atk")) * (1.5 if blessed("b_atk") else 1.0))
+func attack_l() -> float: return 1.0 + _trained_l("atk") + power_l() + perk_l("atk") + defi_l("atk") + Big.of((1.0 + gear_bonus("arme")) * (1.0 + lame_bonus()) * (1.0 + boost("atk")) * (1.5 if blessed("b_atk") else 1.0))
 func hp_l() -> float: return (1.0 if defi == "verre" else 2.0) + defi_l("hp") + _trained_l("hp") + power_l() + perk_l("hp") + Big.of((1.0 + gear_bonus("habit")) * (1.0 + boost("hp")))
 func attack_speed() -> float: return 1.5 * (1.0 + 0.04 * levels.spd) * Data.WEAPONS[weapon].speed * (1.0 + boost("spd"))
 func crit_chance() -> float: return minf(1.0, 0.10 + 0.004 * levels.crit + boost("crit"))
@@ -382,6 +384,9 @@ func gift(kind: String, n: float) -> String:
 		"braise":
 			braises += maxi(1, roundi(n))
 			t = "Braises +%d" % maxi(1, roundi(n))
+		"fer":
+			fer += maxi(1, roundi(n))
+			t = "Fer stellaire +%d" % maxi(1, roundi(n))
 		"rune":
 			var names := []
 			for i in maxi(1, roundi(n)):
@@ -401,10 +406,10 @@ func gift(kind: String, n: float) -> String:
 
 ## Contenu d'un coffre : [icône, texte]. double : touché à temps.
 func open_chest(double: bool) -> Array:
-	var kinds := ["or", "or", "jade", "objet"] + (["rune"] if rune_open(0) else [])
+	var kinds := ["or", "jade", "fer", "objet"] + (["rune"] if rune_open(0) else [])
 	var k: String = kinds.pick_random()
 	count("coffre")
-	return [k, gift(k, {"or": 40.0, "jade": 6.0, "objet": 2.0, "rune": 1.0}[k] * (2.0 if double else 1.0))]
+	return [k, gift(k, {"or": 40.0, "jade": 6.0, "objet": 2.0, "rune": 1.0, "fer": Data.FER.coffre}[k] * (2.0 if double else 1.0))]
 
 
 # --- expéditions ---
@@ -552,6 +557,8 @@ func boost(k: String) -> float:
 		b += skin_value(id, k) * (1.0 if id == skin else 0.2)
 	for id: String in amis:
 		b += ami_value(id, k) * (1.0 if id == ami else 0.2)
+	for i in forme(weapon):
+		b += Data.FORMES[i].boost.get(k, 0.0)
 	for id: String in talents if defi != "oubli" else {}:
 		var n := talent_node(id)
 		if n.k == k:
@@ -712,6 +719,37 @@ func buy(id: String, n: int) -> bool:
 	count("buy", n)
 	changed.emit()
 	return true
+
+
+# --- forge : chaque arme a son niveau, et change de forme en chemin ---
+func lame_level(id: String) -> int: return int(lames.get(id, 1))
+func lame_cost(l: int) -> int: return roundi(5.0 * pow(1.09, l - 1))
+func can_hone(id: String) -> bool: return lame_level(id) < Data.LAME_MAX and fer >= lame_cost(lame_level(id))
+
+
+## De 1 à 5.
+func forme(id: String, l := 0) -> int:
+	l = l if l > 0 else lame_level(id)
+	return Data.FORMES.filter(func(f: Dictionary) -> bool: return l >= f.l).size()
+
+
+func lame_bonus() -> float:
+	var b := 0.0
+	for id: String in lames:
+		b += Data.LAME_ATK * (lame_level(id) - 1) * (1.0 if id == weapon else 0.2)
+	return b
+
+
+## Améliore l'arme d'un niveau. Vrai si elle change de forme.
+func hone(id: String) -> bool:
+	if not can_hone(id):
+		return false
+	var f := forme(id)
+	fer -= lame_cost(lame_level(id))
+	lames[id] = lame_level(id) + 1
+	count("hone")
+	changed.emit()
+	return forme(id) > f
 
 
 func equip(w: String) -> void:
@@ -1089,7 +1127,7 @@ func _slay(n: float) -> float:
 ## Les missions du jour ne comptent que ce que le joueur a fait lui-même.
 func vigil(gap: float) -> void:
 	gap = minf(gap, Data.AWAY_MAX)
-	var was := {"stage": best, "peak": peak, "level": level, "rank": rank, "jade": jade, "boss": int(stats.boss), "kill": int(stats.kill), "levels": levels.duplicate()}
+	var was := {"stage": best, "peak": peak, "level": level, "rank": rank, "jade": jade, "fer": fer, "boss": int(stats.boss), "kill": int(stats.kill), "levels": levels.duplicate()}
 	var mine := purse
 	var own := today.duplicate()
 	var found := Big.ZERO
@@ -1119,9 +1157,10 @@ func vigil(gap: float) -> void:
 	else:
 		found = _slay(Data.AWAY_GOLD * gap)
 	purse = Big.add(purse, mine)
+	fer += (int(stats.boss) - was.boss) * Data.FER.boss + (int(stats.kill) - was.kill) / 150
 	today = own
 	set_block_signals(false)
-	offline = {"time": gap, "gold": found, "stuck": stuck, "defi": won_defi, "stage": [was.stage, best], "level": [was.level, level], "rank": [was.rank, rank], "jade": jade - was.jade,
+	offline = {"time": gap, "gold": found, "stuck": stuck, "defi": won_defi, "stage": [was.stage, best], "level": [was.level, level], "rank": [was.rank, rank], "jade": jade - was.jade, "fer": fer - was.fer,
 		"boss": int(stats.boss) - was.boss, "kill": int(stats.kill) - was.kill, "atk": levels.atk - was.levels.atk, "hp": levels.hp - was.levels.hp,
 		"spells": Data.SPELLS.keys().filter(func(id: String) -> bool: return Data.SPELLS[id].stage > was.peak and Data.SPELLS[id].stage <= peak)}
 	won_defi = ""
@@ -1151,6 +1190,7 @@ func climb() -> Array:
 	trial_level.tour += 1
 	jade += r[0]
 	braises += r[1]
+	fer += Data.FER.etage if r[1] > 0 else 0
 	count("floor")
 	changed.emit()
 	return r
@@ -1181,7 +1221,7 @@ func apply_options() -> void:
 
 
 # --- sauvegarde : fichier temporaire puis renommage, pour survivre à une coupure ---
-const KEYS := ["pseudo", "played", "since", "purse", "best_hit", "skins", "skin", "amis", "ami", "jade", "stage", "best", "farming", "weapon", "levels", "level", "xp", "rank", "gear", "worn", "skills", "auto", "quest", "quest_kills", "stats", "blessings", "day", "day_index", "day_taken", "tries", "trial_level", "options", "teams", "team", "team_boss", "runes", "socket", "expe", "colosse", "defi", "defis", "peak", "peak_level", "peak_rank", "braises", "births", "perks", "talents", "today", "today_done", "feats"]
+const KEYS := ["pseudo", "played", "since", "purse", "best_hit", "skins", "skin", "amis", "ami", "jade", "stage", "best", "farming", "weapon", "lames", "fer", "levels", "level", "xp", "rank", "gear", "worn", "skills", "auto", "quest", "quest_kills", "stats", "blessings", "day", "day_index", "day_taken", "tries", "trial_level", "options", "teams", "team", "team_boss", "runes", "socket", "expe", "colosse", "defi", "defis", "peak", "peak_level", "peak_rank", "braises", "births", "perks", "talents", "today", "today_done", "feats"]
 
 
 func save_game() -> void:
@@ -1293,6 +1333,10 @@ func restore(d: Dictionary) -> void:
 				for id: String in v:
 					if Data.SKINS.has(id):
 						skins[id] = clampi(int(v[id]), 1, Data.SKIN_MAX)
+			elif k == "lames" and v is Dictionary:
+				for id: String in v:
+					if Data.WEAPONS.has(id):
+						lames[id] = clampi(int(v[id]), 1, Data.LAME_MAX)
 			elif k == "amis" and v is Dictionary:
 				for id: String in v:
 					if Data.COMPAGNONS.has(id) and v[id] is Dictionary:
@@ -1378,6 +1422,7 @@ func restore(d: Dictionary) -> void:
 	peak_level = maxi(peak_level, level)
 	peak_rank = maxi(peak_rank, rank)
 	braises = maxi(0, braises)
+	fer = maxi(0, fer)
 	for k: String in perks:
 		perks[k] = maxi(0, int(perks[k]))
 	for k: String in trial_level:

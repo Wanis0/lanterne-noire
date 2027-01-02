@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bb422ndaw5oaw"
+path="res://.godot/imported/corps_oni_attack.png-44ee4ae49813d19280590334373cfd8a.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_oni_attack.png"
+dest_files=["res://.godot/imported/corps_oni_attack.png-44ee4ae49813d19280590334373cfd8a.image"]
+
+[params]
+

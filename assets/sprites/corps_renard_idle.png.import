@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bg5dg7qto0lsv"
+path="res://.godot/imported/corps_renard_idle.png-d067f035870aa8ee1d28aad3b9226429.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_renard_idle.png"
+dest_files=["res://.godot/imported/corps_renard_idle.png-d067f035870aa8ee1d28aad3b9226429.image"]
+
+[params]
+

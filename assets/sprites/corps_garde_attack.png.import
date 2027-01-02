@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://dix8asrsmhyau"
+path="res://.godot/imported/corps_garde_attack.png-28f893f938727b2d8044c35ef58ae24f.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_garde_attack.png"
+dest_files=["res://.godot/imported/corps_garde_attack.png-28f893f938727b2d8044c35ef58ae24f.image"]
+
+[params]
+

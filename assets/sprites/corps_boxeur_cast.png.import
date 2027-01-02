@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cwc4204pihrxg"
+path="res://.godot/imported/corps_boxeur_cast.png-73d46f3fa8427ab5d0b803af7f41a7f7.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_boxeur_cast.png"
+dest_files=["res://.godot/imported/corps_boxeur_cast.png-73d46f3fa8427ab5d0b803af7f41a7f7.image"]
+
+[params]
+

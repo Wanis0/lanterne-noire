@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bqojw7ncg0mkw"
+path="res://.godot/imported/corps_long_run.png-e53f9370211c6a2043ef2b95c3776df4.image"
+
+[deps]
+
+source_file="res://assets/sprites/corps_long_run.png"
+dest_files=["res://.godot/imported/corps_long_run.png-e53f9370211c6a2043ef2b95c3776df4.image"]
+
+[params]
+
