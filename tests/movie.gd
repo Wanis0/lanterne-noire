@@ -2,6 +2,7 @@ extends Node
 ## Démo filmée : godot --path . --fixed-fps 30 --resolution 780x1688 --write-movie sortie.avi res://tests/movie.tscn [-- amis]
 
 func _ready() -> void:
+	Guide.libre = true
 	Game.save_enabled = false
 	Game.offline = {}
 	Game.gold = 40000.0

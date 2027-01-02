@@ -66,6 +66,7 @@ var fete := {"week": -1, "n": 0, "pris": 0, "vu": false}     ## dernière fête 
 var lampes := {}                     ## lanternes de fête : niveau
 var lampe := ""                      ## celle qui t'accompagne, "" : la noire
 var absent := false                  ## on rejoue une absence : les règles de la fête ne jouent pas
+var guide := {}                      ## écrans ouverts : 1 pas encore visité, 2 visité
 var jour_force := -1                 ## essais : jour imposé, compté depuis 1970
 var peak := 1                        ## plus haute étape, renaissances comprises : ce qui est débloqué le reste
 var acquis := 0                      ## étape qui valait ce qui était déjà débloqué avant la version 7, voir _etale
@@ -1487,7 +1488,7 @@ func apply_options() -> void:
 
 
 # --- sauvegarde : fichier temporaire puis renommage, pour survivre à une coupure ---
-const KEYS := ["pseudo", "played", "since", "purse", "best_hit", "skins", "skin", "amis", "ami", "jade", "stage", "best", "farming", "weapon", "lames", "fer", "levels", "level", "xp", "rank", "gear", "worn", "skills", "auto", "quest", "quest_kills", "stats", "blessings", "day", "day_index", "day_taken", "tries", "trial_level", "options", "teams", "team", "team_boss", "runes", "socket", "expe", "colosse", "defi", "defis", "peak", "acquis", "peak_level", "peak_rank", "braises", "births", "perks", "talents", "today", "today_done", "feats", "fiches", "parures", "mis", "rare_t", "lus", "fete", "lampes", "lampe"]
+const KEYS := ["pseudo", "played", "since", "purse", "best_hit", "skins", "skin", "amis", "ami", "jade", "stage", "best", "farming", "weapon", "lames", "fer", "levels", "level", "xp", "rank", "gear", "worn", "skills", "auto", "quest", "quest_kills", "stats", "blessings", "day", "day_index", "day_taken", "tries", "trial_level", "options", "teams", "team", "team_boss", "runes", "socket", "expe", "colosse", "defi", "defis", "peak", "acquis", "peak_level", "peak_rank", "braises", "births", "perks", "talents", "today", "today_done", "feats", "fiches", "parures", "mis", "rare_t", "lus", "fete", "lampes", "lampe", "guide"]
 
 
 func save_game() -> void:
@@ -1630,6 +1631,10 @@ func restore(d: Dictionary) -> void:
 				for id: String in v:
 					if Recit.SCENES.has(id):
 						lus[id] = true
+			elif k == "guide" and v is Dictionary:
+				for id: String in v:
+					if Guide.ECRANS.has(id) and (v[id] is float or v[id] is int):
+						guide[id] = clampi(int(v[id]), 1, 2)
 			elif k == "lampes" and v is Dictionary:
 				for id: String in v:
 					if not Fetes.lampe(id).is_empty() and (v[id] is float or v[id] is int):
@@ -1711,6 +1716,10 @@ func restore(d: Dictionary) -> void:
 	peak = maxi(peak, best)
 	peak_level = maxi(peak_level, level)
 	peak_rank = maxi(peak_rank, rank)
+	if not d.has("guide"):               # partie d'avant le guide : ce qu'elle a atteint est déjà connu
+		for id: String in Guide.ECRANS:
+			if Guide.ouvert(id):
+				guide[id] = 2
 	braises = maxi(0, braises)
 	fer = maxi(0, fer)
 	for k: String in perks:

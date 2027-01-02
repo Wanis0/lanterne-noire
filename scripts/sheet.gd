@@ -31,6 +31,7 @@ var scroll := ScrollContainer.new()
 var tabs := Style.row(2)
 var tete := Style.column(4)          ## nom de la section, puis ses onglets
 var titre := Control.new()
+var avis := ""                       ## quand s'ouvre l'onglet fermé qu'on vient de toucher
 var vus := {}                        ## dernier écran ouvert dans chaque section
 var extra := Style.row(5)            ## onglets du bas
 var fixe := Style.column(0)          ## fiche qui reste en vue au-dessus du défilement
@@ -82,7 +83,7 @@ func _ready() -> void:
 		var i := section(current)
 		var nom: String = SECTIONS[i].name if i >= 0 else TITLES.get(current, "")
 		Style.write(titre, Vector2(2, 18), nom, "moyen_or", Color.WHITE)
-		Style.write(titre, Vector2(12 + Style.width(nom, "moyen_or"), 17), ROLES.get(current, ""), "texte", Style.GRIS))
+		Style.write(titre, Vector2(12 + Style.width(nom, "moyen_or"), 17), avis if avis != "" else ROLES.get(current, ""), "texte", Style.OCRE if avis != "" else Style.GRIS))
 	h.add_child(titre)
 	var x := Style.touch(Vector2(26, 26), close)
 	x.add_child(Style.image("fermer", 26))
@@ -118,11 +119,26 @@ static func section(id: String) -> int:
 func va(i: int) -> void:
 	if section(current) == i:
 		close()
+	elif Guide.section_ouverte(i):       # un écran tout neuf passe devant
+		var l: Array = SECTIONS[i].tabs.filter(Guide.ouvert)
+		var n := l.filter(Guide.neuf)
+		open(n[0] if not n.is_empty() else vus.get(i, l[0]))
 	else:
-		open(vus.get(i, SECTIONS[i].tabs[0]))
+		ui.band("%s : à l'étape %d" % [SECTIONS[i].name, Guide.ECRANS[Guide.prochain(i)].stage])
 
 
 func open(id: String) -> void:
+	if not Guide.ouvert(id):
+		if visible:
+			avis = Guide.avis(id)
+			titre.queue_redraw()
+		else:
+			ui.band(Guide.avis(id))
+		return
+	avis = ""
+	if Guide.neuf(id):
+		Game.guide[id] = 2
+		ui.dirty = true
 	Son.joue("ouvrir")
 	current = id
 	if section(id) >= 0:
@@ -174,10 +190,12 @@ func rebuild() -> void:
 		c.get_parent().remove_child(c)
 		c.queue_free()
 	hint = null
-	var g: Array = SECTIONS[section(current)].tabs if section(current) >= 0 else []
+	var g: Array = SECTIONS[section(current)].tabs.filter(Guide.ouvert) if section(current) >= 0 else []
 	tabs.visible = not g.is_empty()
 	for id: String in g:
 		tabs.add_child(_onglet(id))
+	if not g.is_empty() and Guide.prochain(section(current)) != "":
+		tabs.add_child(_ferme(Guide.prochain(section(current))))
 	titre.queue_redraw()
 	call("_" + current)
 	extra.visible = extra.get_child_count() > 0
@@ -199,9 +217,23 @@ func _onglet(id: String) -> Button:
 	b.draw.connect(func() -> void:
 		b.draw_style_box(Style.box("onglet_on" if on else "onglet"), Rect2(0, 0 if on else 3, b.size.x, 27 if on else 23))
 		Style.write(b, Vector2(0, 17 if on else 18), TITLES[id], "cerne", Style.GOLD if on else Style.GRIS, HORIZONTAL_ALIGNMENT_CENTER, b.size.x)
-		if not on and ui.dots.get(id, false):
+		if not on and Guide.neuf(id):
+			ui.marque(b, Vector2(b.size.x - 2, -2))
+		elif not on and ui.dots.get(id, false):
 			b.draw_texture(ui.tex.point, Vector2(b.size.x - 11, -2)))
 	live.append(b.queue_redraw)
+	b.set_meta("ecran", id)
+	return b
+
+
+## L'onglet qui s'ouvrira ensuite : il dit quand, et son nom si on le touche.
+func _ferme(id: String) -> Button:
+	var b := Style.touch(Vector2(0, 27), func() -> void: open(id))
+	b.size_flags_horizontal = SIZE_EXPAND_FILL
+	b.size_flags_stretch_ratio = Style.width(Guide.quand(id), "texte") + 12.0
+	b.draw.connect(func() -> void:
+		b.draw_style_box(Style.box("onglet"), Rect2(0, 3, b.size.x, 23))
+		Style.write(b, Vector2(0, 18), Guide.quand(id), "texte", Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, b.size.x))
 	b.set_meta("ecran", id)
 	return b
 
@@ -1300,7 +1332,7 @@ func _missions() -> void:
 	_add(Style.label("Missions du jour", "moyen_or"))
 	for id: String in Game.missions():
 		var m: Dictionary = Data.MISSIONS[id]
-		_goal(m.icon, m.text % m.n, Game.today[id], m.n, Data.MISSION_JADE, Game.mission_ready(id), Game.today_done[id], func() -> int: return Game.claim_mission(id))
+		_goal(m.icon, m.text % m.n + (" (étape %d)" % Guide.ECRANS.expeditions.stage if id == "expe" and not Guide.ouvert("expeditions") else ""), Game.today[id], m.n, Data.MISSION_JADE, Game.mission_ready(id), Game.today_done[id], func() -> int: return Game.claim_mission(id))
 	var done := Game.missions().filter(func(k: String) -> bool: return Game.today_done[k]).size()
 	_goal("jade", "Toutes les missions du jour", done, Data.MISSIONS_DAY, Data.MISSIONS_ALL, Game.mission_ready("all"), Game.today_done.all, func() -> int: return Game.claim_mission("all"))
 	_add(Style.label("Succès", "moyen_or"))

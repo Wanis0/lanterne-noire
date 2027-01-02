@@ -1,6 +1,6 @@
 extends Node
 ## Partie automatique accélérée : mesure le rythme et contrôle les règles.
-## godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- regles | ecran | surprises | betes | paysages | bestiaire | mondes | fete | recit | absence [ÉTAPE] | infini 400 | jours 60 14 (minutes par jour, jours) | cadence 1.5 | jian 240 | jian 90 30
+## godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- regles | ecran | surprises | betes | paysages | bestiaire | mondes | fete | recit | guide | absence [ÉTAPE] | infini 400 | jours 60 14 (minutes par jour, jours) | cadence 1.5 | jian 240 | jian 90 30
 
 func check(ok: bool, what: String) -> void:
 	print("%s %s" % ["ok   " if ok else "ÉCHEC", what])
@@ -19,6 +19,7 @@ var _start := {}
 
 
 func _ready() -> void:
+	Guide.libre = true
 	var a := Array(OS.get_cmdline_user_args())
 	var chibi := a.has("chibi")           # monstres en gros pixels, plus petits
 	a.erase("chibi")
@@ -43,6 +44,8 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 	if a[0] == "jours":
+		Guide.libre = a.has("libre")       # « libre » à la fin : tout ouvert dès le départ
+		a.erase("libre")
 		if a.size() > 3 and a[3] != "-":   # reprend une partie écrite par un autre test
 			var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(a[3]))
 			d.time = Game.now()
@@ -73,6 +76,10 @@ func _ready() -> void:
 		return
 	if a[0] == "fete":
 		await _fete()
+		get_tree().quit()
+		return
+	if a[0] == "guide":
+		await _guide()
 		get_tree().quit()
 		return
 	if a[0] == "recit":
@@ -163,15 +170,15 @@ func _play(b: Battle, t: float) -> void:
 func _spend() -> void:
 	Game.claim_quest()
 	Game.rank_up()
-	while Game.can_hone(Game.weapon):
+	while Guide.ouvert("heros") and Game.can_hone(Game.weapon):
 		Game.hone(Game.weapon)
 	for id: String in Data.SKINS:
-		if Game.skin_ready(id):
+		if Guide.ouvert("tenues") and Game.skin_ready(id):
 			Game.take_skin(id)
 	for id: String in Data.COMPAGNONS:
-		if Game.ami_ready(id):
+		if Guide.ouvert("compagnons") and Game.ami_ready(id):
 			Game.adopt(id)
-	if Game.jade >= 100.0:
+	if Guide.ouvert("invocation") and Game.jade >= 100.0:
 		Game.summon("gear" if Game.stats.draw_gear <= Game.stats.draw_skill * 2 else "skill", 10)
 		Game.fuse_all()
 		for s: String in Data.GEAR:
@@ -180,13 +187,15 @@ func _spend() -> void:
 			Game.forge(k)
 		for k: String in Game.skills:
 			Game.train_skill(k)
-	for i in 3:
+	for i in 3 if Guide.ouvert("talents") else 0:
 		while Game.learn("%d_%d" % [i, clampi(range(5).filter(func(k: int) -> bool: return Game.can_learn("%d_%d" % [i, k])).max() if range(5).any(func(k: int) -> bool: return Game.can_learn("%d_%d" % [i, k])) else 0, 0, 4)]):
 			pass
 	for id: String in Game.runes:
 		Game.carve(id)
 		if not Game.socket.has(id) and Game.socket.has(""):
 			Game.set_rune(id, Game.socket.find(""))
+	if not Guide.ouvert("missions"):
+		return
 	for m: String in Game.missions() + ["all"]:
 		Game.claim_mission(m)
 	for m: String in Data.FEATS:
@@ -1922,6 +1931,137 @@ func _fete() -> void:
 			await _frames(3)
 			await _tap(_button(ui, "Ranger"))
 			check(Game.lampe == "", "rangée au toucher")
+
+
+## Le début de partie : rien d'ouvert trop tôt, rien de bloqué, chaque écran présenté une fois.
+func _guide() -> void:
+	Guide.libre = false
+	var permis := Style.font("texte")
+	var faux := []
+	for id: String in Guide.ECRANS:
+		for t: String in Guide.ECRANS[id].get("dit", []):
+			if Ui._lignes(t, 374.0 - 80.0).size() > 2:
+				faux.append([id, "long"])
+			for c: String in t:
+				if c != " " and (not permis.has_char(c.unicode_at(0)) or c in ";…→«»—"):
+					faux.append([id, c])
+	check(faux.is_empty(), "présentations : deux lignes au plus, toutes les lettres existent %s" % [faux])
+	var tous := []
+	for d: Dictionary in Drawer.SECTIONS:
+		tous.append_array(d.tabs)
+	check(tous.all(func(id: String) -> bool: return Guide.ECRANS.has(id)) and Guide.ECRANS.size() == tous.size() + 1, "les %d écrans ont leur étape" % tous.size())
+	check(tous.filter(Guide.ouvert) == ["entrainement", "quetes"], "partie neuve : deux écrans")
+	var bloque := []
+	for i in Data.QUESTS.size():             # même à l'étape 1, une mission ouvre l'écran où elle envoie
+		Game.quest = i
+		if Data.QUESTS[i].panel not in ["", "defis"] and not Guide.ouvert(Data.QUESTS[i].panel):
+			bloque.append(i)
+	check(bloque.is_empty(), "aucune mission n'envoie vers un écran fermé")
+	Game.quest = 0
+	Game.peak = 90
+	check(tous.filter(func(id: String) -> bool: return not Guide.ouvert(id)) == ["defis"], "étape 90 : tout sauf les défis")
+	Game.births = 1
+	Game.peak = 12
+	check(Guide.ouvert("defis") and Guide.ouvert("renaissance") and not Guide.ouvert("runes"), "défis après une renaissance")
+	_fresh()
+	# --- en jeu
+	get_window().size = Vector2i(1170, 2532)
+	Game.levels.atk = 1500
+	Game.levels.hp = 1500
+	Game.lus["1"] = true
+	Game.lus["10"] = true
+	Game.lus["20"] = true
+	Game.lus["30"] = true
+	add_child(load("res://scenes/main.tscn").instantiate())
+	var m: Control = get_child(0)
+	var ui: Ui = m.ui
+	var b: Battle = m.battle
+	await _calme(b, 1, 1)
+	ui.dirty = true
+	await _frames(20)
+	await _tap(ui.nav.get_child(1))
+	check(ui.sheet.current == "" and ui.note.s.contains("étape 2"), "Arsenal fermé : il dit quand il s'ouvre")
+	check(not ui.top.get_child(1).visible and not ui.left_btn.visible and ui.side.get_children().all(func(c: Control) -> bool: return not c.visible), "ni sceaux, ni carte, ni boutons à droite")
+	await _tap(ui.nav.get_child(0))
+	check(ui.sheet.current == "entrainement" and ui.sheet.tabs.get_child_count() == 2, "Héros : un écran, et le prochain")
+	await _tap(ui.sheet.tabs.get_child(1))
+	check(ui.sheet.current == "entrainement" and ui.sheet.avis.contains("Pouvoirs"), "l'onglet fermé se présente sans s'ouvrir")
+	ui.sheet.close()
+	# étape par étape
+	var dits := []
+	var ratés := []
+	for s in range(2, 36):
+		await _calme(b, 1, s)
+		Game.kills = 0
+		Game.changed.emit()
+		await _frames(14)
+		while true:
+			var la: bool = await _until(func() -> bool: return ui.boite.visible and ui.scene.get("k", "") == "guide", 40)
+			if not la:
+				break
+			await _frames(3)
+			var id: String = ui.scene.va
+			dits.append([s, id])
+			var r := ui.boite.get_global_rect()
+			if r.intersects(ui.quest.get_global_rect()) or r.intersects(ui.nav.get_global_rect()):
+				ratés.append([id, "place"])
+			if id == "":
+				ui._fin_scene()
+				continue
+			if Drawer.section(id) < 0 or not Guide.neuf(id) or not Guide.section_neuve(Drawer.section(id)):
+				ratés.append([id, "marque"])
+			await _tap(ui._va())
+			await _frames(3)
+			if ui.sheet.current != id or Guide.neuf(id) or _outside(ui) > 0:
+				ratés.append([id, "aller", ui.sheet.current])
+			ui.sheet.close()
+			await _frames(2)
+	var attendus := Guide.ECRANS.keys().filter(func(id: String) -> bool: return Guide.ECRANS[id].has("dit") and Guide.ECRANS[id].stage in range(2, 36))
+	check(dits.size() == attendus.size() and dits.all(func(d: Array) -> bool: return d[1] == "" or Guide.ECRANS[d[1]].stage == d[0]), "chacun présenté une fois, à son étape : %d sur %d" % [dits.size(), attendus.size()])
+	check(ratés.is_empty(), "marque Neuf, puis « Y aller » mène au bon écran %s" % [ratés])
+	check(Guide.neuf("equipement") and Guide.neuf("recit"), "les écrans ouverts sans un mot gardent leur marque")
+	await _tap(ui.nav.get_child(1))
+	check(ui.sheet.current == "equipement" and not Guide.neuf("equipement"), "toucher la section mène d'abord à l'écran neuf")
+	ui.sheet.close()
+	Game.best = 1
+	check(Guide.ouvert("colosse"), "renaître ne referme rien")
+	# --- sauvegardes
+	var d: Dictionary = JSON.parse_string(JSON.stringify(Game._state()))
+	d.guide["intrus"] = 1
+	Game._restart(d.duplicate(true))
+	check(Guide.neuf("recit") and not Guide.neuf("equipement") and not Game.guide.has("intrus"), "marques gardées, intrus écarté")
+	d.erase("guide")
+	d.peak = 46
+	d.best = 46
+	Game._restart(d.duplicate(true))
+	check(Guide.nouveaux().is_empty() and not Guide.neuf("recit") and Guide.ouvert("colosse"), "partie d'avant : tout est déjà connu, aucune annonce")
+	# une longue absence au début : une phrase, pas quinze
+	Game.guide = {"entrainement": 2, "quetes": 2}
+	await _calme(b, 1, 34)
+	Game.changed.emit()
+	await _until(func() -> bool: return ui.boite.visible, 60)
+	check(ui.scene.get("k", "") == "guide" and ui.scene.va == "" and ui.scene.l.size() == 1 and ui.a_dire.is_empty(), "après un grand bond, une seule phrase")
+	ui._fin_scene()
+	for taille: Vector2i in [Vector2i(1170, 2532), Vector2i(1920, 1080)]:
+		get_window().size = taille
+		await _frames(4)
+		Game.peak = 1
+		Game.best = 1
+		Game.quest = 0
+		ui.sheet.vus = {}
+		ui.dirty = true
+		await _frames(14)
+		var hors := 0
+		for p: int in [1, 2, 6, 17, 35]:
+			Game.peak = p
+			for i in Drawer.SECTIONS.size():
+				ui.sheet.close()
+				if Guide.section_ouverte(i):
+					ui.sheet.va(i)
+					await _frames(3)
+					hors += _outside(ui) + int(ui.sheet.current == "")
+		check(hors == 0, "%s : les sections à moitié ouvertes tiennent dans l'écran" % taille)
+		ui.sheet.close()
 
 
 func _recit() -> void:

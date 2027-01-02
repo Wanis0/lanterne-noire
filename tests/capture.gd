@@ -8,6 +8,7 @@ extends Node
 ## [pouvoirs] ou [propres] : chaque pouvoir lancé au milieu d'une foule, photographié aux secondes données après le lancer
 
 func _ready() -> void:
+	Guide.libre = true
 	var a := OS.get_cmdline_user_args()
 	Game.save_enabled = false
 	Game.offline = {}
@@ -70,6 +71,13 @@ func _ready() -> void:
 	Game.summon("gear", 60)
 	for s: String in Data.GEAR:
 		Game.wear(s, Game.best_gear(s))
+	if a.has("debut"):                       # les écrans s'ouvrent un à un ; seul ceux de cette étape sont neufs
+		Guide.libre = false
+		for id: String in Guide.ECRANS:
+			if Guide.ouvert(id) and Guide.ECRANS[id].stage != Game.stage:
+				Game.guide[id] = 2
+		Game.lus["1"] = true
+		name_ += "_debut"
 	var m: Control = load("res://scenes/main.tscn").instantiate()
 	add_child(m)
 	if a.has("tout"):                        # un bestiaire et des ensembles bien entamés

@@ -31,6 +31,7 @@ Chaque envoi sur `main` lance le workflow **Compilation** (onglet Actions). Ouvr
 | Ajouter un élément de décor depuis une image 1024 | `python3 tools/paysages.py --element nom image.png` |
 | Contrôler les mondes, leurs règles et les reliques | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- mondes` |
 | Contrôler la fête du week-end, puis le récit | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- fete` (ou `recit`) |
+| Contrôler le début de partie guidé | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- guide` |
 | Contrôler le bestiaire, les gardiens rares et les ensembles | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- bestiaire` |
 | Contrôler le terrain des cinq paysages | `godot --headless --path . --fixed-fps 30 res://tests/sim.tscn -- paysages` |
 | Ajouter un personnage depuis une image 1024 | `python3 tools/heros.py --image nom image.png` |
@@ -146,7 +147,16 @@ Cinq sections en bas, chaque écran à un seul endroit (`SECTIONS` dans `scripts
 - Une section se rouvre sur l'écran où on l'avait laissée. La toucher encore la referme. Le titre du panneau dit où l'on est, `ROLES` à quoi sert l'écran.
 - À droite du combat (`ATTEND` dans `scripts/ui.gd`), seulement ce qui attend d'être récupéré.
 - La flèche du guide (`_cible`) montre la section, puis l'onglet, puis le bouton.
-- Nouvel écran : une fonction `_nom()` dans `scripts/sheet.gd`, son nom dans `SECTIONS`, `TITLES` et `ROLES`.
+- Nouvel écran : une fonction `_nom()` dans `scripts/sheet.gd`, son nom dans `SECTIONS`, `TITLES` et `ROLES`, son étape dans `ECRANS` (`scripts/guide.gd`).
+
+## Début de partie
+
+`scripts/guide.gd` ouvre les écrans un à un, de l'étape 1 à l'étape 90. Une partie neuve n'en a que deux.
+
+- `ECRANS` : l'étape de chaque écran et ce que dit la lanterne quand il s'ouvre, avec un bouton « Y aller ». Sans `dit`, il s'ouvre avec la seule marque « Neuf ».
+- Une mission qui envoie vers un écran l'ouvre aussi : rien ne peut bloquer. Une renaissance ne referme rien.
+- Une partie d'avant cette version garde ouvert tout ce qu'elle a atteint, sans annonce. Après un grand bond (absence), une seule phrase annonce tout.
+- `Guide.libre = true` ouvre tout, pour les essais et les captures.
 
 ## Bestiaire, gardiens rares et ensembles
 

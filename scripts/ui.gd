@@ -26,6 +26,7 @@ var slots: Array[Control] = []       ## les six pouvoirs équipés
 var own: Button                      ## pouvoir propre au personnage
 var cut := {"id": "", "t": 9.0}      ## bandeau du pouvoir propre
 var dots := {}
+var a_dire := []                     ## écrans ouverts que la lanterne n'a pas encore présentés
 var flee_btn: Button
 var shade := ColorRect.new()         ## assombrit le combat derrière un panneau
 var front := Control.new()           ## bannières, flèche, ondes, au-dessus de tout
@@ -49,7 +50,7 @@ var tex := {}
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	for n: String in ["or", "jade", "tome", "or_p", "jade_p", "tome_p", "pt_crane", "filet", "fleche", "horloge", "fermer", "auto", "anneau", "voile", "onde", "point", "sceau", "queue", "ruban_rouge", "pt_deplacer", "pt_repeter", "pt_avancer", "pt_menu", "case", "braise_p", "fer_p", "rune_p", "objet_p", "ami_p", "lampion_p", "etoile", "etoile_0"]:
+	for n: String in ["or", "jade", "tome", "or_p", "jade_p", "tome_p", "pt_crane", "filet", "fleche", "horloge", "fermer", "auto", "anneau", "voile", "onde", "point", "sceau", "queue", "ruban_rouge", "pt_deplacer", "pt_repeter", "pt_avancer", "pt_menu", "case", "braise_p", "fer_p", "rune_p", "objet_p", "ami_p", "lampion_p", "etoile", "etoile_0", "cadenas"]:
 		tex[n] = load("res://assets/ui/%s.png" % n)
 	for id: String in Data.SPELLS:
 		tex["spell_" + id] = load("res://assets/ui/spell_%s.png" % id)
@@ -317,11 +318,17 @@ func _build_nav() -> void:
 		b.draw.connect(func() -> void:
 			var on := Drawer.section(sheet.current) == i
 			var c := Vector2(roundf(b.size.x / 2.0), 20)
+			if not Guide.section_ouverte(i):
+				b.draw_texture(tex.cadenas, c - Vector2(16, 16), Color(1, 1, 1, 0.7))
+				Style.write(b, Vector2(0, 48), Guide.quand(Guide.prochain(i)), "texte", Style.DIM, HORIZONTAL_ALIGNMENT_CENTER, b.size.x)
+				return
 			if on:                       # la section ouverte rejoint le panneau
 				b.draw_style_box(Style.box("nav_on"), Rect2(1, -7, b.size.x - 2, 60))
 			Style.put(b, t, c)
 			Style.write(b, Vector2(0, 48), Drawer.SECTIONS[i].name, "cerne" if on else "texte", Style.GOLD if on else Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, b.size.x)
-			if _attire(i):
+			if Guide.section_neuve(i):
+				marque(b, Vector2(c.x + 32, 0))
+			elif _attire(i):
 				b.draw_texture(tex.point, Vector2(c.x + 11, 0)))
 		nav.add_child(b)
 
@@ -341,7 +348,7 @@ func _build_boite() -> void:
 	boite.draw.connect(func() -> void:
 		if scene.is_empty():
 			return
-		var l: Array = Recit.SCENES[scene.k][1][scene.i]
+		var l: Array = scene.l[scene.i]
 		var w := boite.size.x
 		boite.draw_style_box(Style.box("p_panneau"), Rect2(Vector2.ZERO, boite.size))
 		var x := 16.0
@@ -357,15 +364,30 @@ func _build_boite() -> void:
 			avant += s.length()
 			Style.write(boite, Vector2(x, y), s.left(vu), "texte", Style.PALE if l[0] != "" else Color("b8a8e0"))
 			y += 13.0
-		if scene.t * 48.0 > t.length() and fmod(battle.clock, 0.8) < 0.5:
+		if not _va().visible and scene.t * 48.0 > t.length() and fmod(battle.clock, 0.8) < 0.5:
 			Style.write(boite, Vector2(x, boite.size.y - 9), "Toucher", "texte", Style.DIM, HORIZONTAL_ALIGNMENT_RIGHT, w - x - 12.0))
 	add_child(boite)
 	var b := Style.touch(Vector2(58, 26), func() -> void:
-		Game.lus[scene.k] = true
+		_lue()
 		_fin_scene())
 	b.name = "Passer"
 	b.draw.connect(func() -> void: Style.write(b, Vector2(0, 17), "Passer", "texte", Style.GRIS, HORIZONTAL_ALIGNMENT_RIGHT, 48.0))
 	boite.add_child(b)
+	var v := Style.button("Y aller", func() -> void:
+		var id: String = scene.va
+		_fin_scene()
+		sheet.open(id), "vert", "cerne")
+	v.size = Vector2(76, 26)
+	boite.add_child(v)
+
+
+func _va() -> Button: return boite.get_child(1)
+
+
+## Les scènes du récit se retiennent, pas ce que dit le guide.
+func _lue() -> void:
+	if Recit.SCENES.has(scene.k):
+		Game.lus[scene.k] = true
 
 
 ## Coupe une réplique à la largeur donnée.
@@ -381,14 +403,26 @@ static func _lignes(t: String, w: float) -> PackedStringArray:
 
 
 func raconte(k: String) -> void:
-	scene = {"k": k, "i": 0, "t": 0.0, "touche": false}
+	scene = {"k": k, "l": Recit.SCENES[k][1], "va": "", "i": 0, "t": 0.0, "touche": false}
+
+
+## La lanterne présente un écran qui vient de s'ouvrir, avec un bouton pour y aller.
+func presente(l: Array) -> void:
+	Son.joue("ouvrir")
+	scene = {"k": "guide", "l": Guide.paroles(l), "va": l[0] if l.size() <= Guide.BEAUCOUP and Drawer.TITLES.has(l[0]) else "", "i": 0, "t": 0.0, "touche": false}
+
+
+## La marque « Neuf », posée par son coin haut droit.
+func marque(c: CanvasItem, p: Vector2) -> void:
+	c.draw_style_box(Style.box("b_or_n"), Rect2(p.x - 28, p.y, 28, 14))
+	Style.write(c, p + Vector2(-28, 10), "Neuf", "cerne", Style.PALE, HORIZONTAL_ALIGNMENT_CENTER, 28.0)
 
 
 ## Réplique suivante ; un toucher termine d'abord celle qui s'écrit.
 func _suite(touche: bool) -> void:
 	if scene.is_empty():
 		return
-	var l: Array = Recit.SCENES[scene.k][1]
+	var l: Array = scene.l
 	scene.touche = scene.touche or touche
 	if touche and scene.t * 48.0 < (l[scene.i][1] as String).length():
 		scene.t = (l[scene.i][1] as String).length() / 48.0
@@ -397,7 +431,7 @@ func _suite(touche: bool) -> void:
 	scene.t = 0.0
 	if scene.i >= l.size():
 		if scene.touche:                 # personne n'a touché l'écran : elle reste à lire dans le Récit
-			Game.lus[scene.k] = true
+			_lue()
 		_fin_scene()
 
 
@@ -418,11 +452,15 @@ func _recite(dt: float) -> void:
 	ouvertes = mini(ouvertes, n.size())
 	boite.visible = libre and not scene.is_empty() and shows.is_empty()
 	if boite.visible:
-		var r: Array = Recit.SCENES[scene.k][1][scene.i]
+		var r: Array = scene.l[scene.i]
+		_va().visible = scene.va != ""
 		scene.t += dt
 		if scene.t > Recit.lecture(r[1]):
 			_suite(false)
 		boite.queue_redraw()
+	elif libre and shows.is_empty() and scene.is_empty() and not a_dire.is_empty():
+		presente(a_dire if a_dire.size() > Guide.BEAUCOUP else [a_dire[0]])
+		a_dire = [] if a_dire.size() > Guide.BEAUCOUP else a_dire.slice(1)
 	elif libre and shows.is_empty() and scene.is_empty() and Game.fete_on() and not Game.fete.vu and int(Game.fete.week) == Game.week():
 		Game.fete.vu = true
 		var f := Fetes.theme(Game.week())
@@ -536,7 +574,7 @@ func _process(dt: float) -> void:
 	front.queue_redraw()
 	low.queue_redraw()
 	flee_btn.visible = battle.boss != null
-	left_btn.visible = battle.boss == null
+	left_btn.visible = battle.boss == null and Guide.ouvert("carte")
 	shade.color.a = move_toward(shade.color.a, 0.42 if sheet.current != "" and not landscape else 0.0, dt * 3.0)
 	for l in log_:
 		l.t += dt
@@ -589,6 +627,11 @@ func _process(dt: float) -> void:
 		"tenues": Data.SKINS.keys().any(Game.skin_ready), "compagnons": Data.COMPAGNONS.keys().any(Game.ami_ready), "runes": Game.runes_ready(), "heros": Game.can_hone(Game.weapon),
 		"fete": Game.fete_prets() > 0, "recit": not Recit.a_lire().is_empty(),
 		"expeditions": rentre or (Game.expe.size() < Game.expe_slots() and not Game.expe_free().is_empty()), "colosse": int(Game.colosse.bars) == 0 and Game.peak > 10}
+	for id: String in dots:
+		dots[id] = dots[id] and Guide.ouvert(id)
+	a_dire.append_array(Guide.nouveaux().filter(func(id: String) -> bool: return Guide.ECRANS[id].has("dit")))
+	for k in Data.BLESSINGS.size():
+		(top.get_child(1 + k) as Control).visible = Guide.ouvert("benedictions")
 	var y := 0.0
 	for k in ATTEND.size():
 		var b: Control = side.get_child(k)
@@ -841,7 +884,8 @@ func _cible() -> Control:
 		if c and not sheet.get_global_rect().encloses(c.get_global_rect()):
 			return null
 	elif Drawer.section(sheet.current) == dans:      # bonne section, autre onglet
-		c = sheet.tabs.get_child(Drawer.SECTIONS[dans].tabs.find(q.panel))
+		for o in sheet.tabs.get_children():
+			c = o if o.get_meta("ecran") == q.panel else c
 	return c if c and c.is_visible_in_tree() and not (c is Button and c.disabled) else null
 
 
@@ -1008,6 +1052,7 @@ func layout(s: Vector2, ins: Rect2) -> Rect2:
 	boite.size = Vector2(minf(w - 12.0, 374.0), 84)
 	boite.position = Vector2(roundf((w - boite.size.x) / 2.0), low.position.y - 90.0)
 	(boite.get_child(0) as Control).position = Vector2(boite.size.x - 60.0, 0)
+	_va().position = Vector2(boite.size.x - 84.0, 51)
 	side.position = Vector2(s.x - ins.size.x - 54, banner.position.y + (64.0 if landscape else 84.0))
 	toast.position = Vector2(0, banner.position.y + 80.0)
 	toast.size = Vector2(w, 40)

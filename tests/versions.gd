@@ -2,6 +2,7 @@ extends Node
 ## Même programme avec les monstres chibi ou d'origine : --write-movie x.avi res://tests/versions.tscn -- [chibi]
 
 func _ready() -> void:
+	Guide.libre = true
 	Game.save_enabled = false
 	Game.offline = {}
 	Game.options.chibi = OS.get_cmdline_user_args().has("chibi")
